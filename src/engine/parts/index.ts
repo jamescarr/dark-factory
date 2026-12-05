@@ -1,6 +1,7 @@
 /** Part rows, one line per entry, sorted by kind. */
 import type { PartRow } from '../part';
 import { deploy } from './deploy';
+import { drop } from './drop';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
 import { integrationSuite } from './integration-suite';
@@ -17,6 +18,7 @@ import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
   deploy,
+  drop,
   featureFlags,
   fixture,
   integrationSuite,

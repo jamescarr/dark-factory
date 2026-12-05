@@ -216,8 +216,8 @@ describe('rows', () => {
     ).toThrow('fit catch rate');
   });
 
-  test('every catalog gate has a lens, merge has none, and the lenses are the three the plan names', () => {
-    const gates = [...RULES.parts.values()].filter(r => r.role === 'gate' && !r.merges);
+  test('every catalog gate has a lens, merge and drop have none, and the lenses are the three the plan names', () => {
+    const gates = [...RULES.parts.values()].filter(r => r.role === 'gate' && !r.merges && !r.drops);
     expect(gates.map(r => r.lens).sort()).toEqual(['integration suite', 'model', 'unit tests']);
     expect(RULES.parts.get('merge')).toMatchObject({ merges: true, lens: null });
   });

@@ -9,8 +9,10 @@ import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
 import { postmortems } from './postmortems';
+import { reputation } from './reputation';
 import { runs } from './runs';
 import { scale } from './scale';
+import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
@@ -22,6 +24,8 @@ export const SYSTEMS: readonly AnySystem[] = [
   ledger,
   market,
   postmortems,
+  reputation,
   runs,
   scale,
+  tanks,
 ];

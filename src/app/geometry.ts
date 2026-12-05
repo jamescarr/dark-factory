@@ -211,3 +211,32 @@ export function distanceToPath(path: readonly Point[], p: Point): number {
   }
   return best;
 }
+
+/** The point a fraction (0 to 1) of the way along a path, measured by its length. */
+export function pointAlong(path: readonly Point[], fraction: number): Point {
+  const first = path[0];
+  if (!first) return { x: 0, y: 0 };
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.y - path[i - 1]!.y);
+  let left = Math.max(0, Math.min(1, fraction)) * total;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= length && length > 0) return { x: a.x + ((b.x - a.x) * left) / length, y: a.y + ((b.y - a.y) * left) / length };
+    left -= length;
+  }
+  return path[path.length - 1]!;
+}
+
+/** The view that shows every rect with `margin` screen pixels around, as large as 1:1 and no smaller than the zoom limit, centred. The home view when there are none. */
+export function fitView(rects: readonly Rect[], width: number, height: number, margin: number): View {
+  if (rects.length === 0) return homeView(width, height);
+  const left = Math.min(...rects.map(r => r.x));
+  const top = Math.min(...rects.map(r => r.y));
+  const right = Math.max(...rects.map(r => r.x + r.w));
+  const bottom = Math.max(...rects.map(r => r.y + r.h));
+  const room = { w: Math.max(1, width - 2 * margin), h: Math.max(1, height - 2 * margin) };
+  const k = Math.max(MIN_ZOOM, Math.min(1, room.w / (right - left), room.h / (bottom - top)));
+  return { x: (left + right) / 2 - width / (2 * k), y: (top + bottom) / 2 - height / (2 * k), k };
+}
