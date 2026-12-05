@@ -2,7 +2,7 @@
  * The world: everything a run is. It changes by systems ticking and by inputs, and by nothing
  * else. The clock, the money and the log live here; each system's own state sits beside them.
  */
-import type { Station, Wire } from './factory';
+import type { Station, Tap, Wire } from './factory';
 import type { Item } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
@@ -27,6 +27,9 @@ export interface World {
   readonly stations: Map<number, Station>;
   readonly wires: Map<number, Wire>;
   nextWireId: number;
+  /** Taps by id: each reads a part or a wire onto a signal input port. */
+  readonly taps: Map<number, Tap>;
+  nextTapId: number;
   /** Every item alive: in a queue, in work or at an output. */
   readonly items: Map<number, Item>;
   nextItemId: number;
@@ -54,6 +57,8 @@ export function newWorld(rules: Rules, seed: number): World {
     stations: new Map(),
     wires: new Map(),
     nextWireId: 1,
+    taps: new Map(),
+    nextTapId: 1,
     items: new Map(),
     nextItemId: 1,
     hand: newHand(),

@@ -107,6 +107,17 @@ describe('the product and the funnel', () => {
     expect(read(run).features).toBe(1);
   });
 
+  test('a change ships when the merge part merges it, and only then', () => {
+    const run = new Run(RULES, 1);
+    ship(run, { need: 0, merged: false });
+    send(run, { type: 'place', kind: 'merge', x: 240, y: 0 }, { type: 'wire', from: 1, fromPort: 'changes', to: 2, toPort: 'in' });
+    runTo(run, 30);
+    expect(read(run).features).toBe(0);
+    runTo(run, DAY);
+    expect(read(run).features).toBe(1);
+    expect(read(run).merged).toBe(1);
+  });
+
   test('nobody signs up until every minimum need is covered, then people come', () => {
     const one = new Run(rulesOf([small], quick), 1);
     ship(one, { need: 0 });

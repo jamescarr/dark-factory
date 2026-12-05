@@ -56,7 +56,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the app runs the engine. The clock runs from page load at 1x, 4x or 16x, with pause, and stops by itself only while the tab is hidden; there is no shift button. The run (seed plus inputs) saves in the browser and replays on load. A readout strip shows what the readings interface returns and nothing else.
   *Done when:* reloading mid-run comes back to the same day and minute, and the clock runs on an empty board.
   *Proof:* PR body has the strip before and after a reload, same clock value in both.
-- [ ] **U3 — Palette, inspector and part bodies from rows** (after: 2, 12)
+- [x] **U3 — Palette, inspector and part bodies from rows** (after: 2, 12)
   *Change:* the palette lists every catalog row by role; parts can be placed, moved, selected and deleted with pointer or keyboard; the inspector builds its controls from the row's settings; one routine draws every part body. No code in `src/app/` names a part kind.
   *Done when:* every catalog part can be placed any number of times and its settings changed, and a part added to the catalog later shows up with no UI change.
   *Proof:* PR body shows three different parts placed, one selected; `rg -n "kind ===" src/app` prints nothing.
@@ -99,7 +99,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a part is a row: role (source, worker, gate, sensor, controller), ports, capacity, time, cost, rent, lens, catch rates, false positive rate, settings. The engine reads behavior from the row; no branch names a kind. Items are tickets, changes and releases; a change carries four hidden quality fields (correctness, fit, operability, maintainability). Ports are typed by what they carry (ticket, change, release, signal), and a wire joins two ports of one type: the only wiring rule. A port takes many wires in and out; items queue at inputs and a full queue holds work upstream; a part that can fail has `done`, `failed` and `gave up` ports; an unwired output keeps its items until the player moves them; loops are legal; any number of any part. Add a fixture source row that emits scripted items, for headless layouts only and never in the palette, and the layout `unwired`.
   *Done when:* a factory with no wires runs and every item ends up held for the player; a full queue stalls the part upstream of it.
   *Proof:* `bun run play --layout unwired --days 1 --seed 1` → `held for player: N of N`, N above 0.
-- [ ] **W2 — Output rules and taps** (after: 12)
+- [x] **W2 — Output rules and taps** (after: 12)
   *Change:* an output port with several wires picks its target by rule: first free, in turn, by condition, or a copy to each. A tap reads a part or a wire onto a signal wire and changes nothing in the flow.
   *Done when:* each rule spreads a fixture stream the way its name says, and adding a tap leaves every work event as it was.
   *Proof:* `bun run play --layout fan-in-turn --days 1 --seed 1` → `received:` with three equal counts.
@@ -107,7 +107,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the `worker` rows, one per model tier, and the run: a ticket and a worker give a change after game time and tokens, the tokens emitted as a cost. A run is a dice roll: a better tier raises the mean of each quality field, the effort setting costs time and tokens and narrows the spread, an easy ticket gains nothing from the top tier, and spec clarity caps the result. Draws are keyed by item and attempt.
   *Done when:* on the same hard tickets the top tier leaves fewer hidden defects than the cheap one, on easy tickets it leaves no fewer, and high effort narrows the spread.
   *Proof:* `bun run play --layout tiers --days 5 --seed 1` → `hidden defects, hard tickets:` three numbers falling from cheap to top.
-- [ ] **G1 — Gates, lenses and merge** (after: 12)
+- [x] **G1 — Gates, lenses and merge** (after: 12)
   *Change:* gate rows (unit tests, integration suite, review by a model) and the `merge` part. A lens is what a part sees with. Each lens has a catch rate per quality field and a false positive rate. Detection draws are keyed by item, attempt and lens, so two gates on one lens share a draw: the second finds nothing new and still costs. A caught change leaves by `failed` with a failure report whose precision depends on the gate.
   *Done when:* two gates on one lens catch exactly what one catches at twice the cost, and two gates on different lenses catch more.
   *Proof:* `bun run play --layout gate-twice --days 3 --seed 1` prints the same `caught:` as `--layout gate-once` and twice its `gate cost:`.

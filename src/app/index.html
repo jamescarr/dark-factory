@@ -30,15 +30,20 @@
         <dl id="readings" class="readings"></dl>
       </section>
       <p id="notice" class="notice" role="status" hidden></p>
-      <div class="stage">
-        <canvas
-          id="board"
-          tabindex="0"
-          role="application"
-          aria-label="Factory board. Arrow keys pan, plus and minus zoom, F centres the view."
-          aria-describedby="hint"
-        ></canvas>
-        <p id="hint" class="hint">First move: place a worker.</p>
+      <div class="work">
+        <section id="palette" class="palette" aria-label="Parts" hidden></section>
+        <div class="stage">
+          <canvas
+            id="board"
+            tabindex="0"
+            role="application"
+            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. Delete removes it. Plus and minus zoom, F centres the view."
+            aria-describedby="hint"
+          ></canvas>
+          <p id="hint" class="hint">First move: place a worker.</p>
+          <p id="selection" class="sr-only" role="status"></p>
+          <section id="inspector" class="inspector" aria-label="Selected part" hidden></section>
+        </div>
       </div>
     </main>
     <script type="module" src="./main.ts"></script>

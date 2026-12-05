@@ -3,12 +3,19 @@
  * rows: how long a part works, how many items it works at once, what a queue holds, where an
  * output's wires lead. Nothing here names a part kind.
  *
+ * A part with a lens looks at each change it finishes (see `lens.ts`): a change with a defect the
+ * lens caught leaves by `failed` with a failure report; any other leaves by `done`. A part that
+ * merges marks each change it finishes merged, once.
+ *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
- * work finishes into the outputs, outputs push onto their wires, then parts start new work.
+ * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
+ * start new work. Taps read last and only report; they never touch an item.
  */
-import { heldForPlayer, makeItem, type Outlet, type Station } from '../factory';
-import { ITEM_TYPES, QUALITY, type Quality } from '../item';
+import { copyItem, heldForPlayer, load, makeItem, type Outlet, type Station, type Wire } from '../factory';
+import { ITEM_TYPES, QUALITY, type Change, type Quality } from '../item';
+import { look } from '../lens';
 import { cost } from '../money';
+import { meets } from '../route';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -18,9 +25,45 @@ function backedUp(station: Station): boolean {
   return false;
 }
 
-function finish(world: World, id: number, station: Station): void {
-  const { work } = station;
-  const done = station.outlets.get('done');
+interface Tally {
+  /** Changes a gate failed for a defect it caught, counted once per attempt however many gates caught it. */
+  caught: number;
+  /** Changes with nothing caught that a lens failed anyway. */
+  falsePositives: number;
+  /** What gates billed for starting work. */
+  gateCost: number;
+  merged: number;
+}
+
+/** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
+function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
+  const { row } = station;
+  const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change);
+  if (seen.fields.length === 0 && !seen.falsePositive) return false;
+  const before = change.report?.attempt === change.attempt ? change.report : null;
+  const named = new Set([...(before?.fields ?? []), ...seen.fields]);
+  change.report = {
+    attempt: change.attempt,
+    precision: Math.max(before?.precision ?? 0, row.precision),
+    fields: QUALITY.filter(field => named.has(field)),
+  };
+  if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
+  if (seen.falsePositive && !before) tally.falsePositives += 1;
+  const data: Record<string, number | string | boolean> = {
+    op: 'caught',
+    id: change.id,
+    part: id,
+    attempt: change.attempt,
+    precision: change.report.precision,
+    falsePositive: seen.falsePositive,
+  };
+  for (const field of QUALITY) data[field] = named.has(field);
+  emit(world, 'item', data);
+  return true;
+}
+
+function finish(world: World, id: number, station: Station, tally: Tally): void {
+  const { work, row } = station;
   for (let i = 0; i < work.length; ) {
     const entry = work[i]!;
     if (entry.until > world.t) {
@@ -28,23 +71,95 @@ function finish(world: World, id: number, station: Station): void {
       continue;
     }
     work.splice(i, 1);
-    done?.items.push(entry.item);
-    emit(world, 'item', { op: 'out', id: entry.item, part: id, port: 'done' });
+    const item = world.items.get(entry.item);
+    const change = item?.type === 'change' ? item : null;
+    const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
+    const port = failed ? 'failed' : 'done';
+    station.outlets.get(port)?.items.push(entry.item);
+    emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
+    if (change && !failed && row.merges && !change.merged) {
+      change.merged = true;
+      tally.merged += 1;
+      emit(world, 'item', { op: 'merged', id: change.id, part: id });
+    }
   }
 }
 
-function push(world: World, id: number, outlet: Outlet): void {
-  while (outlet.items.length > 0) {
-    const item = outlet.items[0]!;
-    const wire = outlet.wires.find(w => {
-      const queue = world.stations.get(w.to)?.queues.get(w.toPort);
-      return queue !== undefined && queue.items.length < queue.size;
-    });
-    if (!wire) return;
-    outlet.items.shift();
-    world.stations.get(wire.to)!.queues.get(wire.toPort)!.items.push(item);
-    emit(world, 'item', { op: 'queued', id: item, part: wire.to, port: wire.toPort, wire: wire.id, from: id });
+/** True when the wire's queue has room for one more. */
+function room(world: World, wire: Wire): boolean {
+  const queue = world.stations.get(wire.to)?.queues.get(wire.toPort);
+  return queue !== undefined && queue.items.length < queue.size;
+}
+
+function deliver(world: World, from: number, wire: Wire, item: number): void {
+  const station = world.stations.get(wire.to)!;
+  station.queues.get(wire.toPort)!.items.push(item);
+  station.received += 1;
+  wire.carried += 1;
+  emit(world, 'item', { op: 'queued', id: item, part: wire.to, port: wire.toPort, wire: wire.id, from });
+}
+
+/** Sends the item at the head of the outlet by the outlet's rule. False when it has to wait. */
+function send(world: World, id: number, outlet: Outlet, port: string): boolean {
+  const { wires } = outlet;
+  const item = outlet.items[0]!;
+  switch (outlet.rule) {
+    case 'first free': {
+      const wire = wires.find(w => room(world, w));
+      if (!wire) return false;
+      outlet.items.shift();
+      deliver(world, id, wire, item);
+      return true;
+    }
+    case 'in turn': {
+      const wire = wires[outlet.turn]!;
+      if (!room(world, wire)) return false;
+      outlet.items.shift();
+      deliver(world, id, wire, item);
+      outlet.turn = (outlet.turn + 1) % wires.length;
+      return true;
+    }
+    case 'by condition': {
+      const found = world.items.get(item)!;
+      const wire = wires.find(w => meets(found, w.condition) && room(world, w));
+      if (!wire) return false;
+      outlet.items.shift();
+      deliver(world, id, wire, item);
+      return true;
+    }
+    case 'copy to each': {
+      if (!wires.every(w => room(world, w))) return false;
+      outlet.items.shift();
+      wires.forEach((wire, i) => deliver(world, id, wire, i === 0 ? item : copyItem(world, item, id, port)));
+      return true;
+    }
   }
+}
+
+function push(world: World, id: number, port: string, outlet: Outlet): void {
+  while (outlet.items.length > 0 && outlet.wires.length > 0) if (!send(world, id, outlet, port)) return;
+}
+
+/** Each tap reads its target and, when the reading changed, sends it. A tap changes nothing in the flow. */
+function listen(world: World): void {
+  for (const tap of world.taps.values()) {
+    const value = tap.on === 'part' ? load(world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
+    if (value === tap.sent) continue;
+    tap.sent = value;
+    world.stations.get(tap.to)!.signals.set(tap.toPort, value);
+    emit(world, 'signal', { tap: tap.id, part: tap.to, port: tap.toPort, value });
+  }
+}
+
+/** Items received by each part a work wire leads into, in part order; `0` when no wire leads anywhere. */
+function received(world: World): string {
+  const ids = new Set<number>();
+  for (const wire of world.wires.values()) if (wire.carries !== 'signal') ids.add(wire.to);
+  if (ids.size === 0) return '0';
+  return [...ids]
+    .sort((a, b) => a - b)
+    .map(id => world.stations.get(id)!.received)
+    .join(' ');
 }
 
 function emitScripted(world: World, id: number, station: Station): void {
@@ -56,13 +171,17 @@ function emitScripted(world: World, id: number, station: Station): void {
   const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
   const need = settings.need! >= 0 ? settings.need : undefined;
   const item = makeItem(world, id, port.name, type, quality, need);
-  // A scripted change that counts as merged says so the way a merge part does.
-  if (type === 'change' && settings.merged === 1) emit(world, 'item', { op: 'merged', id: item, part: id });
+  // A scripted change that counts as merged is marked and announced the way a merge part does it.
+  const change = world.items.get(item)!;
+  if (change.type === 'change' && settings.merged === 1) {
+    change.merged = true;
+    emit(world, 'item', { op: 'merged', id: item, part: id });
+  }
   station.made += 1;
   station.last = world.t;
 }
 
-function start(world: World, id: number, station: Station): void {
+function start(world: World, id: number, station: Station, tally: Tally): void {
   const { row, work, queues } = station;
   while (work.length < row.capacity) {
     const queue = [...queues.values()].find(q => q.items.length > 0);
@@ -71,20 +190,29 @@ function start(world: World, id: number, station: Station): void {
     work.push({ item, until: world.t + row.time });
     emit(world, 'item', { op: 'started', id: item, part: id });
     if (row.cost > 0) cost(world, row.account, row.cost, row.kind);
+    if (row.role === 'gate') tally.gateCost += row.cost;
   }
 }
 
-export const flow: System<null> = {
+export const flow: System<Tally> = {
   name: 'flow',
-  init: () => null,
-  tick(world) {
-    for (const [id, station] of world.stations) finish(world, id, station);
-    for (const [id, station] of world.stations) for (const outlet of station.outlets.values()) push(world, id, outlet);
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0 }),
+  tick(world, tally) {
+    for (const [id, station] of world.stations) finish(world, id, station, tally);
+    for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
       if (backedUp(station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
-      start(world, id, station);
+      start(world, id, station, tally);
     }
+    listen(world);
   },
-  readings: world => [{ key: 'held for player', value: `${heldForPlayer(world)} of ${world.items.size}` }],
+  readings: (world, tally) => [
+    { key: 'held for player', value: `${heldForPlayer(world)} of ${world.items.size}` },
+    { key: 'received', value: received(world) },
+    { key: 'caught', value: tally.caught },
+    { key: 'false positives', value: tally.falsePositives },
+    { key: 'gate cost', value: tally.gateCost },
+    { key: 'merged', value: tally.merged },
+  ],
 };

@@ -2,7 +2,7 @@
  * A part is a row of numbers and names. The engine reads behavior from the row: ports, capacity,
  * time, cost and the rest. No code branches on a part's kind.
  */
-import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type Quality } from './item';
+import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
 
@@ -52,7 +52,12 @@ export interface PartRow {
   readonly lens: string | null;
   /** Chance of catching a defect, per quality field. */
   readonly catchRates: Quality;
+  /** Chance of failing a change on this lens when it caught nothing. */
   readonly falsePositiveRate: number;
+  /** How well a failure report from this part names the fault, 0 to 1. */
+  readonly precision: number;
+  /** Merges the changes it finishes. */
+  readonly merges: boolean;
   readonly settings: readonly SettingRow[];
   /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
   readonly scripted: boolean;
@@ -72,10 +77,19 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     lens: null,
     catchRates: NONE,
     falsePositiveRate: 0,
+    precision: 0,
+    merges: false,
     settings: [],
     scripted: false,
     ...spec,
   };
+}
+
+/** The ports of a part that takes `carries` in and hands it on: `in`, and `done`, plus `failed` and `gave up` when `outcomes`. */
+export function passPorts(carries: ItemType, queue: number, outcomes: boolean): PortRow[] {
+  const ports: PortRow[] = [{ name: 'in', dir: 'in', carries, queue }];
+  for (const name of outcomes ? OUTCOMES : OUTCOMES.slice(0, 1)) ports.push({ name, dir: 'out', carries });
+  return ports;
 }
 
 /** True when `value` is on the setting's grid: in range and a whole number of steps from `min`. */
@@ -101,6 +115,10 @@ export function checkRow(row: PartRow): void {
   }
   if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !outs.has('done')) {
     bad('a part that takes work has a done port');
+  }
+  if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
+  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const)] as const) {
+    if (!(value >= 0 && value <= 1)) bad(`${name} is between 0 and 1`);
   }
   const settings = new Map<string, SettingRow>();
   for (const setting of row.settings) {
