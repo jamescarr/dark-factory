@@ -80,7 +80,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* tank gauges on parts and items; the root tank's funding control; items that gave up marked on the board and listed in the queue panel. Trigger and template settings come from the rows through the U3 inspector.
   *Done when:* a player wires dispatch, verify and rework, funds the root tank, and watches changes merge with the act queue empty; draining a tank shows the item leave by `gave up`.
   *Proof:* PR body shows the loop running with an empty act queue, and a gave-up item in the queue panel.
-- [ ] **U9 — Deploys and incidents** (after: 8, 25, 26, 27)
+- [x] **U9 — Deploys and incidents** (after: 8, 25, 26, 27)
   *Change:* what is live in production; an incident strip showing what is known of an open incident, its five stages with the current one marked, and who or what is responding; Respond as an act; outside events announced when they land; a reputation readout.
   *Done when:* a player sees an incident open, responds by hand and sees it close; with a wired `responder` the same seed's incident closes with no act.
   *Proof:* PR body shows an incident mid-stage and closed, by hand and wired.

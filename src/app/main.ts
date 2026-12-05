@@ -6,10 +6,13 @@
  * own. Items are drawn where they are, and the one a player points at is described from its readings.
  * The player's queue lists what waits for a hand and offers each act as a verb, taking the first
  * way the engine says it could be issued now. The bank line (balance and runway) is always in view
- * with the price control; burn, revenue and subscribers lead the strip. A price is an input to the
+ * with the price control; burn, revenue, subscribers and reputation lead the strip. A price is an input to the
  * run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
- * what a part's tank holds. Items that gave up are marked on the board and in the queue. When cash
+ * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
+ * band shows whether production is up and what is live, each open incident with its five stages and
+ * who has the stage, a Respond button (the same act as the queue's), and the last announcements:
+ * outside events landing, incidents found and closed. When cash
  * goes below zero the board locks under a panel with one button, which forgets the saved run and
  * starts over.
  */
@@ -18,7 +21,7 @@ import type { Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, arrivalReadings, conditionReadings, itemReadings, itemTankReading, lineReadings, offerReadings, partReadings, partTankReading, readings, ruleReadings, waitingReadings } from '../engine/readings';
+import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, readings, ruleReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { Board, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
@@ -26,9 +29,11 @@ import { dollars, tokens } from './format';
 import { FundControl } from './fund';
 import { freeSpot, type Inset } from './geometry';
 import { Inspector } from './inspector';
+import { RESPOND } from './incidents';
 import { bankReadings, ending, priceOf, stripReadings } from './money';
 import { buildPalette } from './palette';
 import { PriceControl } from './price';
+import { ProductionPanel } from './production-panel';
 import { HAND_KEYS } from './queue';
 import { QueuePanel } from './queue-panel';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
@@ -243,6 +248,16 @@ const queue = new QueuePanel($('queue'), {
   say,
 });
 
+const production = new ProductionPanel($('production'), {
+  production: () => productionReadings(run.world),
+  incidents: () => incidentReadings(run.world),
+  name: nameOf,
+  respond: incident => edit({ type: 'act', act: RESPOND, args: { incident } }),
+  stamp: () => `${run.world.t}/${run.inputs.length}`,
+  say,
+});
+production.tell(newsReadings(run.world, 0));
+
 const price = new PriceControl($('price'), PRICE, {
   value: () => priceOf(readings(run.world)),
   set: value => {
@@ -267,7 +282,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'clock-controls', 'price-row', 'fund-row']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'clock-controls', 'price-row', 'fund-row']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -288,6 +303,7 @@ function paint(): void {
   fund.render(all);
   inspector.render();
   queue.render(all);
+  production.render();
   endPanel.render(ending(all));
 }
 
@@ -346,6 +362,7 @@ function frame(now: number): void {
     for (let n = ticker.advance(dt); n > 0; n--) run.step();
     if (run.world.t !== from) {
       // Motion only shows flow, and stops under reduced motion: the items are simply where they are.
+      production.tell(newsReadings(run.world, from));
       if (!reducedMotion.matches) board.fly(arrivalReadings(run.world, from));
       board.invalidate();
     }
