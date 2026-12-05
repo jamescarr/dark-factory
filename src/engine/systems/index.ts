@@ -8,6 +8,7 @@ import { incidents } from './incidents';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
+import { reputation } from './reputation';
 import { runs } from './runs';
 import { scale } from './scale';
 import { tanks } from './tanks';
@@ -21,6 +22,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   lead,
   ledger,
   market,
+  reputation,
   runs,
   scale,
   tanks,

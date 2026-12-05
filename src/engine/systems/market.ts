@@ -6,9 +6,14 @@
  * passes its size. A day's movement is computed from the stocks the day began with. Subscribers
  * bill monthly as revenue; features cost upkeep every day.
  *
+ * Retention follows reputation after a lag. The market hears each `reputation` event and keeps
+ * its newest value that is at least `reputationLagDays` old; the subscribers leave at a rate that
+ * grows with what that value lacks. So an outage costs nothing on the day and a great deal weeks
+ * later, and the subscribers are slow to return because reputation is.
+ *
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
-import { CLOCK, minuteOfDay } from '../clock';
+import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
 import { cost, revenue } from '../money';
 import { SEGMENTS } from '../segments';
@@ -32,6 +37,10 @@ export const MARKET = {
   churnPerMonth: 0.03,
   /** Extra monthly churn for each unit of defects past the segment's patience. */
   defectChurnPerMonth: 0.5,
+  /** Days before the market feels a change in reputation. */
+  reputationLagDays: 21,
+  /** Extra monthly churn at a reputation of 0, falling in proportion as reputation rises to 1. */
+  reputationChurnPerMonth: 3,
   /** Monthly upkeep of a feature of the worst maintainability; the best costs half of it. */
   upkeepPerMonth: 50,
 };
@@ -51,12 +60,24 @@ interface Stock {
   counted: number;
 }
 
+interface Heard {
+  readonly day: number;
+  readonly value: number;
+}
+
 interface Market {
   readonly features: Feature[];
   readonly shipped: Set<number>;
   readonly stocks: Stock[];
   visits: number;
   churned: number;
+  /** Reputation as announced, by the day it settled; the next one the lag has not yet reached. */
+  readonly heard: Heard[];
+  next: number;
+  /** The reputation the market feels now. */
+  felt: number;
+  /** Subscribers at the end of each whole month so far. */
+  readonly months: number[];
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -101,9 +122,16 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       stocks: rows.map(() => ({ aware: 0, signedUp: 0, active: 0, paying: 0, fit: 0, defects: 0, counted: 0 })),
       visits: 0,
       churned: 0,
+      heard: [],
+      next: 0,
+      felt: 1,
+      months: [],
     }),
     on(world, state, event) {
       switch (event.kind) {
+        case 'reputation':
+          state.heard.push({ day: dayOf(event.t), value: event.data.value as number });
+          return;
         case 'deploy': {
           if (event.data.op !== 'live') return;
           // The release is still in the world while its `live` event is handled.
@@ -129,8 +157,15 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       if (last) {
         const amount = subscribers(state) * world.price;
         if (amount > 0) revenue(world, amount, 'subscriptions');
+        state.months.push(subscribers(state));
       }
       if (minuteOfDay(world.t) !== 0 || state.features.length === 0) return;
+
+      const day = dayOf(world.t);
+      while (state.next < state.heard.length && state.heard[state.next]!.day <= day - tuning.reputationLagDays) {
+        state.felt = state.heard[state.next++]!.value;
+      }
+      const distrust = (1 - state.felt) * tuning.reputationChurnPerMonth;
 
       rows.forEach((row, i) => {
         const s = state.stocks[i]!;
@@ -144,7 +179,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
         const forgiven = row.patience * Math.min(1, row.price / world.price);
         const leave = Math.min(
           1,
-          (tuning.churnPerMonth + Math.max(0, s.defects - forgiven) * tuning.defectChurnPerMonth) / DAYS,
+          (tuning.churnPerMonth + Math.max(0, s.defects - forgiven) * tuning.defectChurnPerMonth + distrust) / DAYS,
         );
         const churned = s.paying * leave;
 
@@ -174,6 +209,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'active', value: total(state, 'active') },
       { key: 'subscribers', value: subscribers(state) },
       { key: 'churned', value: whole(state.churned) },
+      { key: 'subscribers by month', value: state.months.length === 0 ? 'none' : state.months.join(', ') },
     ],
   };
 }

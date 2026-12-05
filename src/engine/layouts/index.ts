@@ -7,6 +7,7 @@ import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
 import { live } from './live';
+import { liveOutage } from './live-outage';
 import { loop } from './loop';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
@@ -24,6 +25,7 @@ export const LAYOUTS: readonly Layout[] = [
   gateTwice,
   gateTwoLenses,
   live,
+  liveOutage,
   loop,
   loopStrictLargeTanks,
   loopStrictSmallTanks,

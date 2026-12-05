@@ -52,12 +52,19 @@ export interface TrafficPin {
   readonly users: number;
 }
 
+/** Takes production down for `minutes` from minute `from`, for headless runs; the layout `live-outage` uses it. A later one replaces an earlier one. */
+export interface ScriptedOutage {
+  readonly type: 'outage';
+  readonly from: number;
+  readonly minutes: number;
+}
+
 /** The player asks investors for a funding round. A raise while a round is open does nothing; one after a missed round is refused and counted. */
 export interface RaiseAsk {
   readonly type: 'raise';
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | Fund | ActCall | RaiseAsk;
+export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -117,6 +124,15 @@ export function apply(world: World, command: Command): boolean {
       world.production.pinned = command.users;
       emit(world, 'traffic', { users: command.users });
       return true;
+    case 'outage': {
+      const { from, minutes } = command;
+      const { scripted } = world.production;
+      if (!isCount(from) || !isCount(minutes) || minutes < 1 || from + minutes <= world.t) return false;
+      if (scripted?.from === from && scripted.until === from + minutes) return false;
+      world.production.scripted = { from, until: from + minutes };
+      emit(world, 'outage', { op: 'scripted', from, minutes });
+      return true;
+    }
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
@@ -188,6 +204,8 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'traffic':
       return isCount(value.users) ? { type: 'traffic', users: value.users } : null;
+    case 'outage':
+      return isCount(value.from) && isCount(value.minutes) ? { type: 'outage', from: value.from, minutes: value.minutes } : null;
     case 'act': {
       if (typeof value.act !== 'string' || !isRecord(value.args)) return null;
       const args: Record<string, Datum> = {};
