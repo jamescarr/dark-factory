@@ -6,6 +6,10 @@
  *   spread = spread, scaled by the effort level
  *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the run's spec clarity
  *
+ * A rework run knows the failure report of the attempt before it: each field the report names has
+ * its mean raised by `reportLift` × the report's precision. A report that names nothing, or none,
+ * lifts nothing.
+ *
  * A better tier reaches harder work, so it raises the mean only where the ticket is hard; an easy
  * ticket gets the same mean from every tier. Effort costs time and tokens and narrows the spread.
  * A draw is keyed by the field, the item and the attempt, and by nothing else: the same item at
@@ -14,7 +18,7 @@
  * Pure numbers: no world in here.
  */
 import { draw, drawKey, type DrawKey } from './draw';
-import { QUALITY, type Quality, type QualityField } from './item';
+import { QUALITY, type FailureReport, type Quality, type QualityField } from './item';
 import type { ModelRow, PartRow, SettingRow } from './part';
 
 /** Every number is a placeholder until a balance bullet tunes it. */
@@ -31,8 +35,10 @@ export const ROLL = {
   highTime: 2,
   highTokens: 3,
   highSpread: 0.5,
-  /** Spec clarity of a run nobody prompted by hand. A hand prompt runs at 1. */
+  /** Spec clarity of a part's own run before anyone improves its template. A hand prompt runs at 1. */
   wiredClarity: 0.8,
+  /** What a failure report that names a field, at precision 1, adds to that field's mean on the rework. */
+  reportLift: 0.3,
 } as const;
 
 /** The setting every part with a model has: low, medium or high. */
@@ -62,16 +68,20 @@ export interface RunOf {
   readonly effort: number;
   /** How much of the work was written down, in [0, 1]. No field of the result may exceed it. */
   readonly clarity: number;
+  /** The failure report on the item's previous attempt, if a gate failed it. */
+  readonly report?: FailureReport | null;
 }
 
 export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
   const mean = ROLL.best - ROLL.fall * Math.max(0, run.difficulty - model.reach);
   const spread = ROLL.spread * LEVELS[run.effort]!.spread;
   const cap = Math.min(1, run.clarity);
+  const report = run.report?.attempt === run.attempt - 1 ? run.report : null;
   const out = {} as Record<QualityField, number>;
   for (const field of QUALITY) {
+    const lift = report?.fields.includes(field) ? ROLL.reportLift * report.precision : 0;
     const u = draw(seed, KEYS[field], run.item, run.attempt);
-    out[field] = Math.min(cap, Math.max(0, mean + (2 * u - 1) * spread));
+    out[field] = Math.min(cap, Math.max(0, mean + lift + (2 * u - 1) * spread));
   }
   return out;
 }
