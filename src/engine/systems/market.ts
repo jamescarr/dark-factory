@@ -41,8 +41,12 @@ export const MARKET = {
   reputationLagDays: 21,
   /** Extra monthly churn at a reputation of 0, falling in proportion as reputation rises to 1. */
   reputationChurnPerMonth: 3,
-  /** Monthly upkeep of a feature of the worst maintainability; the best costs half of it. */
-  upkeepPerMonth: 50,
+  /**
+   * Monthly upkeep of a feature of the worst maintainability; the best costs half of it. Low enough
+   * that a handful of features nobody needs costs less over the months a company lasts than the
+   * overhead the company would have paid anyway, so shipping a misfit never ends a run sooner than shipping nothing.
+   */
+  upkeepPerMonth: 25,
 };
 
 export type MarketTuning = typeof MARKET;
