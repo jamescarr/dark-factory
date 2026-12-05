@@ -14,11 +14,10 @@
  * went (live, or failed once its incident is found, which a placed monitor makes quick), each open
  * incident with its five stages and who has the stage, a Respond button (the same act as the
  * queue's), and the last announcements: outside events landing, incidents found and closed. It
- * reads production as a player may know it: an outage nobody has found yet shows as up. A score panel reads the run's four scores;
- * the strip keeps a few readings in its line and folds the rest. P, Q and B take the focus to the
- * parts, the queue and the board. When cash
- * goes below zero the board locks under a panel with one button, which forgets the saved run and
- * starts over.
+ * reads production as a player may know it: an outage nobody has found yet shows as up. A score
+ * panel reads the run's four scores; the strip keeps a few readings in its line and folds the rest.
+ * P, Q and B take the focus to the parts, the queue and the board. When cash goes below zero the
+ * board locks under a panel with one button, which forgets the saved run and starts over.
  */
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
