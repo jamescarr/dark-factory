@@ -7,8 +7,8 @@
  * node that was swapped under it, and every text node is written only when it changes.
  */
 import type { ActReading, OfferReading, Reading, Waiting, WaitingReading } from '../engine/readings';
-import { text } from './format';
-import { describeHand, describeOffer, describeWaiting, refused, sentence, verb, verbOrder, type WaitingNote } from './queue';
+import { sentence, text } from './format';
+import { describeHand, describeOffer, describeWaiting, refused, verb, verbOrder, type WaitingNote } from './queue';
 
 export interface QueueHost {
   acts(): readonly ActReading[];
