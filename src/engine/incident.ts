@@ -88,6 +88,17 @@ export function stageMinutes(world: World, incident: Incident): number {
   return Math.max(1, Math.round(minutes));
 }
 
+/** An incident takes production down until it is mitigated: while it is in a stage before this one. */
+const OUTAGE_ENDS = STAGES.indexOf('mitigate') + 1;
+
+/** True when the users cannot use production now: inside a scripted outage, or while an incident is unmitigated. */
+export function down(world: World): boolean {
+  const { scripted, incidents } = world.production;
+  if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return true;
+  for (const incident of incidents.values()) if (incident.stage < OUTAGE_ENDS) return true;
+  return false;
+}
+
 /** A latent defect fires: it leaves production's latent set and opens an incident in its first stage. */
 export function open(world: World, defect: Defect): void {
   const { production } = world;

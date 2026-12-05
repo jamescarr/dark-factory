@@ -1,0 +1,59 @@
+/**
+ * Reputation: what the market thinks of the product's uptime, in [0, 1], starting full. It builds
+ * slowly while production is up and drops fast with every minute it is down, as `down` reads it:
+ * inside a scripted outage or while an incident is not yet mitigated. A day settles at its last
+ * minute and is announced as a `reputation` event whenever it moved. The funnel's retention step
+ * hears the event and lets it bite only after a lag; see `systems/market.ts`.
+ *
+ * Placeholder numbers until the balance bullet.
+ */
+import { CLOCK } from '../clock';
+import { down } from '../incident';
+import type { System } from '../system';
+import { emit } from '../world';
+
+export const REPUTATION = {
+  /** Gained over a whole day of uptime. A day part down gains in proportion. */
+  risePerDay: 0.005,
+  /** Lost over a whole day of outage; twenty times what a day of uptime earns. */
+  fallPerDay: 0.1,
+};
+
+export type ReputationTuning = typeof REPUTATION;
+
+interface Standing {
+  /** In [0, 1]. */
+  value: number;
+  /** Minutes production has been down today, and in all. */
+  today: number;
+  total: number;
+}
+
+export function reputationOf(tuning: ReputationTuning = REPUTATION): System<Standing> {
+  return {
+    name: 'reputation',
+    tuning,
+    init: () => ({ value: 1, today: 0, total: 0 }),
+    tick(world, state) {
+      if (down(world)) {
+        state.today += 1;
+        state.total += 1;
+      }
+      if ((world.t + 1) % CLOCK.minutesPerDay !== 0) return;
+      const { minutesPerDay } = CLOCK;
+      const change = (tuning.risePerDay * (minutesPerDay - state.today) - tuning.fallPerDay * state.today) / minutesPerDay;
+      const value = Math.min(1, Math.max(0, state.value + change));
+      const out = state.today;
+      state.today = 0;
+      if (value === state.value) return;
+      state.value = value;
+      emit(world, 'reputation', { value, outage: out });
+    },
+    readings: (_world, state) => [
+      { key: 'reputation', value: Math.round(state.value * 100) / 100 },
+      { key: 'outage minutes', value: state.total },
+    ],
+  };
+}
+
+export const reputation = reputationOf(REPUTATION);
