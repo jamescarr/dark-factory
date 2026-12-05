@@ -84,25 +84,30 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       }
       if (world.ended !== null) return;
       let rent = 0;
-      for (const part of world.parts.values()) rent += world.rules.parts.get(part.kind)?.rent ?? 0;
+      for (const part of world.parts.values()) rent += world.rules.parts.get(part.kind)!.rent;
       if (rent > 0) cost(world, 'rent', rent / CLOCK.daysPerMonth, 'ledger');
     },
     on(world, state, event) {
-      if (event.kind === 'revenue') {
-        const amount = event.data.amount as number;
-        state.cash += amount;
-        state.inn[slot(state, dayOf(event.t))]! += amount;
-      } else if (event.kind === 'cost') {
-        let owed = event.data.amount as number;
-        const { account } = event.data;
-        if (isCreditAccount(account) && event.t < creditsEnd) {
-          const used = Math.min(state.credits[account], owed);
-          state.credits[account] -= used;
-          owed -= used;
+      switch (event.kind) {
+        case 'revenue': {
+          const amount = event.data.amount as number;
+          state.cash += amount;
+          state.inn[slot(state, dayOf(event.t))]! += amount;
+          break;
         }
-        state.cash -= owed;
-        state.out[slot(state, dayOf(event.t))]! += owed;
-        if (state.cash < 0) end(world, 'out of cash');
+        case 'cost': {
+          let owed = event.data.amount as number;
+          const { account } = event.data;
+          if (isCreditAccount(account) && event.t < creditsEnd) {
+            const used = Math.min(state.credits[account], owed);
+            state.credits[account] -= used;
+            owed -= used;
+          }
+          state.cash -= owed;
+          state.out[slot(state, dayOf(event.t))]! += owed;
+          if (state.cash < 0) end(world, 'out of cash');
+          break;
+        }
       }
     },
     readings(world, state) {

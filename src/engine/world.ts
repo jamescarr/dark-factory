@@ -2,6 +2,9 @@
  * The world: everything a run is. It changes by systems ticking and by inputs, and by nothing
  * else. The clock, the money and the log live here; each system's own state sits beside them.
  */
+import type { Station, Wire } from './factory';
+import type { Item } from './item';
+import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import type { Rules } from './rules';
 
@@ -19,6 +22,15 @@ export interface World {
   t: number;
   readonly parts: Map<number, PlacedPart>;
   nextPartId: number;
+  /** A station for every placed part, by the part's id. */
+  readonly stations: Map<number, Station>;
+  readonly wires: Map<number, Wire>;
+  nextWireId: number;
+  /** Every item alive: in a queue, in work or at an output. */
+  readonly items: Map<number, Item>;
+  nextItemId: number;
+  /** The player's hands: the queue of acts and the day's working hours. */
+  readonly hand: Hand;
   readonly log: EventLog;
   /** Running totals of the cost and revenue events. */
   readonly money: { cost: number; revenue: number };
@@ -36,6 +48,12 @@ export function newWorld(rules: Rules, seed: number): World {
     t: 0,
     parts: new Map(),
     nextPartId: 1,
+    stations: new Map(),
+    wires: new Map(),
+    nextWireId: 1,
+    items: new Map(),
+    nextItemId: 1,
+    hand: newHand(),
     log: new EventLog(),
     money: { cost: 0, revenue: 0 },
     state: rules.systems.map(s => s.init()),
@@ -58,9 +76,10 @@ export function end(world: World, reason: string): void {
   emit(world, 'end', { reason });
 }
 
-/** One game minute: every system in registry order, then the clock. An ended world does not move. */
+/** One game minute: the hand, every system in registry order, then the clock. An ended world does not move. */
 export function step(world: World): void {
   if (world.ended !== null) return;
+  work(world);
   const { systems } = world.rules;
   for (let i = 0; i < systems.length && world.ended === null; i++) systems[i]!.tick?.(world, world.state[i]);
   world.t += 1;

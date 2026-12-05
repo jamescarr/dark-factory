@@ -3,6 +3,7 @@
  * exist it returns every number; fog narrows it later without a change to its callers.
  */
 import { dayOf, minuteOfDay, monthOf } from './clock';
+import { handReadings } from './hand';
 import type { World } from './world';
 
 export interface Reading {
@@ -19,6 +20,7 @@ export function readings(world: World): Reading[] {
     { key: 'revenue', value: world.money.revenue },
     { key: 'ended', value: world.ended ?? 'no' },
   ];
+  out.push(...handReadings(world));
   world.rules.systems.forEach((system, i) => {
     const own = system.readings?.(world, world.state[i]);
     if (own) out.push(...own);

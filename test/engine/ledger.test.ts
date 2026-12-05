@@ -4,7 +4,7 @@ import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { cost } from '../../src/engine/money';
-import type { PartRow } from '../../src/engine/part';
+import { partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
@@ -24,10 +24,11 @@ const small: LedgerTuning = {
 };
 
 /** A part that carries rent, and an act that bills any account. Numbers only. */
-const shed: PartRow = { kind: 'shed', rent: 300 };
+const shed = partRow({ kind: 'shed', role: 'worker', rent: 300 });
 const spend: Act = {
   name: 'spend',
   accepts: (_world, args) => typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0,
+  minutes: () => 1,
   apply: (world, args) => cost(world, args.account as string, args.amount as number, 'spend'),
 };
 
@@ -38,8 +39,12 @@ const read = (run: Run) => Object.fromEntries(readings(run.world).map(r => [r.ke
 const runTo = (run: Run, t: number) => {
   while (run.world.t < t && run.world.ended === null) run.step();
 };
-const bill = (run: Run, account: string, amount: number) =>
-  expect(run.submit({ type: 'act', act: 'spend', args: { account, amount } })).toBe(true);
+/** An act takes a minute of the hand's time, so it lands on the next step. */
+const act = (run: Run, name: string, args: Record<string, string | number>) => {
+  expect(run.submit({ type: 'act', act: name, args })).toBe(true);
+  run.step();
+};
+const bill = (run: Run, account: string, amount: number) => act(run, 'spend', { account, amount });
 
 describe('ledger', () => {
   test('a run in which nothing is ever done goes broke on overhead alone', () => {
@@ -111,9 +116,9 @@ describe('ledger', () => {
     const run = new Run(rulesWith({ overheadPerMonth: 100 }), 1);
     run.step();
     expect(read(run)).toMatchObject({ balance: 900, burn: 100, runway: 9 });
-    expect(run.submit({ type: 'act', act: 'sell', args: { amount: 50 } })).toBe(true);
+    act(run, 'sell', { amount: 50 });
     expect(read(run)).toMatchObject({ balance: 950, burn: 100, runway: 19 });
-    expect(run.submit({ type: 'act', act: 'sell', args: { amount: 50 } })).toBe(true);
+    act(run, 'sell', { amount: 50 });
     expect(read(run).runway).toBe(Infinity);
   });
 
