@@ -60,7 +60,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the palette lists every catalog row by role; parts can be placed, moved, selected and deleted with pointer or keyboard; the inspector builds its controls from the row's settings; one routine draws every part body. No code in `src/app/` names a part kind.
   *Done when:* every catalog part can be placed any number of times and its settings changed, and a part added to the catalog later shows up with no UI change.
   *Proof:* PR body shows three different parts placed, one selected; `rg -n "kind ===" src/app` prints nothing.
-- [ ] **U4 — Ports and wires** (after: 3, 13)
+- [x] **U4 — Ports and wires** (after: 3, 13)
   *Change:* each part shows the ports its row lists. Dragging from an output port to an input port of the same type wires them; a port takes many wires in both directions. Work wires and signal wires look different, and a wire that loops back routes around parts. The inspector sets each output port's rule and offers a keyboard path for wiring. An unwired output is not an error.
   *Done when:* a loop and a three-way fan-out can each be wired with the pointer alone and with the keyboard alone while the clock runs.
   *Proof:* PR body shows the fan-out and the loop.
@@ -115,7 +115,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the player is one worker with one pair of hands. An act is an input that takes game time; acts queue and run only inside the player's working hours, which are the day's attention budget. Acts are one file each; the first is `write ticket`. A day with no act is a dark day. Hours left and the dark-day streak are readings. Add a `scribe` bot that writes tickets all day.
   *Done when:* more acts than a day holds finish across several days, and a run with no acts counts every day dark.
   *Proof:* `bun run play --days 5 --seed 1` → `dark days in a row: 5`; with `--bot scribe` → `dark days in a row: 0`.
-- [ ] **H2 — Building by hand** (after: 14, 15, 16)
+- [x] **H2 — Building by hand** (after: 14, 15, 16)
   *Change:* the acts that move work: `prompt` (pick a ticket and a worker; the run gets full spec clarity), `read result` (the player's lens: it catches the most and takes the longest), `re-prompt` after a failure, `merge`, `move item`. Lead time splits into time in work and time waiting for the player. Add the layout `one-worker` and a `hand` bot that uses only these acts.
   *Done when:* the `hand` bot ships changes, runs out of hours every day, and spends most of its lead time waiting on itself; its save replays.
   *Proof:* `bun run play --layout one-worker --bot hand --days 10 --seed 1` → `merged:` above 0, `lead time waiting for player:` above 50%, `replay: match`.
@@ -135,7 +135,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* token tanks. The root tank is the month's token budget; the player funds it from cash and revenue never refills it by itself. Parts and items hold tanks under it. Every automated pass drains the item's tank; an empty tank sends the item out of `gave up`, to the player when unwired, to a stronger `worker` or a drop when wired. Tokens spent on abandoned work stay spent. A reserve tank is held back for incident response.
   *Done when:* no layout loops forever; strict gates on a cheap `worker` with large tanks spend the month's budget on a few items, and the same layout with small tanks hands those items to the player and keeps shipping.
   *Proof:* `bun run play --layout loop-strict-large-tanks --days 30 --seed 1` → `root tank: 0`; `--layout loop-strict-small-tanks` → `held for player:` above 0 and a larger `merged:`.
-- [ ] **P1 — Deploy and production** (after: 15, 16, 19)
+- [x] **P1 — Deploy and production** (after: 15, 16, 19)
   *Change:* `deploy` and `production` parts after `merge`. A deploy ships every change merged since the last one as one release. `deploy` is an act, and the part can fire on merge or on a schedule. A feature counts as shipped once deployed. Add the layout `deploy-nightly`.
   *Done when:* merged changes reach production only through a deploy, in batches, and subscribers follow what is deployed, not what is merged.
   *Proof:* `bun run play --layout deploy-nightly --days 10 --seed 1` → `deploys:` above 0 and `changes per deploy:` above 1.

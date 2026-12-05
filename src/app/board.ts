@@ -1,12 +1,34 @@
 /**
- * The board: a canvas that pans and zooms, with a grid and the placed parts on it. A part is
- * selected, dragged, moved and removed here by pointer or keyboard; every change goes out through
- * the host, which owns the run. Bodies come from one routine and know no part's kind. It redraws
- * only when something it shows changes.
+ * The board: a canvas that pans and zooms, with a grid, the placed parts and the wires between
+ * their ports. A part is selected, dragged, moved and removed here, and a wire is drawn from one
+ * port to another, selected and removed, by pointer or keyboard; every change goes out through the
+ * host, which owns the run. Bodies come from one routine and know no part's kind. It redraws only
+ * when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
-import { drawBody, readTheme, type Theme } from './body';
-import { CELL, PART, homeView, panBy, partAt, reveal, snap, toWorld, zoomAt, type Inset, type Point, type View } from './geometry';
+import { drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
+import {
+  CELL,
+  PART,
+  distanceToPath,
+  homeView,
+  nearestPort,
+  panBy,
+  partAt,
+  portPoints,
+  reveal,
+  route,
+  snap,
+  toWorld,
+  zoomAt,
+  type Inset,
+  type Point,
+  type PortPoint,
+  type Rect,
+  type View,
+} from './geometry';
+import { drawWire } from './wire';
+import { reachable, type PortRef, type WireInfo } from './wiring';
 
 export interface BoardPart {
   readonly id: number;
@@ -15,16 +37,24 @@ export interface BoardPart {
   readonly y: number;
 }
 
-/** What the board needs from the page: the parts placed, their rows, and the ways to change them. */
+/** A part or a wire is selected, never both. */
+export type Selection = { readonly part: number } | { readonly wire: number };
+
+/** What the board needs from the page: the parts and wires placed, their rows, and the ways to change them. */
 export interface BoardHost {
   /** Every part in the order it was placed. */
   parts(): Iterable<BoardPart>;
   part(id: number): BoardPart | undefined;
   row(kind: string): PartRow | undefined;
+  /** Every wire in the order it was drawn. */
+  wires(): Iterable<WireInfo>;
   move(id: number, x: number, y: number): void;
   remove(id: number): void;
+  /** Joins an output to an input of the same type. */
+  join(from: PortRef, to: PortRef): void;
+  unwire(id: number): void;
   /** The selection changed. */
-  selected(id: number | null): void;
+  selected(selection: Selection | null): void;
   /** Screen pixels at the canvas's edges that a panel covers. */
   cover(): Inset;
 }
@@ -44,6 +74,14 @@ const MAJOR_ALPHA = 0.1;
 const TAP_SLOP = 4;
 /** Screen pixels kept between a revealed part and the edge of what is visible. */
 const REVEAL_MARGIN = 24;
+/** A press this close to a port, in world pixels or this many screen pixels (the larger), takes hold of the port. */
+const PORT_REACH = { world: 12, screen: 16 };
+/** A press this close to a wire, in screen pixels, selects it. */
+const WIRE_REACH = 6;
+
+/** Port names are written at this zoom and above, and always on the selected part. */
+const LABEL_ZOOM = 0.7;
+const NO_STATES: ReadonlyMap<string, PortState> = new Map();
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -57,16 +95,36 @@ interface Drag {
   y: number;
 }
 
+interface PortAt extends PortPoint {
+  readonly part: number;
+}
+
+/** A wire being drawn from `origin`, in either direction, to wherever the pointer lets go. */
+interface Pull {
+  readonly pointer: number;
+  readonly origin: PortAt;
+  /** Every port the wire could join. */
+  readonly open: readonly PortRef[];
+  at: Point;
+  /** The pointer has gone far enough to mean a wire, not a click on the part. */
+  moved: boolean;
+  /** Where the press began, in screen pixels. */
+  readonly began: Point;
+}
+
 export class Board {
   view: View = homeView(0, 0);
   private readonly ctx: CanvasRenderingContext2D;
   private readonly pointers = new Map<number, Point>();
   private readonly gridColor: string;
   private readonly theme: Theme;
-  private selection: number | null = null;
+  private selection: Selection | null = null;
   private drag: Drag | null = null;
+  private pull: Pull | null = null;
+  /** A port the page points at, for example the target picked in the inspector. */
+  private aimed: PortRef | null = null;
   /** A press on empty board that has not moved: released where it began, it clears the selection. */
-  private tap: { pointer: number; at: Point } | null = null;
+  private tap: { pointer: number; at: Point; wire: number | null } | null = null;
   private width = 0;
   private height = 0;
   private dpr = 1;
@@ -87,7 +145,7 @@ export class Board {
     canvas.addEventListener('pointermove', e => this.move(e));
     canvas.addEventListener('pointerup', e => this.up(e));
     canvas.addEventListener('pointercancel', e => this.cancel(e));
-    canvas.addEventListener('pointerleave', () => canvas.classList.remove('over-part'));
+    canvas.addEventListener('pointerleave', () => canvas.classList.remove('over-part', 'over-port', 'over-wire'));
     canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
     canvas.addEventListener('keydown', e => this.key(e));
     this.resize();
@@ -124,7 +182,7 @@ export class Board {
     });
   }
 
-  get selected(): number | null {
+  get selected(): Selection | null {
     return this.selection;
   }
 
@@ -139,9 +197,89 @@ export class Board {
   }
 
   select(id: number | null, bring = false): void {
-    this.selection = id;
-    this.host.selected(id);
+    this.selection = id === null ? null : { part: id };
+    this.host.selected(this.selection);
     if (id !== null && bring) this.bring(id);
+    this.schedule();
+  }
+
+  selectWire(id: number): void {
+    this.selection = { wire: id };
+    this.host.selected(this.selection);
+    this.schedule();
+  }
+
+  /** Mark one port, or none, as the one about to be wired. */
+  aim(port: PortRef | null): void {
+    this.aimed = port;
+    this.schedule();
+  }
+
+  private get selectedPart(): number | null {
+    return this.selection && 'part' in this.selection ? this.selection.part : null;
+  }
+
+  /** Every part's body where it is drawn now: a dragged part is where the pointer has it. */
+  private bodies(): Map<number, Rect> {
+    const out = new Map<number, Rect>();
+    const drag = this.drag;
+    for (const part of this.host.parts()) {
+      const at = drag && drag.id === part.id ? drag : part;
+      out.set(part.id, { x: at.x, y: at.y, w: PART.w, h: PART.h });
+    }
+    return out;
+  }
+
+  /** Every port of every part, where it is drawn now. */
+  private ports(bodies: ReadonlyMap<number, Rect>): PortAt[] {
+    const out: PortAt[] = [];
+    for (const part of this.host.parts()) {
+      const body = bodies.get(part.id);
+      const row = this.host.row(part.kind);
+      if (!body || !row) continue;
+      for (const port of portPoints(body, row.ports)) out.push({ ...port, part: part.id });
+    }
+    return out;
+  }
+
+  /** The corners of a wire between the ports it joins, or null when a part it joins is not on the board. */
+  private path(wire: WireInfo, bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): Point[] | null {
+    const from = ports.find(p => p.part === wire.from && p.name === wire.fromPort && p.dir === 'out');
+    const to = ports.find(p => p.part === wire.to && p.name === wire.toPort && p.dir === 'in');
+    return from && to ? route(from, to, [...bodies.values()]) : null;
+  }
+
+  private reach(): number {
+    return Math.max(PORT_REACH.world, PORT_REACH.screen / this.view.k);
+  }
+
+  /** The wire nearest a world point within reach, or null. */
+  private wireAt(world: Point, bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): number | null {
+    let best: number | null = null;
+    let far = WIRE_REACH / this.view.k;
+    for (const wire of this.host.wires()) {
+      const path = this.path(wire, bodies, ports);
+      const d = path ? distanceToPath(path, world) : Infinity;
+      if (d <= far) {
+        best = wire.id;
+        far = d;
+      }
+    }
+    return best;
+  }
+
+  /** What a pulled wire would join if let go now: the nearest open port, else the first open port of the part under the pointer. */
+  private pullTarget(pull: Pull, bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): PortAt | null {
+    const open = ports.filter(p => pull.open.some(o => o.part === p.part && o.port === p.name));
+    const near = nearestPort(open, pull.at, this.reach());
+    if (near) return near;
+    const hit = partAt([...bodies].map(([id, body]) => ({ id, x: body.x, y: body.y })), pull.at);
+    return hit === null ? null : (open.find(p => p.part === hit) ?? null);
+  }
+
+  private endPull(): void {
+    if (!this.pull) return;
+    this.pull = null;
     this.schedule();
   }
 
@@ -162,15 +300,28 @@ export class Board {
     // A second pointer is a pinch: it ends a drag and a click.
     this.drag = null;
     this.tap = null;
-    if (!first) return;
+    this.pull = null;
+    if (!first) {
+      this.schedule();
+      return;
+    }
     const world = toWorld(this.view, at);
+    const bodies = this.bodies();
+    const ports = this.ports(bodies);
+    const port = nearestPort(ports, world, this.reach());
+    if (port) {
+      const open = reachable(this.host.parts(), kind => this.host.row(kind), this.host.wires(), { part: port.part, port: port.name, dir: port.dir, carries: port.carries });
+      this.pull = { pointer: e.pointerId, origin: port, open, at: world, moved: false, began: at };
+      this.schedule();
+      return;
+    }
     const hit = partAt(this.host.parts(), world);
     const part = hit === null ? undefined : this.host.part(hit);
     if (part) {
       this.drag = { id: part.id, pointer: e.pointerId, dx: world.x - part.x, dy: world.y - part.y, x: part.x, y: part.y };
       this.select(part.id);
     } else {
-      this.tap = { pointer: e.pointerId, at };
+      this.tap = { pointer: e.pointerId, at, wire: this.wireAt(world, bodies, ports) };
     }
   }
 
@@ -178,12 +329,26 @@ export class Board {
     const before = this.pointers.get(e.pointerId);
     const now = this.screen(e);
     if (!before) {
-      this.canvas.classList.toggle('over-part', partAt(this.host.parts(), toWorld(this.view, now)) !== null);
+      const world = toWorld(this.view, now);
+      const bodies = this.bodies();
+      const ports = this.ports(bodies);
+      const overPort = nearestPort(ports, world, this.reach()) !== null;
+      const overPart = partAt(this.host.parts(), world) !== null;
+      this.canvas.classList.toggle('over-port', overPort);
+      this.canvas.classList.toggle('over-part', overPart && !overPort);
+      this.canvas.classList.toggle('over-wire', !overPort && !overPart && this.wireAt(world, bodies, ports) !== null);
       return;
     }
     const others = [...this.pointers].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
     this.pointers.set(e.pointerId, now);
     if (this.tap && Math.hypot(now.x - this.tap.at.x, now.y - this.tap.at.y) > TAP_SLOP) this.tap = null;
+    const pull = this.pull;
+    if (pull && pull.pointer === e.pointerId) {
+      pull.at = toWorld(this.view, now);
+      if (Math.hypot(now.x - pull.began.x, now.y - pull.began.y) > TAP_SLOP) pull.moved = true;
+      this.schedule();
+      return;
+    }
     const drag = this.drag;
     if (drag && drag.pointer === e.pointerId) {
       const world = toWorld(this.view, now);
@@ -209,6 +374,24 @@ export class Board {
 
   private up(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
+    const pull = this.pull;
+    if (pull && pull.pointer === e.pointerId) {
+      this.pull = null;
+      this.schedule();
+      if (!pull.moved) {
+        this.select(pull.origin.part);
+        return;
+      }
+      const bodies = this.bodies();
+      const target = this.pullTarget(pull, bodies, this.ports(bodies));
+      if (target) {
+        const origin = { part: pull.origin.part, port: pull.origin.name };
+        const other = { part: target.part, port: target.name };
+        if (pull.origin.dir === 'out') this.host.join(origin, other);
+        else this.host.join(other, origin);
+      }
+      return;
+    }
     const drag = this.drag;
     if (drag && drag.pointer === e.pointerId) {
       this.drag = null;
@@ -217,16 +400,19 @@ export class Board {
       this.schedule();
     }
     if (this.tap && this.tap.pointer === e.pointerId) {
+      const wire = this.tap.wire;
       this.tap = null;
-      this.select(null);
+      if (wire === null) this.select(null);
+      else this.selectWire(wire);
     }
   }
 
-  /** The system took the pointer back: a drag ends where it began and nothing is selected or changed. */
+  /** The system took the pointer back: a drag or a wire being pulled ends where it began and nothing is selected or changed. */
   private cancel(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
     this.drag = null;
     this.tap = null;
+    this.pull = null;
     this.schedule();
   }
 
@@ -239,7 +425,8 @@ export class Board {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const centre = { x: this.width / 2, y: this.height / 2 };
     const arrow = ARROWS[e.key];
-    const part = this.selection === null ? undefined : this.host.part(this.selection);
+    const selectedPart = this.selectedPart;
+    const part = selectedPart === null ? undefined : this.host.part(selectedPart);
     if (arrow && part && !e.shiftKey) {
       this.host.move(part.id, part.x + arrow[0] * CELL, part.y + arrow[1] * CELL);
       this.bring(part.id);
@@ -248,14 +435,16 @@ export class Board {
     else if (e.key === 'n' || e.key === 'N') {
       const ids = [...this.host.parts()].map(p => p.id);
       if (ids.length === 0) return;
-      const at = this.selection === null ? -1 : ids.indexOf(this.selection);
+      const at = selectedPart === null ? -1 : ids.indexOf(selectedPart);
       const step = e.shiftKey ? -1 : 1;
       const next = at < 0 ? (step > 0 ? 0 : ids.length - 1) : (at + step + ids.length) % ids.length;
       this.select(ids[next]!, true);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && part) {
       this.host.remove(part.id);
       this.select(null);
-    } else if (e.key === 'Escape' && this.selection !== null) this.select(null);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selection && 'wire' in this.selection) this.host.unwire(this.selection.wire);
+    else if (e.key === 'Escape' && this.pull) this.endPull();
+    else if (e.key === 'Escape' && this.selection !== null) this.select(null);
     else if (e.key === '+' || e.key === '=') this.setView(zoomAt(this.view, centre, KEY_ZOOM));
     else if (e.key === '-' || e.key === '_') this.setView(zoomAt(this.view, centre, 1 / KEY_ZOOM));
     else if (e.key === 'f' || e.key === 'F') this.setView(homeView(this.width, this.height));
@@ -293,17 +482,61 @@ export class Board {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    this.drawParts(far);
+    const bodies = this.bodies();
+    const ports = this.ports(bodies);
+    this.drawWires(bodies, ports);
+    this.drawParts(far, this.portStates(bodies, ports));
+    this.drawPull(bodies, ports);
+  }
+
+  /** How each port looks: those a wire being pulled could join, and the one it would join. */
+  private portStates(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): Map<number, Map<string, PortState>> {
+    const states = new Map<number, Map<string, PortState>>();
+    const mark = (ref: PortRef, state: PortState) => {
+      const part = states.get(ref.part) ?? new Map<string, PortState>();
+      part.set(ref.port, state);
+      states.set(ref.part, part);
+    };
+    const pull = this.pull;
+    if (pull?.moved) {
+      for (const ref of pull.open) mark(ref, 'open');
+      mark({ part: pull.origin.part, port: pull.origin.name }, 'aim');
+      const target = this.pullTarget(pull, bodies, ports);
+      if (target) mark({ part: target.part, port: target.name }, 'aim');
+    }
+    if (this.aimed) mark(this.aimed, 'aim');
+    return states;
+  }
+
+  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): void {
+    const chosen = this.selection && 'wire' in this.selection ? this.selection.wire : null;
+    for (const wire of this.host.wires()) {
+      const path = this.path(wire, bodies, ports);
+      if (path) drawWire(this.ctx, path, wire.carries, wire.id === chosen, this.theme, this.view.k);
+    }
+  }
+
+  /** The wire being pulled, ending on the port it would join or else on the pointer. */
+  private drawPull(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): void {
+    const pull = this.pull;
+    if (!pull?.moved) return;
+    const target = this.pullTarget(pull, bodies, ports);
+    const end: Point = target ?? pull.at;
+    const [from, to] = pull.origin.dir === 'out' ? [pull.origin, end] : [end, pull.origin];
+    drawWire(this.ctx, route(from, to, [...bodies.values()]), pull.origin.carries, true, this.theme, this.view.k);
   }
 
   /** Every part in placement order, the one being dragged last and where it is dragged to. */
-  private drawParts(far: Point): void {
+  private drawParts(far: Point, states: ReadonlyMap<number, ReadonlyMap<string, PortState>>): void {
     const { x, y, k } = this.view;
     const drag = this.drag;
     const body = (kind: string, px: number, py: number, id: number) => {
       const row = this.host.row(kind);
-      if (!row || px > far.x || py > far.y || px + PART.w < x || py + PART.h < y) return;
-      drawBody(this.ctx, px, py, row, id === this.selection, this.theme, k);
+      // Port names reach past the body, so a part just off screen still draws.
+      if (!row || px > far.x + PART.w || py > far.y || px + 2 * PART.w < x || py + PART.h < y) return;
+      const selected = id === this.selectedPart;
+      drawBody(this.ctx, px, py, id, row, selected, this.theme, k);
+      drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, selected || k >= LABEL_ZOOM, this.theme, k);
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);
     const dragged = drag && this.host.part(drag.id);

@@ -33,10 +33,14 @@ export interface Hand {
   spent: number;
   /** The last day an act was issued or worked; -1 before any. */
   lastActDay: number;
+  /** Items on the desk, oldest first: written by hand and not yet given to a part. The player holds them. */
+  readonly desk: number[];
+  /** The attempt of each change the player last read, by item id. A rerolled change is unread again. */
+  readonly read: Map<number, number>;
 }
 
 export function newHand(): Hand {
-  return { queue: [], current: null, issued: 0, done: 0, day: 0, spent: 0, lastActDay: -1 };
+  return { queue: [], current: null, issued: 0, done: 0, day: 0, spent: 0, lastActDay: -1, desk: [], read: new Map() };
 }
 
 // Not `emit` from './world': that module imports this one.

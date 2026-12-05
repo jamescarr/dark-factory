@@ -37,12 +37,12 @@
             id="board"
             tabindex="0"
             role="application"
-            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. Delete removes it. Plus and minus zoom, F centres the view."
+            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. Delete removes it, or a selected wire. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus and minus zoom, F centres the view."
             aria-describedby="hint"
           ></canvas>
           <p id="hint" class="hint">First move: place a worker.</p>
           <p id="selection" class="sr-only" role="status"></p>
-          <section id="inspector" class="inspector" aria-label="Selected part" hidden></section>
+          <section id="inspector" class="inspector" aria-label="Selected part" tabindex="-1" hidden></section>
         </div>
       </div>
     </main>
