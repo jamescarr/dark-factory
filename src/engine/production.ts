@@ -1,0 +1,67 @@
+/**
+ * What runs for the users: the defects that escaped into it and the incidents they open. A change
+ * that goes live carries each of its hidden defects into production, where it sits latent until it
+ * fires. A firing opens an incident that runs through five stages in order. These are plain
+ * records; `incident.ts` has the arithmetic and `systems/incidents.ts` runs them.
+ */
+import { QUALITY, type QualityField } from './item';
+
+/** The stages of an incident, in order. */
+export const STAGES = ['detect', 'diagnose', 'mitigate', 'fix', 'learn'] as const;
+export type Stage = (typeof STAGES)[number];
+
+/** A hidden defect in a change that went live. */
+export interface Defect {
+  readonly change: number;
+  readonly field: QualityField;
+  /** The release that carried it, and how many changes were in that release. */
+  readonly release: number;
+  readonly size: number;
+  /** The day it went live. It is first dealt a chance to fire the day after. */
+  readonly day: number;
+}
+
+export interface Incident {
+  readonly id: number;
+  readonly defect: Defect;
+  /** The minute it opened. */
+  readonly opened: number;
+  /** An index into `STAGES`: the stage it is in now. */
+  stage: number;
+  /** The minute that stage began. */
+  since: number;
+}
+
+export interface Production {
+  /** Users pinned by the `traffic` input, for headless runs; null while traffic follows the subscribers. */
+  pinned: number | null;
+  /** Subscribers by segment, as the `subscribers` events announced them. */
+  readonly subscribers: Map<string, number>;
+  /** Changes shipped so far. */
+  features: number;
+  /** Defects that have not fired, by `defectKey`, oldest first. */
+  readonly latent: Map<number, Defect>;
+  /** Incidents that have not closed, by id. */
+  readonly incidents: Map<number, Incident>;
+  nextIncident: number;
+  opened: number;
+  closed: number;
+}
+
+export function newProduction(): Production {
+  return {
+    pinned: null,
+    subscribers: new Map(),
+    features: 0,
+    latent: new Map(),
+    incidents: new Map(),
+    nextIncident: 1,
+    opened: 0,
+    closed: 0,
+  };
+}
+
+/** One number for a change's defect in a field. */
+export function defectKey(change: number, field: QualityField): number {
+  return change * QUALITY.length + QUALITY.indexOf(field);
+}

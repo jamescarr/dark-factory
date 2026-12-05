@@ -12,13 +12,16 @@ export interface PlayOptions {
   readonly bot: Bot;
   readonly days: number;
   readonly seed: number;
+  /** Pins the users production serves; traffic follows the subscribers when absent. */
+  readonly users?: number;
 }
 
-export function play(rules: Rules, { layout, bot, days, seed }: PlayOptions): { lines: string[]; replayMatches: boolean } {
+export function play(rules: Rules, { layout, bot, days, seed, users }: PlayOptions): { lines: string[]; replayMatches: boolean } {
   const run = new Run(rules, seed);
   for (const command of layout.inputs) {
     if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused (${JSON.stringify(command)})`);
   }
+  if (users !== undefined && !run.submit({ type: 'traffic', users })) throw new Error(`${users} is not a number of users`);
   const policy = bot.start();
   const end = days * CLOCK.minutesPerDay;
   while (run.world.t < end && run.world.ended === null) {

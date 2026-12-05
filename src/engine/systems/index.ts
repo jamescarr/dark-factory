@@ -4,6 +4,7 @@ import { deck } from './deck';
 import { deploy } from './deploy';
 import { flow } from './flow';
 import { funding } from './funding';
+import { incidents } from './incidents';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
@@ -15,6 +16,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   deploy,
   flow,
   funding,
+  incidents,
   lead,
   ledger,
   market,
