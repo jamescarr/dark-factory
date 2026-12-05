@@ -171,7 +171,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* one table of thresholds: infrastructure cost steps up with users, and support, compliance and marketing bills start at set user counts. The ledger bills them.
   *Done when:* monthly burn rises in steps as subscribers cross each threshold.
   *Proof:* `bun run play --layout ship-fit --days 360 --seed 1` → `burn by month:` with at least one jump between neighboring months.
-- [ ] **F1 — Funding rounds** [lite] (after: 19)
+- [x] **F1 — Funding rounds** [lite] (after: 19)
   *Change:* an optional round: `raise` is an input that adds cash and sets growth targets for a date. Missing them closes the next round. Add a `raiser` bot that raises twice and ships nothing.
   *Done when:* a second round is refused after the first round's targets are missed.
   *Proof:* `bun run play --bot raiser --days 360 --seed 1` → `rounds: 1 raised, 1 refused`.
