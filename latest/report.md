@@ -1,43 +1,55 @@
-# Playtest, commit 20aac2db ("W2 — Output rules and taps (#17)"), merged 10 of 35
+# Playtest, commit 2db71f35, 16 of 35 plan bullets merged
 
-## How run
-`bun install --frozen-lockfile`; `bun src/app/index.html --port 4310` (new app in src/app); headless Chromium 1440x900 at `http://localhost:4310/?seed=1`. Server stopped at end.
+## How I ran it
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4316` (new app, http://localhost:4316/?seed=1). Headless WebKit tab at 1440x900. Stopped the server at the end.
 
 ## Screenshots
-- 01-opening-1440.png: empty board, palette of four gates, stat strip, "First move: place a worker."
-- 02-part-placed-1440.png: one "unit tests" gate placed on the board; balance 36,000, burn 4,000.
-- 03-three-dark-days-1440.png: Day 3 at 16x with three gates (unit tests, review, merge), merge selected with inspector; dark days in a row 3.
-- 04-day23-outside-events-1440.png: Day 23 after reload (run persisted across reload); outside events line now reads "2 (day 20 bad dependency, day 21 flaky ci)"; the stat strip wraps to a third row; balance 35,977, burn 4,023, runway 8.9.
-No further distinct stages; 4 shots taken.
+- 01-opening-1440.png: empty board, palette (3 workers, 4 gates), one hint line "First move: place a worker.", stats strip of ~35 readings.
+- 02-first-part-1440.png: worker mid placed and selected; inspector panel with effort, dispatch, template, rework/tickets/done ports. Balance 36,000, burn 4,000, runway 9.
+- 04-outside-events-day23-1440.png: Day 23, same layout (the worker was deleted earlier by my Delete keypress, so three gates remain), strip shows `outside events 2 (day 20 bad dependency, day 21 flaky ci)`, runway 8.9, balance 35,977.
+- 03-wired-dark-days-1440.png: worker mid, unit tests, review, merge wired in a chain (worker -> unit tests -> review -> merge), at Day 3 12:41, "dark days in a row 3". Everything else still 0.
 
-## What a player can do
-- Pause, 1x/4x/16x clock. Day/time counter runs; at 16x about 3 game days passed in ~65 s of wall time (Day 5 after ~2 min).
-- Place gates from the palette (integration suite, merge, review, unit tests) by clicking a palette button then the board.
-- Click a part to select it: inspector shows name, kind ("gate") and a Delete button.
-- Drag a part to move it (observed unit tests moving). Keyboard: focus board, N selects next part, arrow keys moved the selected part. Delete key/button is listed; I did not press Delete.
-- Money strip: balance, burn, runway, credits (model 5,000, cloud 3,000, ci 1,000).
+## What a player can do at this commit
+- Place workers (cheap/mid/top) and gates (integration suite, merge, review, unit tests) from the palette. Placing a worker cost 4,000 at once (balance 40,000 -> 36,000); gates showed no cost change.
+- Wire ports from the inspector (select + "Wire"/"Unwire" buttons) and see wires drawn on the board.
+- Keyboard: focus the board, N / Shift+N cycles parts, inspector selects/buttons reachable; I wired three connections with select + keyboard-cycled parts (the inspector Wire clicks were done via click). Delete removed the selected part (a worker) with no confirmation.
+- Speed 1x/4x/16x and Pause. Day counter and clock advance; balance falls about 1 per game day. Reload kept the layout and the clock (Day 3 18:17 after reload).
+- Layout survived reload.
 
-## Missing at this commit (not observed / not offered)
-- No worker/agent part in the palette, though the opening text says "place a worker". Only Gates are offered.
-- No way to write a ticket, prompt, read a result, merge, or deploy. No wiring: dragging from a part moved it; no ports or links seen.
-- No incident or response UI. acts/received/caught/merged stayed 0; revenue stayed 0.
-- Headless `bun run play --days 30 --seed 1` (layout empty, bot idle) reports outside events on day 20 (bad dependency) and day 21 (flaky ci), and the browser, run to day 23, shows the same two events (same days) only as the `outside events` stat text. Nothing is held for the player (0 of 0), no alert, no response control. An incident response is not possible at this commit.
+## What is missing
+- No way to write a ticket: the worker "tickets" input shows "No ticket output left to wire." and nothing supplies work. Result: acts 0, received 0, merged 0 for the whole run.
+- No prompt action, no result to read, no merge/deploy action, no money movement beyond burn, no revenue, no incident or response UI. Not reached: `held for player 0 of 0` never changed.
+- Incident step: I ran the UI at 16x to Day 23 (about 8 minutes). The only sign of an incident is the strip reading changing to `outside events 2 (day 20 bad dependency, day 21 flaky ci)`, matching the headless run. No alert, no board change, no respond control; `held for player` stayed 0 of 0. The tab kept counting dark days (23).
 
 ## Bugs and rough edges
-1. Opening text says "First move: place a worker." but the palette has no worker; only gates. Repro: open `/?seed=1`.
-2. Cost/burn jumps to 4,000 and balance to 36,000 on first load (Day 0 00:01 already shows balance 36,000 in the opening screenshot, cost 4,000 in the second); runway reads 9 with zero parts placed. Headless run shows burn 0 with the empty layout but browser shows burn 4,000, balance 36,000 with nothing placed. Opening shot: balance 36,000 from the start.
-3. Placing 3 gates did not change burn; burn only drifted 4,000 -> 4,003 -> 4,005 over days while balance fell by the same amount; runway stayed 9. Placing parts has no visible cost.
-4. "dark days in a row" climbs every day with an idle empty factory (3, then 5), counting days with nothing built as dark.
-5. Palette tiles are plain buttons; placement mode is not indicated after clicking a palette button (no ghost/hint seen).
-6. Stat strip is raw engine keys in lowercase ("acts waiting", "ci credits", "held for player 0 of 0"); jargon-like and 25 labels with no grouping.
-7. No console errors observed.
+1. Port labels overlap when parts sit close: placing 4 parts in a row put review's done/rework/failed/tickets/gave up labels over the worker's rework label (screenshot taken mid-run; visible in /tmp view, not saved). Repro: place unit tests, review, merge after a worker.
+2. New parts spawn near the board centre in fixed slots; the third and fourth sit partly under the inspector panel (unit tests' right-side ports are hidden behind it in 03).
+3. A wire from unit tests' done to review's in loops over the top of the board and back to the left (long detour) in 03.
+4. Stats strip reflows as values change: "received" went from `0` to `0 0 0` (three values) and pushed other readings across lines. Unlabelled triple.
+5. Delete removes a part instantly, wires included, with no undo. The `Selected ...` live text line vanishes.
+6. Balance decays ~1 per game day with a worker on the board but no work; burn shows 4,000 and runway 9 (unit not shown). The `cost` and `burn` readings both show 4,003 while balance fell 3; unclear which is which.
+7. Day clock rate at 16x is inconsistent: first 20 s of wall time advanced ~21 game hours, later 28 s advanced ~34 hours.
 
-## Taste (docs/product/taste.md)
-I did not read taste.md in this run; no taste findings reported.
-Observed copy: the opening hint names an entity ("worker") the player cannot place.
+## Taste.md deviations
+- Stats strip shows ~35 raw lowercase labels with no units ("price 20", "burn 4,000", "balance 36,000", "runway 9", "month 0", "ended no"); taste asks for numbers with units ("Runway 4.2 months").
+- Empty board hint is right (one line). Inspector copy "No ticket output left to wire." is system-sounding rather than naming what the player sees.
+- Hollow/waiting shapes and amber/red/green meanings were not observable because nothing ran.
+- 390 px not shot, as instructed.
 
-## Headless run (`bun run play --days 30 --seed 1`)
-layout: empty, bot: idle, day 30, cost 4000, revenue 0, ended no, acts 0, dark days in a row 30, outside events 2 (day 20 bad dependency, day 21 flaky ci), balance 36000, burn 0, runway Infinity, credits 5000/3000/1000, digest 34e4498f, replay: match.
+## Headless
+`bun run play --days 30 --seed 1` (empty layout, idle bot):
+```
+layout: empty  bot: idle  seed: 1  day: 30  month: 1
+cost: 4000  revenue: 0  ended: no  acts: 0  merged: 0
+dark days in a row: 30
+outside events: 2 (day 20 bad dependency, day 21 flaky ci)
+balance: 36000  burn: 0  runway: Infinity
+model credits: 5000  cloud credits: 3000  ci credits: 1000
+burn by month: 4000, 0   price: 20   subscribers: 0
+digest: ec286f1e  replay: match
+```
+Extra: `--bot scribe --layout ship-fit --days 30 --seed 1`: acts 481, merged 2, features 2, subscribers 16, revenue 320, caught 0, balance 36223.33. So the engine does the loop; the UI has no way to feed it.
 
-## Browser vs headless money (day 23 vs day 30)
-Browser: cost climbs by about 1 per game day (4,000 -> 4,023 at day 23), burn tracks cost, runway drifts 9 -> 8.9. Headless day 30: cost 4000, burn 0, runway Infinity. The two disagree on burn/runway for the same seed; cause not investigated. Part placement itself (screenshot 02 shows a gate on the board) did not change cost; the 4,000 appeared by the first seconds of the clock, not on placement.
+
+## Note on runway and burn
+Headless idle run prints `burn: 0` and `runway: Infinity` (no parts); the UI run with a worker placed showed burn 4,000+ and runway 9, falling to 8.9 by Day 23. Different layouts, so not a mismatch I can claim.
