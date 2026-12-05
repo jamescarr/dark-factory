@@ -253,6 +253,19 @@ describe('an event that lasts until someone responds', () => {
   });
 });
 
+describe('an incident an outside event opened', () => {
+  test('closes with no defect class to learn and no release to blame', () => {
+    const { run } = landOnce(effectRow({ down: true }), [place('production'), place('monitoring', 240), place('postmortem', 480)]);
+    runTo(run, run.world.t + DAY);
+    for (let i = 0; i < 4; i++) send(run, { type: 'act', act: 'respond', args: { incident: 1 } });
+    runTo(run, 10 * DAY);
+    expect(events(run, 'incident', 'closed')).toHaveLength(1);
+    expect(read(run)).toMatchObject({ 'permanent checks': 0, 'incidents closed': 1 });
+    expect(read(run)['change failure rate']).toBe('none');
+    expect(read(run)['time to restore']).toBeGreaterThan(0);
+  });
+});
+
 describe('flaky CI', () => {
   const board: Command[] = [place('fixture'), place('integration suite', 240), ...feed(1, 1, 200, 5), wire(1, 'changes', 2, 'in')];
   const falsePositives = (run: Run) => events(run, 'item', 'caught').filter(e => e.data.falsePositive === true).length;

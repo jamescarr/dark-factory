@@ -2,6 +2,7 @@
 import type { AnySystem } from '../system';
 import { deck } from './deck';
 import { deploy } from './deploy';
+import { dora } from './dora';
 import { flow } from './flow';
 import { funding } from './funding';
 import { incidents } from './incidents';
@@ -9,6 +10,7 @@ import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
 import { outside } from './outside';
+import { postmortems } from './postmortems';
 import { reputation } from './reputation';
 import { runs } from './runs';
 import { scale } from './scale';
@@ -17,6 +19,7 @@ import { tanks } from './tanks';
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
   deploy,
+  dora,
   flow,
   funding,
   incidents,
@@ -24,6 +27,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   ledger,
   market,
   outside,
+  postmortems,
   reputation,
   runs,
   scale,
