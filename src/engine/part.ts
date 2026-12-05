@@ -97,6 +97,13 @@ export interface PartRow {
   readonly perCheck: { readonly time: number; readonly cost: number } | null;
   /** While placed, turns every incident that closes into a permanent check for its defect class. */
   readonly learns: boolean;
+  /** While placed, each signal output carries the number of incidents that are detected and still open: the alert. */
+  readonly alerts: boolean;
+  /**
+   * Works the stages of incidents in the player's place while an alert reaches it on a signal wire:
+   * up to `capacity` incidents at once, each stage billing `cost` tokens, drawn from the reserve tank.
+   */
+  readonly responds: boolean;
 }
 
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
@@ -125,6 +132,8 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     model: null,
     perCheck: null,
     learns: false,
+    alerts: false,
+    responds: false,
     ...spec,
   };
 }
@@ -211,6 +220,12 @@ export function checkRow(row: PartRow): void {
         bad(`a part that deploys has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
       }
     }
+  }
+  if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
+  if (row.responds) {
+    if (!row.ports.some(p => p.dir === 'in' && p.carries === 'signal')) bad('a part that responds takes signals');
+    if (!(row.capacity >= 1)) bad('a part that responds works at least one incident at a time');
+    if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that responds draws tokens for each stage');
   }
   if (row.serves) {
     if (row.deploys) bad('a part that serves does not also deploy');

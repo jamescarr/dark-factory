@@ -6,7 +6,8 @@
  * the field and the day, so a smaller run's firings are always among a larger one's. A firing opens
  * an incident. Its first stage, detect, ends by itself: a part that cuts detect finds it sooner,
  * and with none it is found through churn, which takes the full stage. Every other stage waits for
- * the `respond` act, so an incident nobody responds to stays open.
+ * the `respond` act or for a part that responds (see `response.ts`), so an incident nobody responds to
+ * stays open.
  */
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { draw, drawKey } from '../draw';
