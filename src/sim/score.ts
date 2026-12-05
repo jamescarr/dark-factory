@@ -3,6 +3,7 @@
  * DORA five alongside.
  */
 import type { Contract } from './demand';
+import { graphFromConfig } from './graph';
 import type { FactoryConfig } from './model';
 import { Sim, type RunTotals } from './sim';
 
@@ -47,16 +48,16 @@ export function median(sorted: readonly number[]): number {
 
 /** Run a factory on a contract until the backlog drains or the drain shifts run out. */
 export function runContract(config: FactoryConfig, contract: Contract, log = false): { sim: Sim; score: Score } {
-  const sim = new Sim({ config, demand: contract, seed: contract.seed, budgetPerShift: contract.budgetPerShift, log });
+  const sim = new Sim({ graph: graphFromConfig(config), demand: contract, seed: contract.seed, budgetPerShift: contract.budgetPerShift, log });
   const maxShifts = contract.lastShift + 1 + contract.drainShifts;
   while (sim.reports.length < maxShifts) {
     sim.runShift();
     if (sim.reports.length > contract.lastShift && sim.idle) break;
   }
-  return { sim, score: scoreRun(sim, contract.specs.length) };
+  return { sim, score: scoreRun(sim, contract.specs.length, config) };
 }
 
-export function scoreRun(sim: Sim, demanded: number): Score {
+export function scoreRun(sim: Sim, demanded: number, config: FactoryConfig): Score {
   const t = sim.totals;
   const merged = t.mergedDemanded;
   const leads = t.demandedLeadTimes.slice().sort((a, b) => a - b);
@@ -65,7 +66,7 @@ export function scoreRun(sim: Sim, demanded: number): Score {
   const satisfaction = merged > 0 ? t.demandedSatisfaction / merged : 0;
   const shifts = sim.reports.length;
   return {
-    config: sim.config,
+    config,
     demanded,
     merged,
     tokensPerMerge: merged > 0 ? t.tokens / merged : Infinity,

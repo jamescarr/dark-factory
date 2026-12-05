@@ -1,28 +1,27 @@
 /**
  * The simulator: a fixed one-minute tick, no DOM, deterministic for a given seed and factory.
  *
- * Flow: intake -> backlog -> worker -> local checks (shared environments) -> CI -> review agent
- * -> human review -> merge -> main. A gate that catches something sends the change back to its
- * worker; past the retry cap the item is blocked until a human unblocks it. Whatever escapes
- * either turns main red (post-merge CI) or ships and may mature into an incident.
+ * The factory is a graph of parts and wires (`./graph`): work leaves the backlog, is built by a
+ * WORKERS part, passes whatever gates the wires lead it through, and merges into main. A gate
+ * that catches something sends the change back to the worker that built it; past the retry cap
+ * the item is blocked until a human unblocks it. Whatever escapes either turns main red
+ * (post-merge CI) or ships and may mature into an incident.
  */
 import { draw, hash32, mulberry32, P } from './rng';
 import { specFor, type Demand } from './demand';
+import { compile, envsOf, type FactoryGraph, type FactoryNode, type NodeKind, type NodeOf, type Plan } from './graph';
 import {
   changeSatisfaction,
-  envCount,
-  gateEnabled,
-  GATES,
   TUNING,
   type Change,
   type Defect,
-  type FactoryConfig,
   type Gate,
+  type Tier,
   type WorkClass,
   type WorkSpec,
 } from './model';
 
-export type StationId = 'backlog' | 'work' | Gate | 'merge';
+export type StationId = Exclude<NodeKind, 'router'>;
 export type Place = StationId | 'blocked' | 'merged' | 'dropped';
 export type WorkTask = 'build' | 'rework' | 'rebase';
 export type HumanTaskKind = 'review' | 'unblock' | 'incident';
@@ -48,6 +47,12 @@ export interface Item {
   readonly fixFor: number;
   readonly openedAt: number;
   place: Place;
+  /** Id of the part the item is at; '' when blocked, merged or dropped. */
+  at: string;
+  /** Id of the WORKERS part that last built it; '' before the first build. */
+  worker: string;
+  /** The model tier that built the current change; null before the first build. */
+  tier: Tier | null;
   /** Waiting in a queue (false) or being worked on (true). */
   active: boolean;
   workTask: WorkTask;
@@ -75,6 +80,12 @@ export interface HumanTask {
   kind: HumanTaskKind;
   item: Item;
   queuedAt: number;
+}
+
+/** Items at one WORKERS, LOCAL CHECKS, CI or REVIEW AGENT part. WORKERS and CI only use `active`. */
+export interface Lane {
+  readonly queue: Item[];
+  readonly active: Item[];
 }
 
 export interface SimEvent {
@@ -131,7 +142,7 @@ export const DEFAULT_ECONOMY: EconomyOptions = {
 };
 
 export interface SimOptions {
-  config: FactoryConfig;
+  graph: FactoryGraph;
   demand: Demand;
   seed: number;
   /** Fixed token budget per shift when there is no economy. */
@@ -166,6 +177,11 @@ export interface ShiftStats {
   usersStart: number;
   usersGained: number;
   usersLost: number;
+  /** The parts of usersLost due to stale requests and to incidents; the rest is everyday churn. Display only. */
+  usersLostStale: number;
+  usersLostIncidents: number;
+  /** Backlog and blocked items older than the economy's staleAgeMinutes at the close. */
+  staleEnd: number;
   usersEnd: number;
   backlogEnd: number;
   inFlightEnd: number;
@@ -198,9 +214,11 @@ const zeroKinds = (): Record<CatchKind, number> => ({ none: 0, minor: 0, major: 
 
 const GATE_PURPOSE = { checks: P.Checks, ci: P.Ci, review: P.Review, human: P.Human } as const;
 const DYNAMIC_ID_BASE = 1_000_000;
+const LANE_KINDS = ['work', 'checks', 'ci', 'review'] as const;
 
 export class Sim {
-  config: FactoryConfig;
+  /** The layout being run. Replaced whole by `setGraph`. */
+  plan: Plan;
   readonly demand: Demand;
   readonly seed: number;
   readonly economy: EconomyOptions | null;
@@ -212,12 +230,8 @@ export class Sim {
 
   readonly items = new Map<number, Item>();
   readonly backlog: Item[] = [];
-  readonly working: Item[] = [];
-  readonly checksQueue: Item[] = [];
-  readonly checksActive: Item[] = [];
-  readonly ciActive: Item[] = [];
-  readonly reviewQueue: Item[] = [];
-  readonly reviewActive: Item[] = [];
+  /** One lane per live WORKERS, LOCAL CHECKS, CI and REVIEW AGENT part, by id. */
+  readonly lanes = new Map<string, Lane>();
   readonly humanQueue: HumanTask[] = [];
   humanActive: HumanTask | null = null;
   humanLeft = 0;
@@ -247,7 +261,8 @@ export class Sim {
   private budgetStopped = false;
 
   constructor(opts: SimOptions) {
-    this.config = { ...opts.config };
+    this.plan = compile(opts.graph);
+    this.addLanes();
     this.demand = opts.demand;
     this.seed = opts.seed;
     this.economy = opts.economy ?? null;
@@ -286,18 +301,52 @@ export class Sim {
     return this.t - this.shift * TUNING.shiftMinutes;
   }
 
-  /** Change the factory while it runs. Queued items at a gate that is now off move on. */
-  setConfig(patch: Partial<FactoryConfig>): void {
-    this.config = { ...this.config, ...patch };
-    const movedChecks = this.checksQueue.filter(i => !this.stillAt(i, 'checks'));
-    const movedReview = this.reviewQueue.filter(i => !this.stillAt(i, 'review'));
-    const movedHuman = this.humanQueue.filter(task => task.kind === 'review' && !this.stillAt(task.item, 'human'));
-    removeAll(this.checksQueue, movedChecks);
-    removeAll(this.reviewQueue, movedReview);
-    removeAll(this.humanQueue, movedHuman);
-    for (const i of movedChecks) this.toNextGate(i, 'checks');
-    for (const i of movedReview) this.toNextGate(i, 'review');
-    for (const task of movedHuman) this.toNextGate(task.item, 'human');
+  /**
+   * Run another layout from this minute on. Throws, and changes nothing, on an invalid layout.
+   * Items at parts that survive stay put and follow the new wires when they finish. Work at a
+   * removed WORKERS part goes back to the front of the backlog; changes at a removed gate move on
+   * along that gate's old output when it is still live, else back to the backlog as well.
+   */
+  setGraph(graph: FactoryGraph): void {
+    const next = compile(graph);
+    const prev = this.plan;
+    this.plan = next;
+    const gone = (id: string) => !next.live.has(id) || next.nodes.get(id)!.kind !== prev.nodes.get(id)!.kind;
+    const detached: [Item, FactoryNode][] = [];
+    for (const [id, lane] of this.lanes) {
+      if (!gone(id)) continue;
+      this.lanes.delete(id);
+      const from = prev.nodes.get(id)!;
+      for (const item of lane.queue) detached.push([item, from]);
+      for (const item of lane.active) detached.push([item, from]);
+    }
+    const human = prev.of('human')[0];
+    if (human && gone(human.id)) {
+      if (this.humanActive?.kind === 'review') {
+        detached.push([this.humanActive.item, human]);
+        this.humanActive = null;
+      }
+      const reviews = this.humanQueue.filter(task => task.kind === 'review');
+      removeAll(this.humanQueue, reviews);
+      for (const task of reviews) detached.push([task.item, human]);
+    }
+    this.addLanes();
+    const back: Item[] = [];
+    for (const [item, from] of detached) {
+      const to = from.kind === 'work' ? undefined : prev.next(from.id, 'out');
+      if (to !== undefined && next.live.has(to)) this.enter(item, to);
+      else back.push(item);
+    }
+    this.requeue(back);
+    for (const item of this.backlog) item.at = next.backlog.id;
+    for (const item of this.mergeQueue) item.at = next.merge.id;
+    if (this.mergeActive) this.mergeActive.at = next.merge.id;
+  }
+
+  private addLanes(): void {
+    for (const kind of LANE_KINDS) {
+      for (const node of this.plan.of(kind)) if (!this.lanes.has(node.id)) this.lanes.set(node.id, { queue: [], active: [] });
+    }
   }
 
   /** Advance one minute. */
@@ -364,6 +413,9 @@ export class Sim {
       usersStart: this.users,
       usersGained: 0,
       usersLost: 0,
+      usersLostStale: 0,
+      usersLostIncidents: 0,
+      staleEnd: 0,
       usersEnd: this.users,
       backlogEnd: 0,
       inFlightEnd: 0,
@@ -382,7 +434,9 @@ export class Sim {
     this.attention = TUNING.attentionPerShift + Math.max(-TUNING.attentionPerShift, Math.min(0, this.attention));
     this.current.budget = this.budget;
     this.current.attentionCap = this.attention;
-    this.charge(Math.max(0, envCount(this.config) - 1) * TUNING.envDollarsPerShift);
+    let envs = 0;
+    for (const node of this.plan.of('checks')) envs += envsOf(node, this.plan.backlog.wip);
+    this.charge(Math.max(0, envs - 1) * TUNING.envDollarsPerShift);
     this.pendingArrivals = this.demand.arrivals(shift, this.users);
     this.arrivalCursor = 0;
   }
@@ -397,6 +451,9 @@ export class Sim {
       s.usersLost =
         this.users * (eco.baseChurn + eco.staleChurn * Math.min(1, stale / eco.staleNorm)) +
         this.users * Math.min(1, eco.incidentChurn * s.incidents);
+      s.staleEnd = stale;
+      s.usersLostStale = this.users * eco.staleChurn * Math.min(1, stale / eco.staleNorm);
+      s.usersLostIncidents = this.users * Math.min(1, eco.incidentChurn * s.incidents);
       this.users = Math.max(0, this.users + s.usersGained - s.usersLost);
     }
     s.usersEnd = this.users;
@@ -427,6 +484,9 @@ export class Sim {
       fixFor,
       openedAt: this.t,
       place: 'backlog',
+      at: this.plan.backlog.id,
+      worker: '',
+      tier: null,
       active: false,
       workTask: 'build',
       left: 0,
@@ -477,8 +537,8 @@ export class Sim {
 
   private dispatch(): void {
     this.release();
-    this.startChecks();
-    this.startReviews();
+    for (const node of this.plan.of('checks')) this.startChecks(node);
+    for (const node of this.plan.of('review')) this.startReviews(node);
     this.startHuman();
     this.startMerge();
   }
@@ -503,7 +563,7 @@ export class Sim {
         else i++;
       }
     }
-    while (this.inFlight < this.config.wip) {
+    while (this.inFlight < this.plan.backlog.wip) {
       const i = this.backlog.findIndex(it => this.depsMet(it));
       if (i < 0) return;
       this.launch(this.backlog.splice(i, 1)[0]!);
@@ -514,51 +574,54 @@ export class Sim {
     this.inFlight++;
     item.base = this.mergeSeq;
     this.emit('release', item.id, 'backlog');
-    this.startWork(item, item.change ? 'rework' : 'build');
+    this.send(item);
   }
 
-  private startWork(item: Item, task: WorkTask): void {
-    const tier = TUNING.tiers[this.config.tier];
+  private startWork(item: Item, node: NodeOf<'work'>, task: WorkTask): void {
+    const tier = TUNING.tiers[node.tier];
     const size = item.spec.size;
     const minutes =
       task === 'rebase'
         ? size * TUNING.rebasePerPoint
         : size * TUNING.buildPerPoint * tier.time * (task === 'rework' ? TUNING.reworkShare : 1);
     item.place = 'work';
+    item.at = item.worker = node.id;
     item.active = true;
     item.workTask = task;
     item.total = item.left = Math.max(1, Math.round(minutes));
-    this.working.push(item);
+    this.lanes.get(node.id)!.active.push(item);
     this.emit('start', item.id, 'work', task);
   }
 
-  private startChecks(): void {
-    const cap = envCount(this.config);
-    while (this.checksActive.length < cap && this.checksQueue.length > 0) {
-      const item = this.checksQueue.shift()!;
+  private startChecks(node: NodeOf<'checks'>): void {
+    const cap = envsOf(node, this.plan.backlog.wip);
+    const lane = this.lanes.get(node.id)!;
+    while (lane.active.length < cap && lane.queue.length > 0) {
+      const item = lane.queue.shift()!;
       this.activate(item, TUNING.checksBase + TUNING.checksPerPoint * item.spec.size);
-      this.checksActive.push(item);
+      lane.active.push(item);
       this.emit('start', item.id, 'checks');
     }
   }
 
-  private reviewCost(item: Item): number {
+  private reviewCost(item: Item, voting: boolean): number {
     const minutes = TUNING.reviewBase + TUNING.reviewPerPoint * item.spec.size;
-    return minutes * TUNING.tiers[this.config.tier].dollarsPerMin * (this.config.review === 'voting' ? 3 : 1);
+    return minutes * TUNING.tiers[item.tier!].dollarsPerMin * (voting ? 3 : 1);
   }
 
-  private startReviews(): void {
-    while (this.reviewQueue.length > 0) {
-      const item = this.reviewQueue[0]!;
-      const cost = this.reviewCost(item);
+  private startReviews(node: NodeOf<'review'>): void {
+    const lane = this.lanes.get(node.id)!;
+    while (lane.queue.length > 0) {
+      const item = lane.queue[0]!;
+      const cost = this.reviewCost(item, node.voting);
       if (this.spent + cost > this.budget) {
         this.noteBudgetStop();
         return;
       }
-      this.reviewQueue.shift();
+      lane.queue.shift();
       this.charge(cost);
       this.activate(item, TUNING.reviewBase + TUNING.reviewPerPoint * item.spec.size);
-      this.reviewActive.push(item);
+      lane.active.push(item);
       this.emit('start', item.id, 'review');
     }
   }
@@ -646,7 +709,9 @@ export class Sim {
         this.current.rebases++;
         this.totals.rebases++;
         this.emit('rebase', item.id, 'merge');
-        this.startWork(item, 'rebase');
+        const worker = this.workerOf(item);
+        if (worker) this.startWork(item, worker, 'rebase');
+        else this.requeue([item]);
         continue;
       }
       this.activate(item, TUNING.mergeMinutes);
@@ -676,31 +741,35 @@ export class Sim {
     this.emit('budget-stop', 0);
   }
 
-  /** A worker is paused when the next minute would overrun the budget. */
-  workerPaused(): boolean {
-    return this.spent + TUNING.tiers[this.config.tier].dollarsPerMin > this.budget;
+  /** A WORKERS part is paused when its next minute would overrun the budget. */
+  workerPaused(id: string): boolean {
+    const node = this.plan.nodes.get(id);
+    return node?.kind === 'work' && this.spent + TUNING.tiers[node.tier].dollarsPerMin > this.budget;
   }
 
   private advance(): void {
-    const rate = TUNING.tiers[this.config.tier].dollarsPerMin;
-    for (let i = 0; i < this.working.length; ) {
-      const item = this.working[i]!;
-      if (this.spent + rate > this.budget) {
-        this.noteBudgetStop();
-        i++;
-        continue;
+    for (const node of this.plan.of('work')) {
+      const rate = TUNING.tiers[node.tier].dollarsPerMin;
+      const working = this.lanes.get(node.id)!.active;
+      for (let i = 0; i < working.length; ) {
+        const item = working[i]!;
+        if (this.spent + rate > this.budget) {
+          this.noteBudgetStop();
+          i++;
+          continue;
+        }
+        this.charge(rate);
+        if (--item.left > 0) {
+          i++;
+          continue;
+        }
+        working.splice(i, 1);
+        this.finishWork(item, node);
       }
-      this.charge(rate);
-      if (--item.left > 0) {
-        i++;
-        continue;
-      }
-      this.working.splice(i, 1);
-      this.finishWork(item);
     }
-    tickList(this.checksActive, item => this.finishGate(item, 'checks'));
-    tickList(this.ciActive, item => this.finishCi(item));
-    tickList(this.reviewActive, item => this.finishGate(item, 'review'));
+    for (const node of this.plan.of('checks')) tickList(this.lanes.get(node.id)!.active, item => this.finishGate(item, node));
+    for (const node of this.plan.of('ci')) tickList(this.lanes.get(node.id)!.active, item => this.finishCi(item, node));
+    for (const node of this.plan.of('review')) tickList(this.lanes.get(node.id)!.active, item => this.finishGate(item, node));
     if (this.humanActive && --this.humanLeft <= 0) {
       const task = this.humanActive;
       this.humanActive = null;
@@ -715,7 +784,7 @@ export class Sim {
     }
   }
 
-  private finishWork(item: Item): void {
+  private finishWork(item: Item, node: NodeOf<'work'>): void {
     item.active = false;
     if (item.workTask === 'rebase') {
       const c = item.change!;
@@ -724,17 +793,18 @@ export class Sim {
       }
       item.recheck = true;
     } else {
-      item.change = this.drawChange(item);
+      item.change = this.drawChange(item, node.tier);
+      item.tier = node.tier;
       item.recheck = false;
       item.ciFlakes = 0;
     }
-    this.toNextGate(item, null);
+    this.send(item);
   }
 
   /** What the worker produced on this attempt. Fixed by the item's seed, the attempt and the tier. */
-  drawChange(item: Item): Change {
+  private drawChange(item: Item, tierName: Tier): Change {
     const spec = item.spec;
-    const tier = TUNING.tiers[this.config.tier];
+    const tier = TUNING.tiers[tierName];
     const cls = TUNING.classes[spec.cls];
     const a = item.attempt + item.unblocks * 8;
     const rot = 1 + Math.max(0, spec.size - TUNING.contextRotFrom) * TUNING.contextRotSlope * tier.rot;
@@ -760,52 +830,79 @@ export class Sim {
     };
   }
 
-  /** Send an item to the first enabled gate after `from` (null: from the worker), else to merge. */
-  private toNextGate(item: Item, from: Gate | null): void {
+  /**
+   * Put an item on part `id`. A router passes it on at once by its class; after a rebase, review
+   * and human review pass it on too (only the test gates run again).
+   */
+  private enter(item: Item, id: string): void {
     item.active = false;
-    let i = from === null ? 0 : GATES.indexOf(from) + 1;
-    for (; i < GATES.length; i++) {
-      const gate = GATES[i]!;
-      if (item.recheck && gate !== 'checks' && gate !== 'ci') continue;
-      if (!gateEnabled(this.config, item.spec.cls, gate)) continue;
-      this.enqueue(item, gate);
+    for (;;) {
+      const node = this.plan.nodes.get(id)!;
+      switch (node.kind) {
+        case 'router':
+          id = this.plan.next(id, node.classes.includes(item.spec.cls) ? 'match' : 'else')!;
+          continue;
+        case 'review':
+        case 'human':
+          if (item.recheck) {
+            id = this.plan.next(id, 'out')!;
+            continue;
+          }
+      }
+      item.at = id;
+      item.place = node.kind;
+      switch (node.kind) {
+        case 'work':
+          this.startWork(item, node, item.change ? 'rework' : 'build');
+          return;
+        case 'checks':
+        case 'review':
+          this.lanes.get(id)!.queue.push(item);
+          return;
+        case 'ci':
+          this.charge(TUNING.ciRunDollars);
+          this.activate(item, TUNING.ciBase + TUNING.ciPerPoint * item.spec.size);
+          this.lanes.get(id)!.active.push(item);
+          this.emit('start', item.id, 'ci');
+          return;
+        case 'human':
+          this.humanQueue.push({ kind: 'review', item, queuedAt: this.t });
+          return;
+        case 'merge':
+          this.mergeQueue.push(item);
+          return;
+      }
       return;
     }
-    item.place = 'merge';
-    this.mergeQueue.push(item);
   }
 
-  private stillAt(item: Item, gate: Gate): boolean {
-    return gateEnabled(this.config, item.spec.cls, gate) && !(item.recheck && (gate === 'review' || gate === 'human'));
+  /** On along the `out` wire of the part the item is at. */
+  private send(item: Item): void {
+    this.enter(item, this.plan.next(item.at, 'out')!);
   }
 
-  private enqueue(item: Item, gate: Gate): void {
-    item.place = gate;
-    switch (gate) {
-      case 'checks':
-        this.checksQueue.push(item);
-        return;
-      case 'ci':
-        this.charge(TUNING.ciRunDollars);
-        this.activate(item, TUNING.ciBase + TUNING.ciPerPoint * item.spec.size);
-        this.ciActive.push(item);
-        this.emit('start', item.id, 'ci');
-        return;
-      case 'review':
-        this.reviewQueue.push(item);
-        return;
-      case 'human':
-        this.humanQueue.push({ kind: 'review', item, queuedAt: this.t });
-        return;
+  /** Back to the front of the backlog, in order, giving up their workspaces. */
+  private requeue(items: Item[]): void {
+    for (const item of items) {
+      item.active = false;
+      item.place = 'backlog';
+      item.at = this.plan.backlog.id;
+      this.inFlight--;
     }
+    this.backlog.unshift(...items);
+  }
+
+  /** The live WORKERS part that built the item, if it is still on the line. */
+  private workerOf(item: Item): NodeOf<'work'> | undefined {
+    const node = this.plan.nodes.get(item.worker);
+    return node?.kind === 'work' && this.plan.live.has(node.id) ? node : undefined;
   }
 
   /** Does `gate` catch something in the item's change? Records the catch. */
-  private detect(item: Item, gate: Gate, multiplier: number): boolean {
+  private detect(item: Item, gate: Gate, multiplier: number, voting: boolean): boolean {
     const c = item.change!;
     const prof = TUNING.gates[gate];
     const seed = item.spec.seed;
-    const voting = gate === 'review' && this.config.review === 'voting';
     const boost = (p: number) => (voting ? 1 - Math.pow(1 - p, TUNING.votingPower) : p);
     let kind: CatchKind | null = null;
     if (c.defect !== 'none') {
@@ -826,21 +923,21 @@ export class Sim {
     return true;
   }
 
-  private finishGate(item: Item, gate: Gate, multiplier = 1): void {
-    if (this.detect(item, gate, multiplier)) this.rework(item);
-    else this.toNextGate(item, gate);
+  private finishGate(item: Item, node: NodeOf<Gate>, multiplier = 1): void {
+    if (this.detect(item, node.kind, multiplier, node.kind === 'review' && node.voting)) this.rework(item);
+    else this.send(item);
   }
 
-  private finishCi(item: Item): void {
+  private finishCi(item: Item, node: NodeOf<'ci'>): void {
     item.ciRuns++;
     if (draw(item.spec.seed, P.Flake, item.ciRuns) < TUNING.ciFlake) {
       item.ciFlakes++;
       this.emit('flake', item.id, 'ci');
       if (item.ciFlakes > TUNING.ciFlakeCap) this.block(item, 'flaky CI');
-      else this.enqueue(item, 'ci');
+      else this.enter(item, item.at);
       return;
     }
-    this.finishGate(item, 'ci');
+    this.finishGate(item, node);
   }
 
   private finishHuman(task: HumanTask): void {
@@ -849,7 +946,7 @@ export class Sim {
       case 'review': {
         const waiting = this.humanQueue.reduce((n, t) => n + (t.kind === 'review' ? 1 : 0), 0);
         const fatigue = Math.max(TUNING.fatigueFloor, 1 - TUNING.fatiguePerQueued * waiting);
-        this.finishGate(item, 'human', fatigue);
+        this.finishGate(item, this.plan.of('human')[0]!, fatigue);
         return;
       }
       case 'unblock':
@@ -859,6 +956,7 @@ export class Sim {
         item.guided = true;
         item.unblocks++;
         item.place = 'backlog';
+        item.at = this.plan.backlog.id;
         this.backlog.unshift(item);
         this.current.unblocks++;
         this.emit('unblock', item.id, 'human');
@@ -872,17 +970,23 @@ export class Sim {
   private rework(item: Item): void {
     item.attempt++;
     this.totals.reworkRounds++;
-    if (item.attempt > this.config.retryCap) {
+    const worker = this.workerOf(item);
+    if (!worker) {
+      this.requeue([item]);
+      return;
+    }
+    if (item.attempt > worker.retryCap) {
       this.block(item, 'retry cap');
       return;
     }
     item.ciFlakes = 0;
-    this.startWork(item, 'rework');
+    this.startWork(item, worker, 'rework');
   }
 
   /** Park an item off the line. It gives up its workspace; a second block drops it. */
   private block(item: Item, reason: string): void {
     item.active = false;
+    item.at = '';
     item.blockedReason = reason;
     this.inFlight--;
     this.totals.blocks++;
@@ -902,6 +1006,7 @@ export class Sim {
 
   private finishMerge(item: Item): void {
     item.active = false;
+    item.at = '';
     item.place = 'merged';
     item.mergedAt = this.t;
     this.inFlight--;
@@ -936,7 +1041,7 @@ export class Sim {
     let shipped = c;
     let failed = false;
     if (c.defect !== 'none') {
-      const mainCatch = !c.gamed && this.config.ci && draw(seed, P.MainCi, a, item.rebases) < TUNING.gates.ci[c.defect];
+      const mainCatch = !c.gamed && this.plan.of('ci').length > 0 && draw(seed, P.MainCi, a, item.rebases) < TUNING.gates.ci[c.defect];
       if (mainCatch) {
         shipped = { ...c, defect: 'none' };
         failed = true;
@@ -977,9 +1082,12 @@ export class Sim {
       if (this.depsMet(item)) w['wip limit']++;
       else w.dependency++;
     }
-    if (this.working.length > 0 && this.workerPaused()) w.budget += this.working.length;
-    w.environment += this.checksQueue.length;
-    w.budget += this.reviewQueue.length;
+    for (const node of this.plan.of('work')) {
+      const working = this.lanes.get(node.id)!.active.length;
+      if (working > 0 && this.workerPaused(node.id)) w.budget += working;
+    }
+    for (const node of this.plan.of('checks')) w.environment += this.lanes.get(node.id)!.queue.length;
+    for (const node of this.plan.of('review')) w.budget += this.lanes.get(node.id)!.queue.length;
     const humanReason: WaitReason = this.outOfAttention ? 'attention' : 'human busy';
     for (const task of this.humanQueue) if (task.kind === 'review') w[humanReason]++;
     w.blocked += this.blocked.length;

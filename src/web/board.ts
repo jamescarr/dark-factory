@@ -1,13 +1,16 @@
 /**
- * The board: one fixed factory drawn on a canvas, a pure view of the simulator's state.
- * Stations are boxes, work items are squares coloured by class, rework travels back on a rail
- * above the line. Positions ease toward the slot the simulator says an item is in.
+ * The board: the player's factory drawn on a canvas. A pure view of the draft layout (where parts
+ * sit), the run (where items are) and the editor (view, selection, drag).
+ * Parts are boxes, work items are squares coloured by class, rework travels back to its worker
+ * on a dashed rail above the parts. Positions ease toward the slot the simulator says an item is in.
  */
-import { envCount, type WorkClass } from '../sim/model';
-import type { Item, Sim, StationId } from '../sim/sim';
-
-export const W = 1120;
-export const H = 470;
+import type { Game } from '../sim/game';
+import { canConnect, envsOf, KINDS, nodeName, reachable, type FactoryNode, type NodeKind, type Port, type Wire } from '../sim/graph';
+import { TUNING, type WorkClass } from '../sim/model';
+import { minutes } from '../sim/report';
+import { DEFAULT_ECONOMY, type Item, type Lane, type Sim } from '../sim/sim';
+import type { Editor } from './editor';
+import { CELL, hitNode, inPort, nodeRect, outPort, wirePath, wireRoute, type Point, type Rect } from './geometry';
 
 export const COLORS = {
   paper: '#0e0e18',
@@ -35,43 +38,55 @@ export const MONO = '"JetBrains Mono", monospace';
 export const CAPS = '"Share Tech Mono", monospace';
 const SQ = 8;
 const PITCH = 11;
-const RAIL_Y = 34;
-const TOP = 62;
-const BOTTOM = 372;
+const COLS = 13;
+const ROW_PITCH = 13;
+const EMPTY_LANE: Lane = { queue: [], active: [] };
+const LIGHT_COLORS = { working: COLORS.green, starved: '#3a3f4f', blocked: COLORS.red, paused: COLORS.amber };
+/** Which kinds show a queue grid and which show active rows with progress bars. */
+const AREAS: Record<NodeKind, { queue: boolean; active: boolean }> = {
+  backlog: { queue: true, active: false },
+  work: { queue: false, active: true },
+  router: { queue: false, active: false },
+  checks: { queue: true, active: true },
+  ci: { queue: false, active: true },
+  review: { queue: true, active: true },
+  human: { queue: true, active: true },
+  merge: { queue: true, active: true },
+};
 
 export type Light = 'working' | 'starved' | 'blocked' | 'paused';
-type Box = { x: number; y: number; w: number; h: number };
-export type StationKey = StationId | 'intake' | 'main';
-
-export const STATIONS: { key: StationKey; label: string; box: Box }[] = [
-  { key: 'intake', label: 'INTAKE', box: { x: 12, y: TOP, w: 62, h: BOTTOM - TOP } },
-  { key: 'backlog', label: 'BACKLOG', box: { x: 86, y: TOP, w: 134, h: BOTTOM - TOP } },
-  { key: 'work', label: 'WORKERS', box: { x: 236, y: TOP, w: 160, h: BOTTOM - TOP } },
-  { key: 'checks', label: 'CHECKS', box: { x: 412, y: TOP, w: 120, h: BOTTOM - TOP } },
-  { key: 'ci', label: 'CI', box: { x: 548, y: TOP, w: 104, h: BOTTOM - TOP } },
-  { key: 'review', label: 'REVIEW AGENT', box: { x: 668, y: TOP, w: 112, h: BOTTOM - TOP } },
-  { key: 'human', label: 'HUMAN REVIEW', box: { x: 796, y: TOP, w: 120, h: BOTTOM - TOP } },
-  { key: 'merge', label: 'MERGE', box: { x: 932, y: TOP, w: 76, h: BOTTOM - TOP } },
-  { key: 'main', label: 'MAIN', box: { x: 1024, y: TOP, w: 84, h: BOTTOM - TOP } },
-];
-const BOX = Object.fromEntries(STATIONS.map(s => [s.key, s.box])) as Record<StationKey, Box>;
-const BLOCKED_BOX: Box = { x: 236, y: 390, w: 160, h: 66 };
-const ROW_H = 30;
-const MAX_ROWS = 9;
 
 interface Sprite {
   x: number;
   y: number;
-  place: string;
-  /** Waypoints before the slot: the rework rail. */
-  via: { x: number; y: number }[];
+  /** Id of the part whose slot it last headed for; 'blocked' for the blocked tray. */
+  node: string;
+  /** Waypoints before the slot: a wire route or the rework rail. */
+  via: Point[];
   alpha: number;
   item: Item;
   /** Seconds since it left the line (merged or dropped), for the exit animation. */
   gone: number;
+  /** Frame it last had a slot. */
+  seen: number;
 }
 
-/** Stable row assignment, so an item keeps its row while it is in a station. */
+interface Target {
+  x: number;
+  y: number;
+  node: string;
+}
+
+interface Bar {
+  x: number;
+  y: number;
+  frac: number;
+  color: string;
+  label: string;
+  labelColor: string;
+}
+
+/** Stable row assignment, so an item keeps its row while it is in a part. */
 class Rows {
   private readonly rows = new Map<number, number>();
   sync(ids: readonly number[]): Map<number, number> {
@@ -96,286 +111,540 @@ export interface StationStat {
 
 export class Board {
   private readonly ctx: CanvasRenderingContext2D;
+  private dpr = 1;
+  private width = 0;
+  private height = 0;
+  private frameNo = 0;
   private readonly sprites = new Map<number, Sprite>();
-  private readonly rows: Record<'work' | 'checks' | 'ci' | 'review', Rows> = {
-    work: new Rows(),
-    checks: new Rows(),
-    ci: new Rows(),
-    review: new Rows(),
-  };
+  private readonly rows = new Map<string, Rows>();
   private flash = 0;
   private lastRed = false;
   private shiftSeen = -1;
   private arrivedBase = 0;
-  /** Capacity-minutes used per station this shift, for utilization on hover. */
+  /** Capacity-minutes used per part this shift, by node id, for utilization on hover. */
   readonly util: Record<string, StationStat> = {};
-  hover: { x: number; y: number } | null = null;
+  private simSeen: Sim | null = null;
+  private revisionSeen = -1;
+  // Derived from the draft, recomputed when the editor's revision changes.
+  private byId = new Map<string, FactoryNode>();
+  private live = new Set<string>();
+  private flagged = new Set<string>();
+  private names = new Map<string, string>();
+  private wires: { wire: Wire; path: Point[] }[] = [];
+  private rails: Point[][] = [];
+  // Rebuilt every frame from the run.
+  private readonly targets = new Map<Item, Target>();
+  private bars: Bar[] = [];
+  private overflow: { x: number; y: number; n: number }[] = [];
 
   constructor(
-    canvas: HTMLCanvasElement,
-    private sim: Sim,
+    private readonly canvas: HTMLCanvasElement,
+    private readonly game: Game,
+    private readonly editor: Editor,
   ) {
-    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas 2d unavailable');
-    ctx.scale(dpr, dpr);
     this.ctx = ctx;
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resize();
   }
 
-  reset(sim: Sim): void {
-    this.sim = sim;
-    this.sprites.clear();
-    this.shiftSeen = -1;
-    this.resetUtilization();
+  private resize(): void {
+    this.dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    this.width = this.canvas.clientWidth;
+    this.height = this.canvas.clientHeight;
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
   }
 
   resetUtilization(): void {
     for (const k of Object.keys(this.util)) delete this.util[k];
   }
 
-  /** Called once per simulated minute, after the step. */
-  sample(): void {
-    const s = this.sim;
-    // Share of each station's capacity in use this minute. CI and the review agent scale out,
-    // so for them it is whether anything ran.
-    const used: Record<string, number> = {
-      work: s.workerPaused() ? 0 : s.working.length / s.config.wip,
-      checks: s.checksActive.length / envCount(s.config),
-      ci: s.ciActive.length > 0 ? 1 : 0,
-      review: s.reviewActive.length > 0 ? 1 : 0,
-      human: s.humanActive ? 1 : 0,
-      merge: s.mergeActive ? 1 : 0,
-    };
-    for (const [k, frac] of Object.entries(used)) {
-      const u = (this.util[k] ??= { busy: 0, ticks: 0 });
-      u.ticks++;
-      u.busy += Math.min(1, frac);
-    }
+  private lane(id: string): Lane {
+    return this.game.sim.lanes.get(id) ?? EMPTY_LANE;
   }
 
-  light(key: StationKey): Light {
-    const s = this.sim;
-    switch (key) {
+  /** Called once per simulated minute, after the step. */
+  sample(): void {
+    const s = this.game.sim;
+    const wip = s.plan.backlog.wip;
+    // Share of each part's capacity in use this minute. CI and review agents scale out, so for
+    // them it is whether anything ran.
+    const add = (id: string, frac: number) => {
+      const u = (this.util[id] ??= { busy: 0, ticks: 0 });
+      u.ticks++;
+      u.busy += Math.min(1, frac);
+    };
+    for (const n of s.plan.of('work')) add(n.id, s.workerPaused(n.id) ? 0 : this.lane(n.id).active.length / wip);
+    for (const n of s.plan.of('checks')) add(n.id, this.lane(n.id).active.length / envsOf(n, wip));
+    for (const n of s.plan.of('ci')) add(n.id, this.lane(n.id).active.length > 0 ? 1 : 0);
+    for (const n of s.plan.of('review')) add(n.id, this.lane(n.id).active.length > 0 ? 1 : 0);
+    for (const n of s.plan.of('human')) add(n.id, s.humanActive ? 1 : 0);
+    add(s.plan.merge.id, s.mergeActive ? 1 : 0);
+  }
+
+  light(node: FactoryNode): Light | null {
+    const s = this.game.sim;
+    const lane = this.lane(node.id);
+    switch (node.kind) {
       case 'backlog':
         if (s.backlog.length === 0) return 'starved';
-        return s.inFlight >= s.config.wip ? 'blocked' : 'working';
+        return s.inFlight >= node.wip ? 'blocked' : 'working';
       case 'work':
-        if (s.working.length === 0) return 'starved';
-        return s.workerPaused() ? 'paused' : 'working';
+        if (lane.active.length === 0) return 'starved';
+        return s.workerPaused(node.id) ? 'paused' : 'working';
       case 'checks':
-        return s.checksActive.length > 0 ? 'working' : 'starved';
       case 'ci':
-        return s.ciActive.length > 0 ? 'working' : 'starved';
+        return lane.active.length > 0 ? 'working' : 'starved';
       case 'review':
-        if (s.reviewActive.length > 0) return 'working';
-        return s.reviewQueue.length > 0 ? 'paused' : 'starved';
+        if (lane.active.length > 0) return 'working';
+        return lane.queue.length > 0 ? 'paused' : 'starved';
       case 'human':
         if (s.humanActive) return 'working';
         return s.outOfAttention ? 'paused' : 'starved';
       case 'merge':
         if (s.mergeActive) return 'working';
         return s.mergeQueue.length > 0 && s.mainRed ? 'blocked' : 'starved';
-      default:
-        return 'working';
+      case 'router':
+        return null;
     }
   }
 
-  queueDepth(key: StationKey): number {
-    const s = this.sim;
-    switch (key) {
+  private queueDepth(node: FactoryNode): number {
+    const s = this.game.sim;
+    switch (node.kind) {
       case 'backlog':
         return s.backlog.length;
-      case 'checks':
-        return s.checksQueue.length;
-      case 'review':
-        return s.reviewQueue.length;
       case 'human':
-        return s.humanQueue.length;
+        return s.humanQueue.reduce((n, t) => n + (t.kind === 'review' ? 1 : 0), 0);
       case 'merge':
         return s.mergeQueue.length;
       default:
-        return 0;
+        return this.lane(node.id).queue.length;
     }
   }
 
-  /** The station or item under the pointer, as lines of text, or null. */
-  tooltip(): string[] | null {
-    const h = this.hover;
-    if (!h) return null;
+  /** The part or item under the pointer, as lines of text, or null. */
+  private tooltip(): string[] | null {
+    const h = this.editor.hover;
+    if (!h || this.editor.drag) return null;
     for (const sp of this.sprites.values()) {
-      if (sp.gone > 0 || Math.abs(sp.x - h.x) > SQ || Math.abs(sp.y - h.y) > SQ) continue;
+      if (sp.gone > 0 || h.x < sp.x - 2 || h.x > sp.x + SQ + 2 || h.y < sp.y - 2 || h.y > sp.y + SQ + 2) continue;
       const it = sp.item;
-      const lines = [`#${it.id} ${it.spec.cls}, size ${it.spec.size}`, `at ${it.place}${it.active ? '' : ' (waiting)'}`];
+      const at = this.names.get(it.at) ?? it.place;
+      const lines = [`#${it.id} ${it.spec.cls}, size ${it.spec.size}`, `at ${at}${it.active ? '' : ' (waiting)'}`];
       if (it.attempt > 0) lines.push(`rework round ${it.attempt}`);
       if (it.rebases > 0) lines.push(`rebased ${it.rebases}x`);
       if (it.place === 'blocked') lines.push(`blocked: ${it.blockedReason}`);
       if (it.urgent) lines.push(it.fixFor ? `fix for red main (#${it.fixFor})` : 'incident follow-up');
       return lines;
     }
-    for (const st of STATIONS) {
-      const b = st.box;
-      if (h.x < b.x || h.x > b.x + b.w || h.y < b.y - 20 || h.y > b.y + b.h) continue;
-      const u = this.util[st.key];
-      const lines = [st.label, `light: ${this.light(st.key)}`];
-      if (u && u.ticks > 0) lines.push(`utilization this shift: ${Math.round((100 * u.busy) / u.ticks)}%`);
-      if (['backlog', 'checks', 'review', 'human', 'merge'].includes(st.key)) lines.push(`queue depth: ${this.queueDepth(st.key)}`);
-      return lines;
-    }
-    return null;
+    const node = hitNode(this.game.draft, h);
+    if (!node) return null;
+    const lines = [this.names.get(node.id) ?? node.id];
+    if (!this.live.has(node.id)) return [...lines, 'not connected: nothing reaches it from BACKLOG'];
+    const light = this.light(node);
+    if (light) lines.push(`light: ${light}`);
+    const u = this.util[node.id];
+    if (u && u.ticks > 0) lines.push(`utilization this shift: ${Math.round((100 * u.busy) / u.ticks)}%`);
+    if (AREAS[node.kind].queue) lines.push(`queue depth: ${this.queueDepth(node)}`);
+    return lines;
   }
 
-  // ---------- layout: where the simulator says each item is ----------
+  // ---------- derived layout ----------
 
-  private targets(): Map<Item, { x: number; y: number; place: string }> {
-    const s = this.sim;
-    const out = new Map<Item, { x: number; y: number; place: string }>();
-    const grid = (items: readonly Item[], box: Box, cols: number, x0: number, y0: number, place: string, maxRows = 99) => {
-      items.forEach((it, i) => {
-        const r = Math.min(maxRows - 1, Math.floor(i / cols));
-        out.set(it, { x: box.x + x0 + (i % cols) * PITCH, y: box.y + y0 + r * PITCH, place });
-      });
-    };
-    const rowed = (key: 'work' | 'checks' | 'ci' | 'review', items: readonly Item[], x: number, place: string) => {
-      const rows = this.rows[key].sync(items.map(i => i.id));
-      for (const it of items) {
-        const r = Math.min(MAX_ROWS - 1, rows.get(it.id) ?? 0);
-        out.set(it, { x, y: TOP + 34 + r * ROW_H, place });
+  private recache(): void {
+    this.revisionSeen = this.editor.revision;
+    const draft = this.game.draft;
+    this.byId = new Map(draft.nodes.map(n => [n.id, n]));
+    this.live = reachable(draft);
+    this.flagged = new Set(this.game.problems.map(p => p.node));
+    this.names = new Map(draft.nodes.map(n => [n.id, nodeName(draft, n.id)]));
+    this.wires = [];
+    const out = new Map<string, string[]>();
+    for (const wire of draft.wires) {
+      const path = wireRoute(draft, wire);
+      if (path) this.wires.push({ wire, path });
+      out.set(wire.from, [...(out.get(wire.from) ?? []), wire.to]);
+    }
+    // A caught change goes back to the worker that built it: a rail from every live gate or
+    // merge to every live worker upstream of it.
+    this.rails = [];
+    for (const worker of draft.nodes) {
+      if (worker.kind !== 'work' || !this.live.has(worker.id)) continue;
+      const seen = new Set<string>();
+      const stack = [worker.id];
+      while (stack.length > 0) {
+        for (const to of out.get(stack.pop()!) ?? []) {
+          if (seen.has(to)) continue;
+          seen.add(to);
+          stack.push(to);
+        }
       }
-    };
-    grid(s.backlog, BOX.backlog, 11, 12, 34, 'backlog', 24);
-    rowed('work', s.working, BOX.work.x + 16, 'work');
-    grid(s.checksQueue, BOX.checks, 3, 12, 34, 'checks-q', 24);
-    rowed('checks', s.checksActive, BOX.checks.x + 54, 'checks');
-    rowed('ci', s.ciActive, BOX.ci.x + 14, 'ci');
-    grid(s.reviewQueue, BOX.review, 2, 12, 34, 'review-q', 24);
-    rowed('review', s.reviewActive, BOX.review.x + 40, 'review');
-    grid(
-      s.humanQueue.filter(t => t.kind === 'review').map(t => t.item),
-      BOX.human,
-      4,
-      12,
-      120,
-      'human-q',
-      22,
-    );
-    if (s.humanActive?.kind === 'review') out.set(s.humanActive.item, { x: BOX.human.x + 16, y: TOP + 64, place: 'human' });
-    grid(s.mergeQueue, BOX.merge, 3, 12, 84, 'merge-q', 24);
-    if (s.mergeActive) out.set(s.mergeActive, { x: BOX.merge.x + 16, y: TOP + 50, place: 'merge' });
-    grid(s.blocked, BLOCKED_BOX, 13, 12, 28, 'blocked', 3);
-    return out;
+      const b = nodeRect(worker);
+      for (const id of seen) {
+        const gate = this.byId.get(id)!;
+        if (gate.kind === 'work' || gate.kind === 'router' || gate.kind === 'backlog' || !this.live.has(id)) continue;
+        const a = nodeRect(gate);
+        const railY = Math.min(a.y, b.y) - 16;
+        this.rails.push([
+          { x: a.x + a.w / 2, y: a.y },
+          { x: a.x + a.w / 2, y: railY },
+          { x: b.x + b.w / 2, y: railY },
+          { x: b.x + b.w / 2, y: b.y },
+        ]);
+      }
+    }
+  }
+
+  /** Where every item in the run goes this frame: a queue slot, an active row, or the blocked tray. */
+  private layout(): void {
+    const s = this.game.sim;
+    this.targets.clear();
+    this.bars = [];
+    this.overflow = [];
+    const backlog = this.byId.get(s.plan.backlog.id);
+    if (backlog) this.queueGrid(s.backlog, backlog);
+    for (const [id, lane] of s.lanes) {
+      const node = this.byId.get(id);
+      if (!node) continue;
+      if (AREAS[node.kind].queue) this.queueGrid(lane.queue, node);
+      this.activeRows(node, lane.active);
+    }
+    const humanId = s.plan.of('human')[0]?.id;
+    const human = humanId === undefined ? undefined : this.byId.get(humanId);
+    if (human) {
+      this.queueGrid(
+        s.humanQueue.filter(t => t.kind === 'review').map(t => t.item),
+        human,
+      );
+      this.activeRows(human, s.humanActive?.kind === 'review' ? [s.humanActive.item] : []);
+    }
+    const merge = this.byId.get(s.plan.merge.id);
+    if (merge) {
+      this.queueGrid(s.mergeQueue, merge);
+      this.activeRows(merge, s.mergeActive ? [s.mergeActive] : []);
+    }
+    if (backlog) {
+      const r = nodeRect(backlog);
+      this.grid(s.blocked, r.x + 10, r.y + r.h + 24, 1, 'blocked', r.x + r.w - 6);
+    }
+  }
+
+  private queueGrid(items: readonly Item[], node: FactoryNode): void {
+    const r = nodeRect(node);
+    this.grid(items, r.x + 10, r.y + 26, AREAS[node.kind].active ? 2 : 6, node.id, r.x + r.w - 6);
+  }
+
+  /** Items in slots, row by row; past the last slot they share it, and +N says how many more. */
+  private grid(items: readonly Item[], x0: number, y0: number, rows: number, node: string, right: number): void {
+    const cap = COLS * rows;
+    for (let i = 0; i < items.length; i++) {
+      const slot = Math.min(i, cap - 1);
+      this.targets.set(items[i]!, { x: x0 + (slot % COLS) * PITCH, y: y0 + Math.floor(slot / COLS) * PITCH, node });
+    }
+    if (items.length > cap) this.overflow.push({ x: right, y: y0 + (rows - 1) * PITCH + SQ, n: items.length - cap });
+  }
+
+  private activeRows(node: FactoryNode, items: readonly Item[]): void {
+    const r = nodeRect(node);
+    const hasQueue = AREAS[node.kind].queue;
+    const top = r.y + (hasQueue ? 54 : 26);
+    const max = hasQueue ? 3 : 5;
+    let rows = this.rows.get(node.id);
+    if (!rows) this.rows.set(node.id, (rows = new Rows()));
+    const assigned = rows.sync(items.map(i => i.id));
+    const paused = node.kind === 'work' && this.game.sim.workerPaused(node.id);
+    let shared = 0;
+    for (const it of items) {
+      const row = Math.min(max - 1, assigned.get(it.id) ?? 0);
+      if (row === max - 1) shared++;
+      const y = top + row * ROW_PITCH;
+      this.targets.set(it, { x: r.x + 10, y, node: node.id });
+      const color = paused ? COLORS.amber : node.kind === 'checks' ? COLORS.env : node.kind === 'ci' ? COLORS.green : COLORS.accent;
+      const label = node.kind === 'work' ? (paused ? 'paused' : it.workTask) : node.kind === 'human' ? 'review' : '';
+      this.bars.push({ x: r.x + 24, y: y + 2, frac: 1 - it.left / it.total, color, label, labelColor: paused ? COLORS.amber : COLORS.muted });
+    }
+    if (shared > 1) this.overflow.push({ x: r.x + r.w - 6, y: top + (max - 1) * ROW_PITCH + SQ, n: shared - 1 });
   }
 
   // ---------- drawing ----------
 
   /** Advance sprites by dt seconds at the given sim speed and draw one frame. */
   draw(dt: number, speed: number): void {
-    const ctx = this.ctx;
-    const s = this.sim;
+    const s = this.game.sim;
+    this.frameNo++;
+    if (s !== this.simSeen) {
+      this.simSeen = s;
+      this.sprites.clear();
+      this.rows.clear();
+      this.resetUtilization();
+      this.shiftSeen = -1;
+      this.lastRed = s.mainRed;
+    }
+    if (this.editor.revision !== this.revisionSeen) this.recache();
+    if (s.shift !== this.shiftSeen) {
+      // Demanded arrivals so far this shift, so "in today" is right after a reload too.
+      this.shiftSeen = s.shift;
+      const start = s.shift * TUNING.shiftMinutes;
+      let today = 0;
+      for (const it of s.items.values()) if (it.demanded && it.openedAt >= start) today++;
+      this.arrivedBase = s.totals.demandedArrived - today;
+    }
     if (s.mainRed && !this.lastRed) this.flash = 0.5;
     this.lastRed = s.mainRed;
     this.flash = Math.max(0, this.flash - dt);
 
+    const ctx = this.ctx;
+    const d = this.dpr;
+    const { x, y, k } = this.editor.view;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.fillStyle = COLORS.paper;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.setTransform(d * k, 0, 0, d * k, -x * d * k, -y * d * k);
     this.drawGrid();
-    this.drawRail();
-    for (const st of STATIONS) this.drawStation(st.key, st.label, st.box);
+    this.drawRails();
     this.drawWires();
-    this.drawBlockedBin();
-    this.drawDetails();
+    this.layout();
+    for (const node of this.game.draft.nodes) this.drawPart(node);
+    this.drawBlockedTray();
+    this.drawBars();
+    this.drawWireDrag();
     this.moveSprites(dt, speed);
     this.drawSprites();
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    this.drawStatus();
     this.drawTooltip();
   }
 
   private drawGrid(): void {
     const ctx = this.ctx;
+    const { x, y, k } = this.editor.view;
+    const x1 = x + this.width / k;
+    const y1 = y + this.height / k;
     ctx.strokeStyle = 'rgba(0,240,255,0.04)';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1 / k;
     ctx.beginPath();
-    for (let x = 0; x <= W; x += 24) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, H);
+    for (let gx = Math.floor(x / CELL) * CELL; gx <= x1; gx += CELL) {
+      ctx.moveTo(gx, y);
+      ctx.lineTo(gx, y1);
     }
-    for (let y = 0; y <= H; y += 24) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(W, y + 0.5);
+    for (let gy = Math.floor(y / CELL) * CELL; gy <= y1; gy += CELL) {
+      ctx.moveTo(x, gy);
+      ctx.lineTo(x1, gy);
     }
     ctx.stroke();
   }
 
-  private drawRail(): void {
+  private polyline(path: readonly Point[]): void {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.moveTo(path[0]!.x, path[0]!.y);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i]!.x, path[i]!.y);
+    ctx.stroke();
+  }
+
+  private drawRails(): void {
     const ctx = this.ctx;
     ctx.strokeStyle = 'rgba(255,51,85,0.35)';
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(BOX.merge.x + BOX.merge.w / 2, TOP);
-    ctx.lineTo(BOX.merge.x + BOX.merge.w / 2, RAIL_Y);
-    ctx.lineTo(BOX.work.x + BOX.work.w / 2, RAIL_Y);
-    ctx.lineTo(BOX.work.x + BOX.work.w / 2, TOP);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = COLORS.muted;
-    ctx.font = `11px ${CAPS}`;
-    ctx.textAlign = 'left';
-    ctx.fillText('REWORK AND REBASE', BOX.work.x + BOX.work.w / 2 + 8, RAIL_Y - 6);
-  }
-
-  private drawStation(key: StationKey, label: string, b: Box): void {
-    const ctx = this.ctx;
-    const light = this.light(key);
-    ctx.fillStyle = COLORS.panel;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeStyle = key === 'main' ? (this.sim.mainRed ? COLORS.red : 'rgba(0,255,156,0.45)') : 'rgba(0,240,255,0.28)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-    ctx.fillStyle = COLORS.text;
-    ctx.font = `12px ${CAPS}`;
-    ctx.textAlign = 'left';
-    ctx.fillText(label, b.x + 8, b.y + 18);
-    if (key !== 'intake' && key !== 'main') {
-      ctx.fillStyle = { working: COLORS.green, starved: '#3a3f4f', blocked: COLORS.red, paused: COLORS.amber }[light];
-      ctx.beginPath();
-      ctx.arc(b.x + b.w - 10, b.y + 14, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.setLineDash([4, 4]);
+    for (const rail of this.rails) this.polyline(rail);
+    ctx.setLineDash([]);
   }
 
   private drawWires(): void {
     const ctx = this.ctx;
-    ctx.strokeStyle = 'rgba(0,240,255,0.35)';
-    ctx.fillStyle = 'rgba(0,240,255,0.35)';
-    const y = BOTTOM - 16;
-    for (let i = 0; i < STATIONS.length - 1; i++) {
-      const a = STATIONS[i]!.box;
-      const b = STATIONS[i + 1]!.box;
-      const x0 = a.x + a.w;
-      const x1 = b.x;
+    const sel = this.editor.selection;
+    for (const { wire, path } of this.wires) {
+      const selected = !!sel && 'wire' in sel && sel.wire.from === wire.from && sel.wire.port === wire.port;
+      const color = selected ? COLORS.env : 'rgba(0,240,255,0.45)';
+      ctx.globalAlpha = this.live.has(wire.from) ? 1 : 0.3;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = selected ? 2 : 1.5;
+      this.polyline(path);
+      const end = path[path.length - 1]!;
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(x0, y + 0.5);
-      ctx.lineTo(x1 - 4, y + 0.5);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(x1, y + 0.5);
-      ctx.lineTo(x1 - 5, y - 3);
-      ctx.lineTo(x1 - 5, y + 4);
+      ctx.moveTo(end.x - 3, end.y);
+      ctx.lineTo(end.x - 10, end.y - 4);
+      ctx.lineTo(end.x - 10, end.y + 4);
       ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawPart(node: FactoryNode): void {
+    const ctx = this.ctx;
+    const s = this.game.sim;
+    const r = nodeRect(node);
+    const live = this.live.has(node.id);
+    const flagged = this.flagged.has(node.id);
+    const red = node.kind === 'merge' && live && s.mainRed;
+    ctx.globalAlpha = live ? 1 : 0.45;
+    ctx.fillStyle = COLORS.panel;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = flagged || red ? COLORS.red : 'rgba(0,240,255,0.28)';
+    ctx.lineWidth = 1;
+    if (!live) ctx.setLineDash([4, 3]);
+    ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    ctx.setLineDash([]);
+    this.text(this.names.get(node.id) ?? node.id, r.x + 8, r.y + 16, COLORS.text, `12px ${CAPS}`);
+
+    const sel = this.editor.selection;
+    if (sel && 'node' in sel && sel.node === node.id) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = COLORS.env;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6);
+      ctx.globalAlpha = live ? 1 : 0.45;
+    }
+    if (red && this.flash > 0) {
+      ctx.strokeStyle = COLORS.red;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = this.flash * 2;
+      ctx.strokeRect(r.x - 5.5, r.y - 5.5, r.w + 11, r.h + 11);
+      ctx.globalAlpha = 1;
+    }
+    this.drawPorts(node, r);
+    if (!live) {
+      this.text('not connected', r.x + 8, r.y + r.h - 8);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    const light = this.light(node);
+    if (light) {
+      ctx.fillStyle = LIGHT_COLORS[light];
+      ctx.beginPath();
+      ctx.arc(r.x + r.w - 12, r.y + 12, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (flagged) this.text('!', r.x + r.w - 24, r.y + 16, COLORS.red, `600 13px ${MONO}`, 'center');
+    this.drawFooter(node, r);
+  }
+
+  private drawPorts(node: FactoryNode, r: Rect): void {
+    const ctx = this.ctx;
+    const h = this.editor.drag ? null : this.editor.hover;
+    if (KINDS[node.kind].input) {
+      const p = inPort(node);
+      ctx.fillStyle = COLORS.panel;
+      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+      ctx.strokeStyle = 'rgba(0,240,255,0.6)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p.x - 3, p.y - 3, 6, 6);
+    }
+    for (const port of KINDS[node.kind].outputs) {
+      const p = outPort(node, port);
+      const wired = this.wires.some(w => w.wire.from === node.id && w.wire.port === port);
+      ctx.fillStyle = wired ? COLORS.accent : COLORS.amber;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      if (h && Math.hypot(h.x - p.x, h.y - p.y) <= 10) {
+        ctx.strokeStyle = COLORS.env;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (node.kind === 'router') this.text(port, r.x + r.w - 10, p.y + 4, COLORS.muted, `10px ${MONO}`, 'right');
     }
   }
 
-  private drawBlockedBin(): void {
+  private drawFooter(node: FactoryNode, r: Rect): void {
+    const s = this.game.sim;
+    const fy = r.y + r.h - 8;
+    const lane = this.lane(node.id);
+    switch (node.kind) {
+      case 'backlog': {
+        const full = s.inFlight >= node.wip;
+        this.text(`WIP ${s.inFlight}/${node.wip} · ${s.totals.demandedArrived - this.arrivedBase} in today`, r.x + 8, fy, full ? COLORS.amber : COLORS.muted);
+        return;
+      }
+      case 'work':
+        this.text(`${node.tier} model · retry ${node.retryCap}`, r.x + 8, fy);
+        return;
+      case 'checks': {
+        const wip = this.game.draft.nodes.find(n => n.kind === 'backlog');
+        const envs = envsOf(node, wip?.kind === 'backlog' ? wip.wip : 1);
+        this.text(`${envs} env${envs === 1 ? '' : 's'} · ${lane.queue.length} queued`, r.x + 8, fy, COLORS.env);
+        return;
+      }
+      case 'ci':
+        this.text(`${lane.active.length} running`, r.x + 8, fy);
+        return;
+      case 'review':
+        this.text(node.voting ? '3 reviewers vote' : 'single reviewer', r.x + 8, fy);
+        return;
+      case 'human': {
+        const cap = s.current.attentionCap;
+        const out = s.attention <= 0;
+        this.bar(r.x + 8, r.y + r.h - 26, r.w - 16, cap > 0 ? s.attention / cap : 0, out ? COLORS.red : COLORS.amber);
+        this.text(`${Math.max(0, s.attention).toFixed(1)} of ${cap.toFixed(0)} left`, r.x + 8, fy, out ? COLORS.red : COLORS.muted);
+        return;
+      }
+      case 'merge':
+        if (s.mainRed) this.text(`main RED ${minutes(s.current.redMinutes)} · held`, r.x + 8, fy, COLORS.red);
+        else this.text(`main green · ${s.totals.merged} merged`, r.x + 8, fy, COLORS.green);
+        return;
+      case 'router': {
+        const joined = node.classes.join(', ');
+        const matched = node.classes.length === 0 ? 'nothing' : joined.length > 20 ? `${node.classes.length} classes` : joined;
+        const port = (p: Port) => outPort(node, p).y;
+        this.text(matched, r.x + r.w - 10, port('match') - 8, COLORS.text, `11px ${MONO}`, 'right');
+        this.text('everything else', r.x + r.w - 10, port('else') - 8, COLORS.text, `11px ${MONO}`, 'right');
+        return;
+      }
+    }
+  }
+
+  private drawBlockedTray(): void {
+    const backlog = this.byId.get(this.game.sim.plan.backlog.id);
+    if (!backlog) return;
     const ctx = this.ctx;
-    const b = BLOCKED_BOX;
-    ctx.strokeStyle = this.sim.blocked.length ? 'rgba(255,51,85,0.6)' : 'rgba(255,51,85,0.2)';
+    const r = nodeRect(backlog);
+    const n = this.game.sim.blocked.length;
+    ctx.strokeStyle = n ? 'rgba(255,51,85,0.6)' : 'rgba(255,51,85,0.2)';
+    ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
-    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+    ctx.strokeRect(r.x + 0.5, r.y + r.h + 6.5, r.w - 1, 33);
     ctx.setLineDash([]);
-    ctx.fillStyle = COLORS.muted;
-    ctx.font = `11px ${CAPS}`;
-    ctx.textAlign = 'left';
-    ctx.fillText(`BLOCKED · ${this.sim.blocked.length} · NEEDS A HUMAN`, b.x + 8, b.y + 16);
+    this.text(`BLOCKED ${n} · NEEDS YOU`, r.x + 8, r.y + r.h + 19, n ? COLORS.red : COLORS.muted, `10px ${CAPS}`);
+  }
+
+  private drawBars(): void {
+    for (const b of this.bars) {
+      this.bar(b.x, b.y, 84, b.frac, b.color);
+      if (b.label) this.text(b.label, b.x + 90, b.y + 5, b.labelColor, `10px ${MONO}`);
+    }
+    for (const o of this.overflow) {
+      this.ctx.fillStyle = COLORS.panel;
+      this.ctx.fillRect(o.x - 22, o.y - 9, 22, 11);
+      this.text(`+${o.n}`, o.x, o.y, COLORS.text, `10px ${MONO}`, 'right');
+    }
+  }
+
+  private drawWireDrag(): void {
+    const drag = this.editor.drag;
+    const h = this.editor.hover;
+    if (drag?.kind !== 'wire' || !h) return;
+    const from = this.byId.get(drag.from);
+    if (!from) return;
+    const ctx = this.ctx;
+    const a = outPort(from, drag.port);
+    ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    this.polyline([a, h]);
+    ctx.setLineDash([]);
+    const target = hitNode(this.game.draft, h);
+    if (target && canConnect(this.game.draft, drag.from, drag.port, target.id)) {
+      const r = nodeRect(target);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6);
+    }
   }
 
   private bar(x: number, y: number, w: number, frac: number, color: string): void {
@@ -394,135 +663,76 @@ export class Board {
     ctx.fillText(t, x, y);
   }
 
-  private drawDetails(): void {
-    const s = this.sim;
-    const c = s.config;
-
-    // intake: today's demand
-    if (s.shift !== this.shiftSeen) {
-      this.shiftSeen = s.shift;
-      this.arrivedBase = s.totals.demandedArrived;
+  /**
+   * How a square gets from the part it was at to its new one: along the wires when the run's
+   * layout leads there (through routers, and through reviews a rebased change skips), else up
+   * to the rail, along it and down (rework, rebases, blocks, unblocks, evictions).
+   */
+  private route(sp: Sprite, to: Target): Point[] {
+    const s = this.game.sim;
+    const plan = s.plan;
+    if (sp.node !== 'blocked' && to.node !== 'blocked') {
+      const path: Point[] = [];
+      let id = sp.node;
+      for (let hop = 0; hop < 16; hop++) {
+        const node = plan.nodes.get(id);
+        if (!node) break;
+        const port: Port = node.kind === 'router' ? (node.classes.includes(sp.item.spec.cls) ? 'match' : 'else') : 'out';
+        const next = plan.next(id, port);
+        const a = this.byId.get(id);
+        const b = next === undefined ? undefined : this.byId.get(next);
+        if (!a || !b || next === undefined) break;
+        for (const p of wirePath(outPort(a, port), inPort(b))) path.push({ x: p.x - SQ / 2, y: p.y - SQ / 2 });
+        if (next === to.node) return path;
+        const kind = plan.nodes.get(next)!.kind;
+        if (kind !== 'router' && kind !== 'review' && kind !== 'human') break;
+        id = next;
+      }
     }
-    this.text(`${s.totals.demandedArrived - this.arrivedBase}`, BOX.intake.x + 8, TOP + 44, COLORS.ink, `600 16px ${MONO}`);
-    this.text('in today', BOX.intake.x + 8, TOP + 60);
-
-    // backlog
-    this.text(`${s.backlog.length} waiting`, BOX.backlog.x + 8, BOTTOM - 26);
-    this.text(`WIP ${s.inFlight}/${c.wip}`, BOX.backlog.x + 8, BOTTOM - 40, s.inFlight >= c.wip ? COLORS.amber : COLORS.muted);
-    if (s.backlog.length > 264) this.text(`+${s.backlog.length - 264}`, BOX.backlog.x + BOX.backlog.w - 8, BOTTOM - 26, COLORS.text, `11px ${MONO}`, 'right');
-
-    // worker rows
-    const paused = s.workerPaused();
-    const rows = this.rows.work.sync(s.working.map(i => i.id));
-    for (const it of s.working) {
-      const r = Math.min(MAX_ROWS - 1, rows.get(it.id) ?? 0);
-      const y = TOP + 34 + r * ROW_H;
-      this.bar(BOX.work.x + 30, y + 6, 76, 1 - it.left / it.total, paused ? COLORS.amber : COLORS.accent);
-      this.text(paused ? 'paused' : it.workTask, BOX.work.x + 110, y + 10, paused ? COLORS.amber : COLORS.muted);
+    const tops: number[] = [];
+    for (const id of [sp.node, to.node]) {
+      const node = this.byId.get(id === 'blocked' ? plan.backlog.id : id);
+      if (node) tops.push(node.y * CELL);
     }
-    this.text(`${c.tier} model`, BOX.work.x + 8, BOTTOM - 26);
-
-    // checks: environments
-    const envs = typeof c.envs === 'number' ? c.envs : c.wip;
-    const crows = this.rows.checks.sync(s.checksActive.map(i => i.id));
-    for (let e = 0; e < Math.min(envs, MAX_ROWS); e++) {
-      const y = TOP + 34 + e * ROW_H;
-      this.ctx.strokeStyle = 'rgba(255,230,0,0.5)';
-      this.ctx.strokeRect(BOX.checks.x + 46.5, y - 8.5, 66, 24);
-    }
-    for (const it of s.checksActive) {
-      const r = Math.min(MAX_ROWS - 1, crows.get(it.id) ?? 0);
-      this.bar(BOX.checks.x + 66, TOP + 34 + r * ROW_H + 2, 42, 1 - it.left / it.total, COLORS.env);
-    }
-    this.text(`${envs} env${envs === 1 ? '' : 's'}`, BOX.checks.x + 8, BOTTOM - 26, COLORS.env);
-    this.text(`${s.checksQueue.length} queued`, BOX.checks.x + 8, BOTTOM - 40);
-
-    // ci
-    const cirows = this.rows.ci.sync(s.ciActive.map(i => i.id));
-    for (const it of s.ciActive) {
-      const r = Math.min(MAX_ROWS - 1, cirows.get(it.id) ?? 0);
-      this.bar(BOX.ci.x + 28, TOP + 34 + r * ROW_H + 2, 64, 1 - it.left / it.total, COLORS.green);
-    }
-    this.text(`${s.ciActive.length} running`, BOX.ci.x + 8, BOTTOM - 26);
-
-    // review agent
-    const rrows = this.rows.review.sync(s.reviewActive.map(i => i.id));
-    for (const it of s.reviewActive) {
-      const r = Math.min(MAX_ROWS - 1, rrows.get(it.id) ?? 0);
-      this.bar(BOX.review.x + 54, TOP + 34 + r * ROW_H + 2, 48, 1 - it.left / it.total, COLORS.accent);
-    }
-    this.text(c.review === 'off' ? 'off' : c.review, BOX.review.x + 8, BOTTOM - 26);
-
-    // human
-    const hb = BOX.human;
-    if (c.human === 'off') this.text('OFF: changes skip', hb.x + 8, TOP + 40, COLORS.amber);
-    const humanReviews = s.humanQueue.filter(t => t.kind === 'review').length;
-    this.text(`${humanReviews} waiting`, hb.x + 8, TOP + 112);
-    if (s.humanActive) {
-      const task = s.humanActive;
-      const label = task.kind === 'review' ? 'reviewing' : task.kind === 'unblock' ? 'unblocking' : 'INCIDENT';
-      this.text(label, hb.x + 30, TOP + 68, task.kind === 'incident' ? COLORS.red : COLORS.text);
-      if (task.kind === 'review') this.bar(hb.x + 30, TOP + 74, 80, 1 - s.humanLeft / task.item.total, COLORS.accent);
-    }
-    const cap = s.current.attentionCap;
-    this.text('attention', hb.x + 8, BOTTOM - 40);
-    this.bar(hb.x + 8, BOTTOM - 34, hb.w - 16, cap > 0 ? s.attention / cap : 0, s.attention <= 0 ? COLORS.red : COLORS.amber);
-    this.text(`${Math.max(0, s.attention).toFixed(1)} of ${cap.toFixed(0)} left`, hb.x + 8, BOTTOM - 20, s.attention <= 0 ? COLORS.red : COLORS.muted);
-
-    // merge
-    if (s.mainRed) this.text('HELD', BOX.merge.x + 8, TOP + 40, COLORS.red, `12px ${CAPS}`);
-    this.text(`${s.mergeQueue.length} queued`, BOX.merge.x + 8, BOTTOM - 26);
-
-    // main
-    const mb = BOX.main;
-    const cx = mb.x + mb.w / 2;
-    const trunk = s.mainRed ? COLORS.red : COLORS.green;
-    this.ctx.fillStyle = s.mainRed ? 'rgba(255,51,85,0.14)' : 'rgba(0,255,156,0.10)';
-    this.ctx.fillRect(cx - 9, TOP + 28, 18, BOTTOM - TOP - 76);
-    this.ctx.fillStyle = trunk;
-    this.ctx.fillRect(cx - 1, TOP + 28, 2, BOTTOM - TOP - 76);
-    if (this.flash > 0) {
-      this.ctx.strokeStyle = COLORS.red;
-      this.ctx.globalAlpha = this.flash * 2;
-      this.ctx.strokeRect(mb.x - 3.5, mb.y - 3.5, mb.w + 7, mb.h + 7);
-      this.ctx.globalAlpha = 1;
-    }
-    this.text(s.mainRed ? 'RED' : 'GREEN', cx, BOTTOM - 30, trunk, `600 13px ${MONO}`, 'center');
-    this.text(`${s.totals.merged} merged`, cx, BOTTOM - 14, COLORS.muted, `11px ${MONO}`, 'center');
+    const railY = Math.min(...tops) - 16;
+    return [
+      { x: sp.x, y: railY },
+      { x: to.x, y: railY },
+    ];
   }
 
   private moveSprites(dt: number, speed: number): void {
-    const targets = this.targets();
+    const s = this.game.sim;
     const v = 260 + 70 * speed;
-    const live = new Set<number>();
-    for (const [item, t] of targets) {
-      live.add(item.id);
+    const backlog = this.byId.get(s.plan.backlog.id);
+    for (const [item, t] of this.targets) {
       let sp = this.sprites.get(item.id);
       if (!sp) {
-        sp = { x: BOX.intake.x + 30, y: TOP + 74, place: 'intake', via: [], alpha: 0, item, gone: 0 };
+        const start = backlog ? inPort(backlog) : t;
+        sp = { x: start.x, y: start.y - SQ / 2, node: s.plan.backlog.id, via: [], alpha: 0, item, gone: 0, seen: 0 };
         this.sprites.set(item.id, sp);
       }
-      if (sp.place !== t.place) {
-        // Back to a worker from anywhere downstream: up to the rail, along it, then down.
-        if (t.place === 'work' && sp.place !== 'backlog' && sp.place !== 'intake' && sp.place !== 'work') {
-          sp.via = [
-            { x: sp.x, y: RAIL_Y },
-            { x: t.x, y: RAIL_Y },
-          ];
-        } else sp.via = [];
-        sp.place = t.place;
+      sp.seen = this.frameNo;
+      if (sp.node !== t.node) {
+        sp.via = this.route(sp, t);
+        sp.node = t.node;
       }
       sp.alpha = Math.min(1, sp.alpha + dt * 4);
-      step(sp, sp.via[0] ?? t, v * dt, () => sp.via.shift());
+      const moving = sp;
+      step(sp, sp.via[0] ?? t, v * dt, () => moving.via.shift());
     }
+    const merge = this.byId.get(s.plan.merge.id);
     for (const [id, sp] of this.sprites) {
-      if (live.has(id)) continue;
+      if (sp.seen === this.frameNo) continue;
+      const place = sp.item.place;
+      // Still on the line but at a part the draft no longer shows: stay put.
+      if (place !== 'merged' && place !== 'dropped') continue;
       sp.gone += dt;
-      if (sp.item.place === 'merged') {
-        // Into main, then down the trunk and out.
-        const cx = BOX.main.x + BOX.main.w / 2 - SQ / 2;
-        step(sp, { x: cx, y: BOTTOM - 48 }, v * dt * 0.8, () => undefined);
-        sp.alpha = Math.max(0, 1 - Math.max(0, sp.gone - 0.6) * 2);
+      if (place === 'merged' && merge) {
+        // Off the merge part's right edge into main, then gone.
+        const r = nodeRect(merge);
+        step(sp, { x: r.x + r.w + 30, y: sp.y }, v * dt * 0.8, () => undefined);
+        sp.alpha = Math.max(0, 1 - Math.max(0, sp.gone - 0.4) * 2);
       } else {
         sp.alpha = Math.max(0, 1 - sp.gone * 2);
       }
@@ -532,12 +742,14 @@ export class Board {
 
   private drawSprites(): void {
     const ctx = this.ctx;
+    const now = this.game.sim.t;
+    const staleAge = DEFAULT_ECONOMY.staleAgeMinutes;
     for (const sp of this.sprites.values()) {
       const it = sp.item;
-      const color = CLASS_COLORS[it.spec.cls];
+      const waiting = it.place === 'backlog' || it.place === 'blocked';
+      const color = waiting && now - it.openedAt > staleAge ? COLORS.amber : CLASS_COLORS[it.spec.cls];
       ctx.globalAlpha = sp.alpha;
-      const moving = sp.via.length > 0;
-      if (moving) {
+      if (sp.via.length > 0) {
         ctx.fillStyle = color;
         ctx.globalAlpha = sp.alpha * 0.22;
         ctx.fillRect(sp.x - 1, sp.y - 1, SQ + 2, SQ + 2);
@@ -549,7 +761,7 @@ export class Board {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(sp.x + 0.75, sp.y + 0.75, SQ - 1.5, SQ - 1.5);
       } else {
-        ctx.fillStyle = it.place === 'blocked' ? COLORS.red : color;
+        ctx.fillStyle = it.place === 'blocked' && color !== COLORS.amber ? COLORS.red : color;
         ctx.fillRect(sp.x, sp.y, SQ, SQ);
       }
       if (it.attempt > 0 && it.place !== 'merged') {
@@ -560,25 +772,45 @@ export class Board {
     ctx.globalAlpha = 1;
   }
 
+  /** What the one human is doing; incidents and unblocks need you whether or not HUMAN REVIEW is placed. */
+  private drawStatus(): void {
+    const s = this.game.sim;
+    const task = s.humanActive;
+    let status = 'idle';
+    let color = COLORS.muted;
+    if (task) {
+      status = task.kind === 'review' ? `reviewing #${task.item.id}` : task.kind === 'unblock' ? `unblocking #${task.item.id}` : `INCIDENT #${task.item.id}`;
+      color = task.kind === 'incident' ? COLORS.red : COLORS.text;
+    } else if (s.outOfAttention) {
+      status = 'out of attention';
+      color = COLORS.amber;
+    }
+    const prefix = 'YOU · ';
+    this.text(prefix, 10, 18, COLORS.muted, `11px ${MONO}`);
+    this.text(status, 10 + this.ctx.measureText(prefix).width, 18, color, `11px ${MONO}`);
+  }
+
   private drawTooltip(): void {
     const lines = this.tooltip();
-    const h = this.hover;
+    const h = this.editor.hover;
     if (!lines || !h) return;
+    const { x: vx, y: vy, k } = this.editor.view;
     const ctx = this.ctx;
     ctx.font = `11px ${MONO}`;
     const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 16;
     const hh = lines.length * 15 + 10;
-    const x = Math.min(W - w - 4, h.x + 14);
-    const y = Math.min(H - hh - 4, h.y + 14);
+    const x = Math.max(4, Math.min(this.width - w - 4, (h.x - vx) * k + 14));
+    const y = Math.max(4, Math.min(this.height - hh - 4, (h.y - vy) * k + 14));
     ctx.fillStyle = 'rgba(5,5,8,0.94)';
     ctx.fillRect(x, y, w, hh);
     ctx.strokeStyle = COLORS.accent;
+    ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, hh - 1);
     lines.forEach((l, i) => this.text(l, x + 8, y + 18 + i * 15, i === 0 ? COLORS.ink : COLORS.text));
   }
 }
 
-function step(sp: Sprite, to: { x: number; y: number }, maxDist: number, arrived: () => void): void {
+function step(sp: Sprite, to: Point, maxDist: number, arrived: () => void): void {
   const dx = to.x - sp.x;
   const dy = to.y - sp.y;
   const d = Math.hypot(dx, dy);

@@ -1,18 +1,21 @@
 /**
- * The prototype: one fixed factory driven by the simulator, three live knobs, shifts with a
- * report at the end of each. Test 4 of the plan: is a shift fun to watch?
+ * The game: build a factory from parts, wire it, and run shifts on it. The run grows or shrinks
+ * with what ships, and the whole run is saved in the browser, one save per seed.
  */
+import { Game } from '../sim/game';
+import { KINDS, type NodeKind } from '../sim/graph';
 import { GATES, TUNING } from '../sim/model';
 import { clock, minutes, shiftLeadTime, topWaits } from '../sim/report';
-import { boardSim } from '../sim/scenario';
-import type { ShiftStats, Sim } from '../sim/sim';
-import { Board, H, W } from './board';
+import { DEFAULT_ECONOMY, type ShiftStats } from '../sim/sim';
+import { Board } from './board';
+import { Editor } from './editor';
+import { DESCRIPTIONS, renderInspector } from './inspector';
+import { load, save } from './store';
 
 /** A shift takes three minutes at 1x. */
 const SHIFT_SECONDS = 180;
 const TICKS_PER_SECOND = TUNING.shiftMinutes / SHIFT_SECONDS;
 const SPEEDS = [1, 4, 16] as const;
-type Knob = 'concurrency' | 'environment' | 'human review';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -23,40 +26,49 @@ function $<T extends HTMLElement>(id: string): T {
 const canvas = $<HTMLCanvasElement>('board');
 const playBtn = $<HTMLButtonElement>('play');
 const restartBtn = $<HTMLButtonElement>('restart');
+const resetBtn = $<HTMLButtonElement>('reset');
+const fitBtn = $<HTMLButtonElement>('fit');
 const speedBtns = SPEEDS.map(s => $<HTMLButtonElement>(`speed-${s}`));
-const wipInput = $<HTMLInputElement>('wip');
-const wipOut = $<HTMLOutputElement>('wip-out');
-const envInput = $<HTMLInputElement>('env2');
-const humanInput = $<HTMLInputElement>('human');
+const palette = $('palette');
+const inspector = $('inspector');
+const problemList = $<HTMLUListElement>('problems');
+const notice = $<HTMLParagraphElement>('notice');
 const dialog = $<HTMLDialogElement>('report');
 const nextBtn = $<HTMLButtonElement>('next-shift');
 
-const seed = Number(new URLSearchParams(location.search).get('seed') ?? 1) || 1;
+const seedParam = new URLSearchParams(location.search).get('seed');
+const seed = seedParam !== null && seedParam.trim() !== '' && Number.isSafeInteger(Number(seedParam)) ? Number(seedParam) : 1;
 
-function newSim(): Sim {
-  return boardSim(seed, { wip: Number(wipInput.value), envs: envInput.checked ? 2 : 1, human: humanInput.checked ? 'all' : 'off' });
-}
-
-let sim = newSim();
-const board = new Board(canvas, sim);
+const saved = load(seed);
+const game = new Game(seed, saved);
+const editor = new Editor(canvas, game, onChange, () => renderInspector(inspector, game, editor));
+const board = new Board(canvas, game, editor);
 let running = false;
 let resumeOnVisible = false;
 let speed: (typeof SPEEDS)[number] = 1;
 let carry = 0;
-const noTouches = (): Record<Knob, number> => ({ concurrency: 0, environment: 0, 'human review': 0 });
-/** Knob changes this shift (including ones made between shifts) and this session: test 4's measure. */
-let touches = noTouches();
-let sessionTouches = noTouches();
 
-function setRunning(on: boolean): void {
-  running = on;
-  playBtn.textContent = on ? 'Pause' : sim.shiftMinute === 0 ? `Start shift ${sim.shift + 1}` : 'Resume';
-  playBtn.setAttribute('aria-pressed', String(on));
+function showNotice(text: string): void {
+  notice.textContent = text;
+  notice.hidden = false;
 }
 
-function countTouch(knob: Knob): void {
-  touches[knob]++;
-  sessionTouches[knob]++;
+function persist(): void {
+  if (!save(game.toSave())) showNotice('This run is too long to save in this browser. Your layout is still saved.');
+}
+
+function renderPlay(): void {
+  const sim = game.sim;
+  playBtn.disabled = !game.playable;
+  playBtn.textContent = !game.playable ? 'Fix the layout to run' : running ? 'Pause' : sim.shiftMinute === 0 ? `Start shift ${sim.shift + 1}` : 'Resume';
+  playBtn.setAttribute('aria-pressed', String(running));
+}
+
+function setRunning(on: boolean): void {
+  const pausing = running && !on;
+  running = on && game.playable;
+  renderPlay();
+  if (pausing) persist();
 }
 
 function setSpeed(s: (typeof SPEEDS)[number]): void {
@@ -64,40 +76,96 @@ function setSpeed(s: (typeof SPEEDS)[number]): void {
   speedBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === s)));
 }
 
+// ---------- panels ----------
+
+const paletteButtons = (Object.keys(KINDS) as NodeKind[])
+  .filter(kind => !KINDS[kind].fixed)
+  .map(kind => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = KINDS[kind].label;
+    const desc = document.createElement('span');
+    desc.className = 'desc';
+    desc.textContent = DESCRIPTIONS[kind];
+    b.append(label, desc);
+    if (kind === 'human') b.title = 'There is only one of you.';
+    b.addEventListener('click', () => editor.add(kind));
+    palette.append(b);
+    return [kind, b] as const;
+  });
+
+function renderPalette(): void {
+  for (const [kind, b] of paletteButtons) b.disabled = game.draft.nodes.filter(n => n.kind === kind).length >= KINDS[kind].max;
+}
+
+function renderProblems(): void {
+  problemList.replaceChildren(
+    ...game.problems.map(p => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = p.message;
+      b.addEventListener('click', () => {
+        editor.select({ node: p.node });
+        editor.reveal(p.node);
+      });
+      const li = document.createElement('li');
+      li.append(b);
+      return li;
+    }),
+  );
+  problemList.hidden = game.problems.length === 0;
+}
+
+function renderPanels(): void {
+  renderProblems();
+  renderInspector(inspector, game, editor);
+  renderPalette();
+  renderPlay();
+}
+
+/** Every change to the draft: the game applies it when the layout is valid, else the run pauses. */
+function onChange(): void {
+  game.commit();
+  if (!game.playable) setRunning(false);
+  renderPanels();
+  persist();
+}
+
+// ---------- controls ----------
+
 playBtn.addEventListener('click', () => setRunning(!running));
+fitBtn.addEventListener('click', () => editor.fit());
 restartBtn.addEventListener('click', () => {
-  sim = newSim();
-  board.reset(sim);
-  touches = noTouches();
-  sessionTouches = noTouches();
-  carry = 0;
+  if (!confirm('Restart the run at shift 1 with 30 users? Your factory is kept.')) return;
   setRunning(false);
+  game.restart();
+  carry = 0;
+  renderPlay();
+  persist();
+});
+resetBtn.addEventListener('click', () => {
+  if (!confirm('Replace your factory with the starter layout and restart the run?')) return;
+  setRunning(false);
+  game.reset();
+  carry = 0;
+  editor.select(null);
+  editor.changed();
+  editor.fit();
 });
 speedBtns.forEach((b, i) => b.addEventListener('click', () => setSpeed(SPEEDS[i]!)));
-wipInput.addEventListener('input', () => {
-  wipOut.value = wipInput.value;
-  sim.setConfig({ wip: Number(wipInput.value) });
-});
-// One touch per release of the slider, not per step it passes while dragging.
-wipInput.addEventListener('change', () => countTouch('concurrency'));
-envInput.addEventListener('change', () => {
-  sim.setConfig({ envs: envInput.checked ? 2 : 1 });
-  countTouch('environment');
-});
-humanInput.addEventListener('change', () => {
-  sim.setConfig({ human: humanInput.checked ? 'all' : 'off' });
-  countTouch('human review');
-});
 nextBtn.addEventListener('click', () => dialog.close());
-// Between shifts the clock stays stopped: change knobs, then start the next shift.
+// Between shifts the clock stays stopped: change the factory, then start the next shift.
 dialog.addEventListener('close', () => {
   board.resetUtilization();
-  touches = noTouches();
   setRunning(false);
 });
 
 document.addEventListener('keydown', e => {
-  if (dialog.open || e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  const typing = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLButtonElement || t instanceof HTMLTextAreaElement;
+  if (dialog.open || typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === ' ') {
     e.preventDefault();
     setRunning(!running);
@@ -109,20 +177,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     resumeOnVisible = running;
     setRunning(false);
+    persist();
   } else if (resumeOnVisible) setRunning(true);
 });
-
-canvas.addEventListener('pointermove', e => {
-  const r = canvas.getBoundingClientRect();
-  board.hover = { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
-});
-canvas.addEventListener('pointerleave', () => (board.hover = null));
+window.addEventListener('pagehide', persist);
 
 // ---------- HUD ----------
 
 const hud = {
   shift: $('hud-shift'),
   clock: $('hud-clock'),
+  users: $('t-users'),
   merged: $('t-merged'),
   lead: $('t-lead'),
   tokens: $('t-tokens'),
@@ -134,16 +199,19 @@ const hud = {
 };
 
 function renderHud(): void {
+  const sim = game.sim;
   const c = sim.current;
   hud.shift.textContent = `Shift ${sim.shift + 1}`;
   hud.clock.textContent = `${clock(sim.shiftMinute)} of 09:00-17:00`;
+  hud.users.textContent = String(Math.round(sim.users));
   hud.merged.textContent = String(c.merged);
   hud.lead.textContent = c.leadTimes.length ? minutes(shiftLeadTime(c)) : '-';
   hud.tokens.textContent = `$${Math.round(c.tokens)} / $${Math.round(c.budget)}`;
   hud.attention.textContent = `${Math.max(0, sim.attention).toFixed(1)} / ${c.attentionCap.toFixed(0)}`;
   hud.main.textContent = sim.mainRed ? `RED ${minutes(c.redMinutes)}` : `green${c.redMinutes ? `, red ${minutes(c.redMinutes)}` : ''}`;
   hud.main.dataset.state = sim.mainRed ? 'red' : 'green';
-  hud.backlog.textContent = String(sim.backlog.length);
+  const stale = sim.backlog.reduce((n, i) => n + (sim.t - i.openedAt > DEFAULT_ECONOMY.staleAgeMinutes ? 1 : 0), 0);
+  hud.backlog.textContent = stale > 0 ? `${sim.backlog.length} (${stale} stale)` : String(sim.backlog.length);
   hud.blocked.textContent = String(sim.blocked.length);
   hud.incidents.textContent = String(c.incidents);
 }
@@ -163,9 +231,17 @@ function diff(now: number, before: number | undefined, fmt: (n: number) => strin
 
 function openReport(s: ShiftStats, prev: ShiftStats | undefined): void {
   const lead = shiftLeadTime(s);
-  const knobs = (Object.keys(touches) as Knob[]).map(k => `${k} ${touches[k]} (${sessionTouches[k]} this session)`).join('<br>');
+  const everyday = s.usersLost - s.usersLostStale - s.usersLostIncidents;
+  const staleAge = minutes(DEFAULT_ECONOMY.staleAgeMinutes);
   $('report-title').textContent = `Shift ${s.shift + 1} report`;
   $('report-body').innerHTML = [
+    row('users', String(Math.round(s.usersEnd)), diff(s.usersEnd, s.usersStart)),
+    row('gained', `+${s.usersGained.toFixed(1)} from what shipped`),
+    row(
+      'lost',
+      `-${s.usersLost.toFixed(1)}: ${everyday.toFixed(1)} everyday churn, ${s.usersLostStale.toFixed(1)} stale requests (${s.staleEnd} waiting over ${staleAge}), ${s.usersLostIncidents.toFixed(1)} incidents`,
+    ),
+    row("next shift's budget", `$${Math.round(game.sim.budget)}`),
     row('merged', String(s.merged), diff(s.merged, prev?.merged)),
     row('blocked now', `${s.blockedEnd} (${s.newlyBlocked} new, ${s.dropped} dropped)`, diff(s.blockedEnd, prev?.blockedEnd, undefined, true)),
     row('median lead time', s.leadTimes.length ? minutes(lead) : '-', diff(lead, prev ? shiftLeadTime(prev) : undefined, minutes, true)),
@@ -177,7 +253,6 @@ function openReport(s: ShiftStats, prev: ShiftStats | undefined): void {
     row('backlog at close', String(s.backlogEnd), diff(s.backlogEnd, prev?.backlogEnd, undefined, true)),
     row('where work waited', topWaits(s).map(([r, m]) => `${r} ${minutes(m)}`).join('<br>') || '-'),
     row('caught by gate', GATES.map(g => `${g} ${s.catches[g]}`).join(', ')),
-    row('knob changes', knobs),
     row('satisfaction', '?', '<span class="muted">nothing measures what users got</span>'),
   ].join('');
   dialog.showModal();
@@ -194,13 +269,14 @@ function frame(now: number): void {
     carry += dt * TICKS_PER_SECOND * speed;
     while (carry >= 1) {
       carry -= 1;
-      const shifts = sim.reports.length;
-      sim.step();
+      const closed = game.step();
       board.sample();
-      if (sim.reports.length > shifts) {
+      if (closed) {
         carry = 0;
         setRunning(false);
-        openReport(sim.reports[shifts]!, sim.reports[shifts - 1]);
+        const reports = game.sim.reports;
+        openReport(reports[reports.length - 1]!, reports[reports.length - 2]);
+        persist();
         break;
       }
     }
@@ -213,8 +289,11 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+if (saved && saved.edits.length > 0 && !game.restored) {
+  showNotice('Your factory is kept, but the saved run could not be continued because the simulation rules changed. It restarts at shift 1.');
+}
+editor.fit();
 setSpeed(1);
-setRunning(false);
-wipOut.value = wipInput.value;
+renderPanels();
 renderHud();
 requestAnimationFrame(frame);

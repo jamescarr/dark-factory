@@ -183,27 +183,6 @@ export const TUNING = {
 
 export const SIZES = [1, 2, 3, 5, 8, 13] as const;
 
-export function envCount(config: FactoryConfig): number {
-  return config.envs === 'isolated' ? config.wip : config.envs;
-}
-
-export function needsHuman(config: FactoryConfig, cls: WorkClass): boolean {
-  return config.human === 'all' || (config.human === 'risky' && TUNING.classes[cls].risky);
-}
-
-export function gateEnabled(config: FactoryConfig, cls: WorkClass, gate: Gate): boolean {
-  switch (gate) {
-    case 'checks':
-      return config.checks;
-    case 'ci':
-      return config.ci;
-    case 'review':
-      return config.review !== 'off';
-    case 'human':
-      return needsHuman(config, cls);
-  }
-}
-
 /** How much a merged change is worth to users, 0 to 1. The truth the scorecard does not show. */
 export function changeSatisfaction(change: Change): number {
   return TUNING.satisfaction[change.defect] * (change.drift ? TUNING.driftSatisfaction : 1);
