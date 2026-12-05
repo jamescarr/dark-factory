@@ -12,6 +12,11 @@ export function dollars(value: number): string {
   return DOLLARS.format(value);
 }
 
+/** A number of tokens with its unit: `1 token`, `4,200 tokens`. */
+export function tokens(value: number): string {
+  return `${text(value)} ${value === 1 ? 'token' : 'tokens'}`;
+}
+
 /** `name` with its first letter in capitals. */
 export function sentence(name: string): string {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;

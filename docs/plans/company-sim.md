@@ -76,7 +76,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* bank balance and runway always in view; burn, revenue and subscribers in the strip; a price control; an end state when cash goes below zero, with one way out: start over.
   *Done when:* a run left alone ends on screen below zero and can be restarted; changing the price is saved as an input and survives a reload.
   *Proof:* PR body shows the strip mid-run and the end state.
-- [ ] **U8 — Loops and tanks** (after: 7, 21)
+- [x] **U8 — Loops and tanks** (after: 7, 21)
   *Change:* tank gauges on parts and items; the root tank's funding control; items that gave up marked on the board and listed in the queue panel. Trigger and template settings come from the rows through the U3 inspector.
   *Done when:* a player wires dispatch, verify and rework, funds the root tank, and watches changes merge with the act queue empty; draining a tank shows the item leave by `gave up`.
   *Proof:* PR body shows the loop running with an empty act queue, and a gave-up item in the queue panel.
