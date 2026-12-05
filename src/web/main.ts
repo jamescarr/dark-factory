@@ -2,18 +2,15 @@
  * The prototype: one fixed factory driven by the simulator, three live knobs, shifts with a
  * report at the end of each. Test 4 of the plan: is a shift fun to watch?
  */
-import { economyDemand } from '../sim/demand';
 import { GATES, TUNING } from '../sim/model';
-import { BOARD_FACTORY } from '../sim/presets';
-import { minutes, shiftLeadTime, topWaits } from '../sim/report';
-import { Sim, type ShiftStats } from '../sim/sim';
+import { clock, minutes, shiftLeadTime, topWaits } from '../sim/report';
+import { boardSim } from '../sim/scenario';
+import type { ShiftStats, Sim } from '../sim/sim';
 import { Board, H, W } from './board';
 
 /** A shift takes three minutes at 1x. */
 const SHIFT_SECONDS = 180;
 const TICKS_PER_SECOND = TUNING.shiftMinutes / SHIFT_SECONDS;
-const DEMAND_PER_SHIFT = 14;
-const BUDGET_PER_SHIFT = 500;
 const SPEEDS = [1, 4, 16] as const;
 type Knob = 'concurrency' | 'environment' | 'human review';
 
@@ -36,22 +33,8 @@ const nextBtn = $<HTMLButtonElement>('next-shift');
 
 const seed = Number(new URLSearchParams(location.search).get('seed') ?? 1) || 1;
 
-function knobConfig() {
-  return {
-    ...BOARD_FACTORY,
-    wip: Number(wipInput.value),
-    envs: envInput.checked ? 2 : 1,
-    human: humanInput.checked ? ('all' as const) : ('off' as const),
-  };
-}
-
 function newSim(): Sim {
-  return new Sim({
-    config: knobConfig(),
-    demand: economyDemand({ seed, base: DEMAND_PER_SHIFT, perUser: 0 }),
-    seed,
-    budgetPerShift: BUDGET_PER_SHIFT,
-  });
+  return boardSim(seed, { wip: Number(wipInput.value), envs: envInput.checked ? 2 : 1, human: humanInput.checked ? 'all' : 'off' });
 }
 
 let sim = newSim();
@@ -149,11 +132,6 @@ const hud = {
   blocked: $('t-blocked'),
   incidents: $('t-incidents'),
 };
-
-function clock(minute: number): string {
-  const total = 9 * 60 + minute;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-}
 
 function renderHud(): void {
   const c = sim.current;
