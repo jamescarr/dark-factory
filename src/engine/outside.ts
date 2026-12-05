@@ -108,9 +108,6 @@ export interface Outside {
   stalled: number;
   /** The most users production served at once. */
   peak: number;
-  /** Minutes production was down, and the minute it went down if it is down now. */
-  down: number;
-  downSince: number | null;
   /** Dollars billed by effects. */
   billed: number;
   /** Changes a lens failed on a false positive while flaky CI was in force. */
@@ -118,5 +115,5 @@ export interface Outside {
 }
 
 export function newOutside(): Outside {
-  return { dealt: true, effects: new Map(), planted: 0, stalled: 0, peak: 0, down: 0, downSince: null, billed: 0, bounced: 0 };
+  return { dealt: true, effects: new Map(), planted: 0, stalled: 0, peak: 0, billed: 0, bounced: 0 };
 }

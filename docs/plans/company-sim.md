@@ -64,7 +64,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each part shows the ports its row lists. Dragging from an output port to an input port of the same type wires them; a port takes many wires in both directions. Work wires and signal wires look different, and a wire that loops back routes around parts. The inspector sets each output port's rule and offers a keyboard path for wiring. An unwired output is not an error.
   *Done when:* a loop and a three-way fan-out can each be wired with the pointer alone and with the keyboard alone while the clock runs.
   *Proof:* PR body shows the fan-out and the loop.
-- [ ] **U5 — Items on the board** (after: 4)
+- [x] **U5 — Items on the board** (after: 4)
   *Change:* items drawn where they are: moving on wires, queued at inputs, in work, and held at an unwired output. Hover or focus shows what a player may know of an item. A full queue reads as full. `?layout=<name>` opens a headless layout by name.
   *Done when:* `?layout=unwired` shows items piling up at the unwired output after one game day.
   *Proof:* PR body shows that board.
@@ -131,7 +131,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* wiring that replaces acts. A dispatch trigger on a `worker` pulls a ticket when a slot is free and runs it from the worker's prompt template, a clarity number below a hand prompt's; `improve template` is an act that raises it. A gate's `failed` port wired back to a `worker` rerolls the change, helped by the precision of the failure report. `merge` takes changes straight from a gate's `done`. Add the layout `loop`.
   *Done when:* a wired dispatch, verify, rework and merge loop ships tickets with no acts, at lower quality than the same tickets prompted by hand.
   *Proof:* `bun run play --layout loop --days 5 --seed 1` → `merged:` above 0 and `acts: 0`.
-- [ ] **T2 — Tanks** (after: 18, 20)
+- [x] **T2 — Tanks** (after: 18, 20)
   *Change:* token tanks. The root tank is the month's token budget; the player funds it from cash and revenue never refills it by itself. Parts and items hold tanks under it. Every automated pass drains the item's tank; an empty tank sends the item out of `gave up`, to the player when unwired, to a stronger `worker` or a drop when wired. Tokens spent on abandoned work stay spent. A reserve tank is held back for incident response.
   *Done when:* no layout loops forever; strict gates on a cheap `worker` with large tanks spend the month's budget on a few items, and the same layout with small tanks hands those items to the player and keeps shipping.
   *Proof:* `bun run play --layout loop-strict-large-tanks --days 30 --seed 1` → `root tank: 0`; `--layout loop-strict-small-tanks` → `held for player:` above 0 and a larger `merged:`.
@@ -151,7 +151,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each deck event gets its effect and enters the incident lifecycle. A provider outage stops runs on that provider's `worker` rows until it ends. A bad dependency plants a defect that review on the same model's lens cannot see. A traffic spike multiplies traffic and becomes an outage past production's headroom. An expired certificate takes production down until someone responds. A cost spike bills the ledger. Flaky CI raises the integration suite's false positive rate for a while. Add a `--no-deck` option.
   *Done when:* a run with the deck has more incidents than the same run with `--no-deck`, every kind moves at least one summary line, and an event nobody responds to keeps costing.
   *Proof:* `bun run play --layout live --days 90 --seed 1` prints a larger `incidents:` than the same command with `--no-deck`.
-- [ ] **P3 — Reputation and churn** (after: 23)
+- [x] **P3 — Reputation and churn** (after: 23)
   *Change:* reputation rises slowly with uptime and falls fast with outage minutes. Churn follows reputation after a lag, through the funnel's retention step. Add the layout `live-outage`.
   *Done when:* a long outage costs subscribers weeks later and not the same day, and the recovery takes longer than the fall.
   *Proof:* `bun run play --layout live-outage --days 120 --seed 1` → `subscribers by month:` falling in the month after the outage and not back two months later.

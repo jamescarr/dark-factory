@@ -2,19 +2,22 @@
  * The game page: a run of the engine on a live clock. The clock runs from page load and stops for
  * nothing but the pause button and a hidden tab. The run (seed plus inputs) is saved in the browser
  * and replayed on load. Parts are placed, moved, changed and removed, and wired, unwired and given
- * rules, as inputs to that run.
+ * rules, as inputs to that run. `?layout=<name>` opens a headless layout by name, as a run of its
+ * own. Items are drawn where they are, and the one a player points at is described from its readings.
  */
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
+import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { conditionReadings, partReadings, readings, ruleReadings } from '../engine/readings';
+import { arrivalReadings, conditionReadings, itemReadings, lineReadings, partReadings, readings, ruleReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
-import { Board, type Selection } from './board';
+import { Board, type Pointed, type Selection } from './board';
 import { freeSpot, type Inset } from './geometry';
 import { Inspector } from './inspector';
 import { buildPalette } from './palette';
 import { loadClock, loadRun, saveClock, saveRun } from './store';
 import { Strip } from './strip';
+import { ItemTip } from './tip';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
 import { partName, reachable, type PortRef } from './wiring';
 
@@ -33,18 +36,24 @@ const hint = $('hint');
 const selectionStatus = $('selection');
 const strip = new Strip($('clock-day'), $('clock-time'), $('readings'));
 
-const seedParam = new URLSearchParams(location.search).get('seed');
+const params = new URLSearchParams(location.search);
+const seedParam = params.get('seed');
 const seed = seedParam !== null && seedParam.trim() !== '' && Number.isSafeInteger(Number(seedParam)) ? Number(seedParam) : 1;
+const layoutParam = params.get('layout');
+const layout = layoutParam === null ? null : (LAYOUTS.find(l => l.name === layoutParam) ?? null);
 
 function showNotice(text: string): void {
   notice.textContent = text;
   notice.hidden = false;
 }
 
-const stored = loadRun(seed);
+if (layoutParam !== null && layout === null) showNotice('No layout has that name. Your own run is open.');
+const stored = loadRun(seed, layout?.name ?? null);
 const restored = stored && restore(RULES, stored);
 if (stored && !restored) showNotice('The rules changed since this run was saved. A new run starts on an empty board.');
 const run = restored || new Run(RULES, seed);
+// A layout is built at minute 0; a run restored from the browser already holds its inputs.
+if (!restored && layout) for (const command of layout.inputs) run.submit(command);
 
 const ticker = new Ticker();
 
@@ -54,7 +63,7 @@ function persist(): void {
   const at = `${run.world.t}/${run.inputs.length}`;
   if (at === savedAt) return;
   savedAt = at;
-  if (!saveRun(run.save()) && !saveFailed) {
+  if (!saveRun(run.save(), layout?.name ?? null) && !saveFailed) {
     saveFailed = true;
     showNotice('This browser is not saving the run. It lasts until the page closes.');
   }
@@ -144,6 +153,24 @@ function cover(): Inset {
     : { ...none, right: Math.max(0, under.right - over.left) };
 }
 
+/** The item the player points at or has chosen, where its glyph is on the canvas. */
+let pointed: Pointed | null = null;
+const tipRoot = $('item-tip');
+const tip = new ItemTip(tipRoot, tipRoot.parentElement!, nameOf);
+
+function showTip(): void {
+  if (pointed) tip.show(itemReadings(run.world, pointed.id), pointed.x, pointed.y);
+  else tip.hide();
+}
+
+/** The board reports the item being looked at. One chosen with the keyboard is read out when it changes. */
+function point(at: Pointed | null): void {
+  const was = pointed;
+  pointed = at;
+  showTip();
+  if (at?.key && (!was?.key || was.id !== at.id)) say(tip.summary);
+}
+
 const inspectorRoot = $('inspector');
 const inspector = new Inspector(inspectorRoot, {
   values: id => partReadings(run.world, id),
@@ -176,10 +203,13 @@ const board: Board = new Board(canvas, {
     say(selection ? describe(selection) : '');
   },
   cover,
+  lines: limit => lineReadings(run.world, limit),
+  pointed: point,
 });
 
 buildPalette($('palette'), RULES.parts.values(), place);
 syncHint();
+if (layout) board.fit();
 
 function setPaused(paused: boolean): void {
   ticker.paused = paused;
@@ -222,15 +252,24 @@ window.addEventListener('pagehide', persist);
 
 let stripAt = -Infinity;
 let saveAt = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
 function frame(now: number): void {
   const dt = (now - last) / 1000;
   last = now;
   if (!document.hidden) {
+    const from = run.world.t;
     for (let n = ticker.advance(dt); n > 0; n--) run.step();
+    if (run.world.t !== from) {
+      // Motion only shows flow, and stops under reduced motion: the items are simply where they are.
+      if (!reducedMotion.matches) board.fly(arrivalReadings(run.world, from));
+      board.invalidate();
+    }
   }
   if (now - stripAt >= PACE.stripEveryMs) {
     stripAt = now;
     strip.render(readings(run.world));
+    showTip();
   }
   if (now - saveAt >= PACE.saveEveryMs) {
     saveAt = now;

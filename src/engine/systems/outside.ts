@@ -6,19 +6,20 @@
  * The provider an outage hits is drawn by the event's kind and day from the providers the rules
  * list, so a seed hits the same provider whatever the player built.
  *
- * It changes the world only by emitting events: `incident`, `effect`, `cost` and `outage`.
+ * It changes the world only by emitting events: `incident`, `effect` and `cost`. Whether production is
+ * down because of an effect is read by `down` in `incident.ts`; the reputation system counts the minutes.
  *
  * Placeholder numbers until the balance bullet.
  */
 import { CLOCK, dayOf } from '../clock';
 import { draw, drawKey, fingerprint } from '../draw';
-import { bill, endEffect, beginEffect, halted, isDown } from '../effect';
+import { bill, endEffect, beginEffect, halted } from '../effect';
 import { load } from '../factory';
 import { openOutside, trafficOf } from '../incident';
 import { DECK } from '../deck';
 import { checkOutside, type OutsideRow } from '../outside';
 import type { System } from '../system';
-import { emit, type World } from '../world';
+import type { World } from '../world';
 
 const PROVIDER = drawKey('outside.provider');
 
@@ -92,15 +93,6 @@ export function outsideOf(rows: readonly OutsideRow[]): System<null> {
       for (const station of world.stations.values()) if (halted(world, station) && load(station) > 0) outside.stalled += 1;
       const users = trafficOf(world);
       outside.peak = Math.max(outside.peak, users);
-      const down = isDown(world, users);
-      if (down) outside.down += 1;
-      if (down && outside.downSince === null) {
-        outside.downSince = world.t;
-        emit(world, 'outage', { op: 'down', users });
-      } else if (!down && outside.downSince !== null) {
-        emit(world, 'outage', { op: 'up', minutes: world.t - outside.downSince });
-        outside.downSince = null;
-      }
     },
     readings: world => {
       const { outside } = world;
@@ -109,7 +101,6 @@ export function outsideOf(rows: readonly OutsideRow[]): System<null> {
         { key: 'run minutes stalled', value: outside.stalled },
         { key: 'planted defects', value: outside.planted },
         { key: 'peak users', value: outside.peak },
-        { key: 'minutes down', value: outside.down },
         { key: 'outside costs', value: outside.billed },
         { key: 'bounced while flaky', value: outside.bounced },
       ];

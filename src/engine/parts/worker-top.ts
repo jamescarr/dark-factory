@@ -1,5 +1,6 @@
 import { partRow } from '../part';
 import { EFFORT } from '../roll';
+import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
 
 /** The top model tier: slow and dear, and no better than the others on easy tickets. */
@@ -10,10 +11,11 @@ export const workerTop = partRow({
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
     { name: 'done', dir: 'out', carries: 'change' },
+    { name: 'gave up', dir: 'out', carries: 'change' },
   ],
   capacity: 1,
   time: 60,
   cost: 15,
   model: { tier: 'top', reach: 0.9, provider: 'north' },
-  settings: [EFFORT, DISPATCH, TEMPLATE],
+  settings: [EFFORT, DISPATCH, TEMPLATE, { ...TANK, value: 150 }],
 });

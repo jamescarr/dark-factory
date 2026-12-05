@@ -2,12 +2,14 @@
  * Inputs are the only way the outside changes the world: layout edits and player acts, each applied
  * at a minute. An input the world refuses changes nothing and is not recorded.
  */
+import { fund } from './budget';
 import { addTap, addWire, newStation, removeStation, removeTap, removeWire, setCondition, setRule, setSetting } from './factory';
 import { enqueue } from './hand';
 import type { Datum } from './log';
 import { PRICE } from './market';
 import { fits } from './part';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
+import { isTank, type TankName } from './tank';
 import { raiseRound } from './systems/funding';
 import { emit, type World } from './world';
 
@@ -37,10 +39,24 @@ export interface PriceChange {
   readonly value: number;
 }
 
+/** The player funds a token tank from cash. */
+export interface Fund {
+  readonly type: 'fund';
+  readonly tank: TankName;
+  readonly amount: number;
+}
+
 /** Pins the users production serves, for headless runs; without it traffic follows the subscribers. */
 export interface TrafficPin {
   readonly type: 'traffic';
   readonly users: number;
+}
+
+/** Takes production down for `minutes` from minute `from`, for headless runs; the layout `live-outage` uses it. A later one replaces an earlier one. */
+export interface ScriptedOutage {
+  readonly type: 'outage';
+  readonly from: number;
+  readonly minutes: number;
 }
 
 /** The player asks investors for a funding round. A raise while a round is open does nothing; one after a missed round is refused and counted. */
@@ -54,7 +70,7 @@ export interface DeckSwitch {
   readonly dealt: boolean;
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ActCall | RaiseAsk | DeckSwitch;
+export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -114,12 +130,23 @@ export function apply(world: World, command: Command): boolean {
       world.production.pinned = command.users;
       emit(world, 'traffic', { users: command.users });
       return true;
+    case 'outage': {
+      const { from, minutes } = command;
+      const { scripted } = world.production;
+      if (!isCount(from) || !isCount(minutes) || minutes < 1 || from + minutes <= world.t) return false;
+      if (scripted?.from === from && scripted.until === from + minutes) return false;
+      world.production.scripted = { from, until: from + minutes };
+      emit(world, 'outage', { op: 'scripted', from, minutes });
+      return true;
+    }
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
       enqueue(world, act.name, command.args);
       return true;
     }
+    case 'fund':
+      return fund(world, command.tank, command.amount);
     case 'raise':
       return raiseRound(world);
     case 'deck':
@@ -182,8 +209,14 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'price':
       return isCoordinate(value.value) ? { type: 'price', value: value.value } : null;
+    case 'fund':
+      return isTank(value.tank) && isCoordinate(value.amount) && value.amount > 0
+        ? { type: 'fund', tank: value.tank, amount: value.amount }
+        : null;
     case 'traffic':
       return isCount(value.users) ? { type: 'traffic', users: value.users } : null;
+    case 'outage':
+      return isCount(value.from) && isCount(value.minutes) ? { type: 'outage', from: value.from, minutes: value.minutes } : null;
     case 'act': {
       if (typeof value.act !== 'string' || !isRecord(value.args)) return null;
       const args: Record<string, Datum> = {};

@@ -7,7 +7,7 @@
  *
  * Placeholder numbers until the balance bullet.
  */
-import { spike } from './effect';
+import { isDown, spike } from './effect';
 import { QUALITY, type QualityField } from './item';
 import { STAGES, defectKey, type Defect, type Incident, type Stage } from './production';
 import { emit, type World } from './world';
@@ -87,6 +87,21 @@ export function stageMinutes(world: World, incident: Incident): number {
     minutes *= world.rules.parts.get(part.kind)!.cuts[stage] ?? 1;
   }
   return Math.max(1, Math.round(minutes));
+}
+
+/** An incident from a defect that fired takes production down until it is mitigated: while it is in a stage before this one. */
+const OUTAGE_ENDS = STAGES.indexOf('mitigate') + 1;
+
+/**
+ * True when the users cannot use production now: inside a scripted outage, while an incident a
+ * defect opened is unmitigated, or while an outside event's effect has it down (see `isDown`).
+ * An outside event that does not take production down, such as a cost spike, leaves it up.
+ */
+export function down(world: World): boolean {
+  const { scripted, incidents } = world.production;
+  if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return true;
+  for (const incident of incidents.values()) if (incident.defect !== null && incident.stage < OUTAGE_ENDS) return true;
+  return world.outside.effects.size > 0 && isDown(world, trafficOf(world));
 }
 
 /** A latent defect fires: it leaves production's latent set and opens an incident in its first stage. */

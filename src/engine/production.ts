@@ -38,6 +38,8 @@ export interface Incident {
 export interface Production {
   /** Users pinned by the `traffic` input, for headless runs; null while traffic follows the subscribers. */
   pinned: number | null;
+  /** An outage the `outage` input scripted, for headless runs: production is down from minute `from` until minute `until`. */
+  scripted: { readonly from: number; readonly until: number } | null;
   /** Subscribers by segment, as the `subscribers` events announced them. */
   readonly subscribers: Map<string, number>;
   /** Changes shipped so far. */
@@ -54,6 +56,7 @@ export interface Production {
 export function newProduction(): Production {
   return {
     pinned: null,
+    scripted: null,
     subscribers: new Map(),
     features: 0,
     latent: new Map(),

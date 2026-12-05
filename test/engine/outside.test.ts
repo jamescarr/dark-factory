@@ -201,16 +201,14 @@ describe('a traffic spike', () => {
     expect(read(run).users).toBe(900);
     runTo(run, landed + 2880 + 1);
     expect(read(run)).toMatchObject({ users: 300, 'peak users': 900, 'effects in force': 0 });
-    expect(read(run)['minutes down']).toBeGreaterThanOrEqual(2880);
-    expect(events(run, 'outage').map(e => e.data.op)).toEqual(['down', 'up']);
-    expect(events(run, 'outage', 'up')[0]!.data.minutes).toBe(read(run)['minutes down']);
+    expect(read(run)['outage minutes']).toBeGreaterThanOrEqual(2880);
+    expect(read(run)['outage minutes']).toBeLessThan(2880 + 2);
   });
 
   test('within the headroom nothing goes down', () => {
     const { run, landed } = landOnce(spike, board(100));
     runTo(run, landed + 3 * DAY);
-    expect(read(run)).toMatchObject({ 'peak users': 300, 'minutes down': 0 });
-    expect(events(run, 'outage')).toHaveLength(0);
+    expect(read(run)).toMatchObject({ 'peak users': 300, 'outage minutes': 0 });
   });
 });
 
@@ -229,16 +227,14 @@ describe('an event that lasts until someone responds', () => {
   test('an expired certificate keeps production down until the incident is mitigated', () => {
     const left = landOnce(certificate, board);
     runTo(left.run, left.landed + 10 * DAY);
-    expect(read(left.run)).toMatchObject({ 'effects in force': 1, 'minutes down': 10 * DAY });
-    expect(events(left.run, 'outage', 'up')).toHaveLength(0);
+    expect(read(left.run)).toMatchObject({ 'effects in force': 1, 'outage minutes': 10 * DAY });
 
     const fixed = landOnce(certificate, board);
     respond(fixed.run);
     runTo(fixed.run, fixed.landed + 10 * DAY);
     expect(events(fixed.run, 'effect', 'ended')[0]!.data.reason).toBe('mitigated');
     expect(read(fixed.run)['effects in force']).toBe(0);
-    expect(read(fixed.run)['minutes down']).toBeLessThan(3 * DAY);
-    expect(events(fixed.run, 'outage', 'up')).toHaveLength(1);
+    expect(read(fixed.run)['outage minutes']).toBeLessThan(3 * DAY);
   });
 
   test('a cost spike bills the ledger every day until the incident is mitigated', () => {
@@ -285,7 +281,7 @@ describe('every kind of the deck moves a summary line', () => {
       line: 'planted defects',
     },
     'cost spike': { board: [], line: 'outside costs' },
-    'expired certificate': { board: [place('production')], line: 'minutes down' },
+    'expired certificate': { board: [place('production')], line: 'outage minutes' },
     'flaky ci': {
       board: [place('fixture'), place('integration suite', 240), ...feed(1, 1, 100, 5), wire(1, 'changes', 2, 'in')],
       line: 'bounced while flaky',

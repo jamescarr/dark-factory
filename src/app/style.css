@@ -415,6 +415,10 @@ button:focus-visible {
   cursor: pointer;
 }
 
+#board.over-item {
+  cursor: help;
+}
+
 #board:focus-visible {
   outline: 2px solid var(--yellow);
   outline-offset: 2px;
@@ -431,4 +435,43 @@ button:focus-visible {
   color: var(--text);
   pointer-events: none;
   user-select: none;
+}
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  min-width: 128px;
+  max-width: 220px;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.tip p {
+  margin: 0;
+}
+
+.tip .title {
+  color: var(--bright);
+}
+
+.tip dl {
+  margin: 4px 0 0;
+}
+
+.tip dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tip dt {
+  color: var(--muted);
+}
+
+.tip dd {
+  margin: 0;
+  color: var(--bright);
 }

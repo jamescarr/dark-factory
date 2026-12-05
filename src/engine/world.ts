@@ -10,6 +10,7 @@ import { PRICE } from './market';
 import { newOutside, type Outside } from './outside';
 import { newProduction, type Production } from './production';
 import type { Rules } from './rules';
+import { newTanks, type Tanks } from './tank';
 
 export interface PlacedPart {
   readonly id: number;
@@ -44,6 +45,8 @@ export interface World {
   readonly outside: Outside;
   /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
   readonly money: { cost: number; revenue: number; tokens: number };
+  /** The token tanks: the root and the reserve, the parts' and the items' beneath them. */
+  readonly tanks: Tanks;
   /** What one subscription costs per month; the player's `price` input changes it. */
   price: number;
   /** One entry per system, in registry order. */
@@ -72,6 +75,7 @@ export function newWorld(rules: Rules, seed: number): World {
     production: newProduction(),
     outside: newOutside(),
     money: { cost: 0, revenue: 0, tokens: 0 },
+    tanks: newTanks(),
     price: PRICE.value,
     state: rules.systems.map(s => s.init()),
     ended: null,
