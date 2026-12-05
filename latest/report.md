@@ -1,51 +1,50 @@
-# Playtest: commit 54fe7ed5, 30 of 35 plan bullets merged
+# Playtest: commit 1eda1b7e, 35 of 42 plan bullets merged
 
 ## How I ran it
-`bun install --frozen-lockfile`, then `bun src/app/index.html --port 4330` (the new app; URL http://localhost:4330/?seed=1). Driven in omp's headless WebKit tab at 1440x900, pointer and keyboard only. Server stopped at the end.
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4335` (new app exists) -> http://localhost:4335/?seed=1. Headless WebKit tab, 1440x900. Pointer, keyboard, no state edits. Server stopped at the end. Browser console errors: none.
 
 ## Screenshots
-- 01-opening-1440.png: opening view, empty board, one hint line "First move: place a worker.", parts list, queue panel, a large stat strip.
-- 02-worker-placed-1440.png: first worker (cheap) placed and selected, inspector open, balance $36,000, runway 9 months.
-- 03-first-merge-deploy-placed-1440.png: change 1 merged (merged 1 in strip), deploy part placed beside the worker.
-- 04-dark-days-money-1440.png: day 7, 5 dark days in a row, balance $35,988, revenue $0, a release waiting on the desk.
-- 05-first-deploy-live-1440.png: day 12, worker -> deploy -> production wired; deploys 1, features 1, aware 52, visits 2; revenue still $0, dark days 10.
-(No incident state was reached.)
+- 01-opening-1440.png: empty board, one hint line "First move: place a worker.", parts palette, queue panel, balance $40,000, runway ∞.
+- 02-worker-placed-1440.png: a worker mid placed; balance $36,000, burn $4,000 a month, runway 9 months.
+- 03-first-merge-1440.png: change 2 merged (waiting list shows "Change 2, merged"), day 2.
+- 04-dark-day-counted-1440.png: deploy and production wired, change live; day 6, "Dark days in a row 2 days".
+- 05-incident-1440.png: day 22, two incidents (bad dependency, flaky ci) with Detect/Diagnose/Mitigate/Fix/Learn stages and Respond buttons.
 
 ## What a player can do
-- Place a part (click in Parts; it appears on the board and is selected; costs clock time and money, balance 40,000 -> 36,000).
-- Write ticket (30 min) -> ticket arrives on the desk -> Move/Prompt -> change appears "not read" -> Read (60 min) -> change "failed" -> Re-prompt -> Read -> Merge (merged anyway). Result: a failed change could be merged; I did not see an on-screen warning beyond the "failed" label.
-- Place deploy, wire worker "done" to deploy "in" with the keyboard (inspector Wire from select + Wire button): worked, edge shows on board. Pressing Deploy produced "Release 2" on the desk.
-- Clock at 1x/4x/16x; days passed (reached day 8). Burn $4,000 a month, runway 9 months, balance fell by a few dollars; price field editable.
-- Keyboard-only task: wiring (focus Wire from, Tab, Enter) succeeded.
+- Place parts: click palette, click board (also P to parts, Q to queue, B board, F centre).
+- Write a ticket (30 min), Prompt (ticket -> worker), Read result, Re-prompt after a failed read (change 2 showed "failed" after Read, Re-prompt produced a new run), Merge, Deploy (only possible after wiring worker `done` -> deploy `in` by dragging between ports).
+- Wire parts by drag; the wire shows a count (1/20).
+- Clock: 1x/4x/16x/Pause. Money/runway/burn in header; "More readings" expands a large readings grid.
+- Production panel: "Production up", changes live, last release.
+- Incidents appear at day 20 and 21 (same days as the headless run); monitoring "found" them; Respond advanced Incident 1 Diagnose -> done, Mitigate next. Responding reset Dark days to 0.
+- Keyboard-only task done: Q, Tab to "Re-prompt: change 2", Enter queued it.
+- Day counted dark: Dark days in a row rises (18 by day 22) and Score "longest run of dark days" tracks it.
 
 ## Not reached / missing
-- CORRECTION (second session, same build): the release completes once production is placed and wired from deploy's done output (keyboard Wire button in production's panel). Then deploys 1, changes deployed 1, features 1, aware 52, visits 2, signed up 0, revenue $0 at day 12; dark days stayed at 10. The first session never placed production, so "Release 2" waited. Nothing on screen says production is needed.
-- (superseded) "Release 2" stayed in "Waiting for you" for days; deploys stayed 0, changes deployed 0, users 0, revenue $0. I found no action that completes it. No revenue or runway movement from play.
-- Production, responder, rollback, postmortem parts: first session I could not click them (my scroll/focus calls timed out). Second session the mouse wheel over the board scrolled the page by ~208 px and all four Place buttons were reachable. So bug 1 is a below-the-fold layout at 900 px high, not unreachable parts. I placed production, responder, rollback. Responder shows an alert input with nothing to wire it to; rollback's panel has only Delete. No incident occurred, so no response was observed.
-- Monitoring placed, no wiring target ("No signal input left to wire"); nothing observable happened.
-- Never saw an end state or a loop; three game days were exceeded (day 8).
+- Revenue stayed $0 and subscribers 0 through day 22 with one change live (price 20, no features beyond 1). I did not write more tickets after the first loop, so I cannot say if revenue starts.
+- I did not finish Mitigate/Fix/Learn, nor place responder/rollback/postmortem, gates, or feature flags.
+- Tickets are not wired into the worker automatically; Write puts a ticket on "Your desk" and Prompt is manual.
+- No win/end screen seen (none expected per taste).
 
 ## Bugs and rough edges
-1. At 1440x900 the Parts list is cut below the fold (Controllers shows "deploy" and part of "feature flags"); production, responder, rollback, postmortem need a page scroll (mouse wheel works). The stat strip above pushes the board down. Repro: open at 1440x900 and look at the palette. Tab from Place deploy did not reach them within 6 presses (focus landed on the board).
-2. Stat strip grows from ~7 lines to ~9 as the run proceeds (new readings appear), pushing the board and queue down about 50 px; layout shifts mid-play. The strip is a raw dump of ~60 readings with unit-less labels such as "month 0", "acts 7", "cost $4,022", dominating the top of the screen.
-3. Clicking a card in "Waiting for you" (Release 2) fills it solid cyan and its second line becomes near-invisible (low contrast).
-4. After placing monitoring the board zoomed/shrunk so existing parts became tiny and unreadable (labels ~5 px), at the same time I placed it; I did not press zoom keys.
-5. Balance in the UI opens at $40,000; `bun run play` headless reports balance 36000 at day 30 with no play (consistent with the worker's $4,000 cost, but the headless and UI starts differ by what has been placed).
-6. A failed change can be merged with one click and no marker beyond the "failed" label.
-7. Release item with warning icon sits waiting with no stated reason; "Deploy: not possible now" gives no reason either.
-8. Dark days counted up (6 by day 8) with nothing the player could do about it in the reachable parts.
+1. Placing production (and an incident) inserts a panel above the board, shifting the board down ~118 px; a second click placed with stale coordinates lands elsewhere (deploy/production/monitoring snapped adjacent at one spot: deploy out port and production in port touch with overlapping labels "drop"/"in"). Repro: place deploy at (900,300), production at (1050,450).
+2. After placing parts the board view scrolls: the worker ended off-left until F pressed; production part is clipped at the board's right edge after F (label "pr", "con").
+3. Action buttons labelled "not possible now" with no reason; clicking Read/Merge with no target selected queues nothing visible except a line "Read result: not possible now".
+4. Clicking Read on "Change 2, not read" first time gave failure outcome revealed at the same time; hard to tell the cause. Re-prompt then took ~hours of game time with nothing shown on the board for it.
+5. Clock speed seemed to vary: day 5 to 10 took ~100 s at 16x while earlier days were ~6 s each. Not measured precisely.
+6. Dark days reached 18 while the only waiting item was Ticket 1 on the desk; nothing prompts the player (fine per taste, noted).
+7. Opening header jumps height by ~118 px when the Production panel appears (layout shift).
 
-## Copy or looks vs docs/product/taste.md
-- "Never show a number that did not come through the engine's readings interface": cannot verify; strip labels such as "tiers cheap mid top" and "hidden defects, hard tickets 1 0 0" show internal-looking readings, and "hidden defects" counts conflict with "Never show an item's hidden quality" in spirit (they appear as aggregate counts in the strip).
-- Instrument-panel density is met, but "panels are narrow; board takes most of the screen": the stat strip takes ~25% of the height at 1440x900 and the board is small.
-- Disabled buttons read "Prompt: not possible now" (accessible name only), fine. No exclamation marks or emoji seen. Empty board hint is one line: matches taste.
-- Selected-card contrast (bug 3) conflicts with the colour rules.
+## Taste breaks
+- "More readings" shows ~60 numbers (hidden defects by tier, lead time in work %, round targets, tank spend...) with only a placed monitoring part that was not wired to anything; taste says every number but the always-on five appears only while a monitor reports it. I had placed monitoring (unwired) before expanding. Labels such as "hidden defects, hard tickets" also come close to showing hidden quality.
+- Part labels in lowercase fragments ("integration suite") fine; "Fund" and others are one verb. No exclamation marks or emoji seen.
+- Timestamp in log "Day 20 01:29 Outside event: bad dependency." fine.
 
 ## Headless run
-`bun run play --days 30 --seed 1` (full output in play.txt). Tail: balance 36000, burn 0, runway Infinity, subscribers 0, incidents waiting for a hand 2, reputation 1, score "longest run of dark days 30", digest dd6a94da, replay: match.
+`bun run play --days 30 --seed 1` (default layout empty, bot idle) output saved in play-30d-seed1.txt: balance 36000, 0 deploys, 30 dark days, 2 incidents open, runway Infinity.
 
-## Corrections and checks (second session)
-- The clock runs with nothing placed and without player action; the 00:11 reading after placing a worker was clock time passing while my commands ran, not a cost of placing. The $40,000 -> $36,000 balance drop coincided with burn going $0 -> $4,000 a month (first month's burn charged on placing the worker, as best I can tell; not verified further).
-- The game state (board, day) survived a reload of the page and speed 16x persisted: a fresh tab at ?seed=1 opened at day 10 with my parts. A first-time player on a reused browser would not see an empty board.
-- Deploy panel showed "fires / every / in" labels with the select/input in the screenshot ("by hand", 1440); the text extraction omitted values, so no rendering gap was seen.
-- "Merge" of a change labelled failed was allowed (rough edge 6), not a failed merge.
+## Addendum: repro for the readings taste break
+1. Open the app with `?seed=1`, place a worker mid, deploy, production and monitoring (monitoring left unwired, as in 04/05).
+2. Click "More readings". About 60 numbers show (cost, acts, acts by name, reworks, tank spend, gave up, hidden defects by tier ...).
+I did not test the same click with no monitor on the board, so I cannot say whether the grid also shows then. The monitoring part was on the board in my run.
+Deploy: it became possible only after wiring worker `done` -> deploy `in` (by drag); I did not try Move or the keyboard "Wire to" control.
