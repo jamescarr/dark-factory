@@ -13,15 +13,3 @@ export const PRESETS = {
 } satisfies Record<string, FactoryConfig>;
 
 export type PresetName = keyof typeof PRESETS;
-
-/** The one factory on screen in the prototype. Its three knobs: wip, envs (1 or 2), human (all or off). */
-export const BOARD_FACTORY: FactoryConfig = {
-  wip: 2,
-  tier: 'mid',
-  envs: 1,
-  checks: true,
-  ci: true,
-  review: 'single',
-  human: 'all',
-  retryCap: 2,
-};

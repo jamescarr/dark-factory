@@ -6,6 +6,7 @@
  */
 import { parseArgs } from 'node:util';
 import { economyDemand, makeContract } from '../sim/demand';
+import { graphFromConfig } from '../sim/graph';
 import { describeConfig } from '../sim/model';
 import { PRESETS, type PresetName } from '../sim/presets';
 import { formatScore, formatShift } from '../sim/report';
@@ -35,7 +36,7 @@ function printAll(reports: readonly ShiftStats[]): void {
 
 console.log(`${name}: ${describeConfig(config)}\n`);
 if (values.economy) {
-  const sim = new Sim({ config, demand: economyDemand({ seed }), seed, economy: DEFAULT_ECONOMY });
+  const sim = new Sim({ graph: graphFromConfig(config), demand: economyDemand({ seed }), seed, economy: DEFAULT_ECONOMY });
   const shifts = Number(values.shifts);
   for (let i = 0; i < shifts; i++) sim.runShift();
   printAll(sim.reports);

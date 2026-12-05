@@ -9,6 +9,7 @@
  * 100 shifts. Kill if users always hit zero, or grow without the player changing anything.
  */
 import { economyDemand, type Contract } from './demand';
+import { graphFromConfig } from './graph';
 import { mulberry32 } from './rng';
 import type { FactoryConfig, HumanMode, ReviewMode, Tier } from './model';
 import { PRESETS, type PresetName } from './presets';
@@ -110,7 +111,7 @@ export function fateOf(users: readonly number[]): Fate {
 }
 
 export function runEconomy(bot: PresetName, seed: number, shifts = 100, economy: EconomyOptions = DEFAULT_ECONOMY): EconomyRun {
-  const sim = new Sim({ config: PRESETS[bot], demand: economyDemand({ seed }), seed, economy });
+  const sim = new Sim({ graph: graphFromConfig(PRESETS[bot]), demand: economyDemand({ seed }), seed, economy });
   const users = [sim.users];
   for (let s = 0; s < shifts; s++) users.push(sim.runShift().usersEnd);
   return { bot, seed, users, peak: Math.max(...users), fate: fateOf(users) };
