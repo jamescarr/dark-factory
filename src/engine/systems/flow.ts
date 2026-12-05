@@ -23,7 +23,7 @@
  * start new work. Taps read last and only report; they never touch an item.
  */
 import { flake, halted, takePlant } from '../effect';
-import { discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
+import { arrive, discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
 import { look, noted, type Look } from '../lens';
@@ -195,6 +195,7 @@ function deliver(world: World, from: number, wire: Wire, item: number): void {
   station.received += 1;
   wire.carried += 1;
   emit(world, 'item', { op: 'queued', id: item, part: wire.to, port: wire.toPort, wire: wire.id, from });
+  arrive(world, wire.to, station, item);
 }
 
 /** Sends the item at the head of the outlet by the outlet's rule. False when it has to wait. */

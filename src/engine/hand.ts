@@ -25,6 +25,8 @@ export interface Hand {
   current: (Job & { left: number }) | null;
   /** Acts issued so far. */
   issued: number;
+  /** Acts issued so far, by act name. */
+  readonly byAct: Map<string, number>;
   /** Acts finished. */
   done: number;
   /** The day `spent` counts for. */
@@ -42,7 +44,7 @@ export interface Hand {
 }
 
 export function newHand(): Hand {
-  return { queue: [], current: null, issued: 0, done: 0, day: 0, spent: 0, lastActDay: -1, longestDark: 0, desk: [], read: new Map() };
+  return { queue: [], current: null, issued: 0, byAct: new Map(), done: 0, day: 0, spent: 0, lastActDay: -1, longestDark: 0, desk: [], read: new Map() };
 }
 
 // Not `emit` from './world': that module imports this one.
@@ -61,6 +63,7 @@ function touch(hand: Hand, day: number): void {
 export function enqueue(world: World, act: string, args: ActArgs): void {
   const { hand } = world;
   const id = ++hand.issued;
+  hand.byAct.set(act, (hand.byAct.get(act) ?? 0) + 1);
   hand.queue.push({ id, act, args });
   touch(hand, dayOf(world.t));
   const data: Record<string, Datum> = { act, id };
@@ -134,6 +137,10 @@ export function handReadings(world: World): Reading[] {
   const { hand } = world;
   return [
     { key: 'acts', value: hand.issued },
+    {
+      key: 'acts by name',
+      value: hand.issued === 0 ? 'none' : [...hand.byAct].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, count]) => `${name} ${count}`).join(', '),
+    },
     { key: 'acts done', value: hand.done },
     { key: 'acts waiting', value: hand.queue.length + (hand.current ? 1 : 0) },
     { key: 'hours left', value: minutesLeft(world) / 60 },
