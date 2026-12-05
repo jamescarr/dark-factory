@@ -4,5 +4,5 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["src/web", "src/sim"]
+  "include": ["src/web", "src/sim", "src/app", "src/engine"]
 }
