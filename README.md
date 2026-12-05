@@ -46,6 +46,9 @@ Sweep 200 of the 5,832 configurations (WIP, model tier, environments, checks, CI
 | contract 7, 200 sampled | 135 | 9 | 9 |
 | contract 7, all 5,832 | 3,720 | 45 | 9 |
 | contracts 11, 23, 42, 99, 200 sampled | | 14 to 18 | 11 to 13 |
+| contracts 3, 5, 13, 17, 31, 200 sampled (not used in tuning) | | 9 to 18 | 8 to 14 |
+
+The first run failed: on a five-shift contract 7 the front held 3 designs, all on the cheap tier. Two causes. The floor then divided by every demanded item, so it charged unfinished work a second time (lead time already does) and cut every attention-limited design. And the cheap tier was both faster and cheaper than mid. The fixes were scoring the floor over merged items, making cheap models no faster than mid, and making context rot hit small models harder. Tuning looked at contracts 7, 11, 23, 42 and 99; contracts 3, 5, 13, 17 and 31 were run once afterwards.
 
 Pass. What the front says about the placeholder balance:
 
@@ -54,7 +57,9 @@ Pass. What the front says about the placeholder balance:
 
 ## Test 2: does the sandbox economy stall or run away?
 
-Eight scripted bot factories, five seeds each, 100 shifts each, starting at 30 users. Shipping verified work grows users, incidents and a stale backlog shrink them, users bring demand, and revenue sets the next shift's token budget. A run is still growing when its mean over the last 20 shifts beats every shift of its first half. Kill if every run dies, or if some bot is still growing in most of its seeds.
+Eight scripted bot factories, five seeds each, 100 shifts each, starting at 30 users. Shipping verified work grows users, incidents and a stale backlog shrink them, users bring demand, and revenue sets the next shift's token budget. A run is still growing when its mean over the last 20 shifts beats every shift of its first half. Kill if every run dies, or if some bot is still growing in most of its seeds. A bot that dies in every seed does not count as a stall: the plan's criterion is users always hitting zero.
+
+This rule was chosen after the first runs. The first versions killed on any single growing run, measured against that run's own earlier shifts; they flagged noisy plateaus that 200- and 300-shift runs showed levelling off.
 
 | Bot | Users at shift 100 | Peak | Fate |
 | --- | --- | ---: | --- |
@@ -67,7 +72,7 @@ Eight scripted bot factories, five seeds each, 100 shifts each, starting at 30 u
 | cheap-auto | 148 to 192 | 329 | plateau in 5 of 5 |
 | frontier-auto | 0 | 30 | dead in 5 of 5 |
 
-Pass: 35 plateaus, 5 deaths, nothing still growing. Notes:
+Pass: 35 plateaus, 5 deaths, nothing still growing. On seeds 6 to 15, not used in tuning: 67 plateaus, 10 deaths (all frontier-auto), and 3 runs still growing (pairing in two seeds, spec-writer in one), so no bot grows in most seeds. Notes:
 
 * frontier-auto dies in its first shifts: six isolated environments leave $55 of a $180 budget, about 40 minutes of frontier work a shift, so the backlog goes stale and users leave.
 * yolo, with no gates at all, plateaus level with manager. Its ceiling is incidents; manager's is attention. Entropy (build step 5), where every merge raises the defect rate of what is built on top, is the mechanism meant to push yolo down.
@@ -75,7 +80,7 @@ Pass: 35 plateaus, 5 deaths, nothing still growing. Notes:
 
 ## Test 4: is a shift fun to watch?
 
-The board (`src/web/`) runs one fixed factory: mid-tier workers, local checks, CI, one review agent, retry cap 2. Its three knobs work mid-shift: concurrency (1 to 8), a second test environment, and human review on or off. A shift takes three minutes at 1x, with 4x and 16x available; the ticker pauses when the tab is hidden. Each shift ends with a report: merged, blocked, lead time, red `main`, tokens, attention, interventions, incidents, where work waited, catches per gate, and how many times each knob was touched. The last line feeds the kill criterion ("nobody touches a knob twice"). Satisfaction stays a question mark on purpose.
+The board (`src/web/`) runs one fixed factory: mid-tier workers, local checks, CI, one review agent, retry cap 2. Its three knobs work mid-shift and between shifts: concurrency (1 to 8), a second test environment, and human review on or off. A shift takes three minutes at 1x, with 4x and 16x available; the ticker pauses when the tab is hidden. Each shift ends with a report: merged, blocked, lead time, red `main`, tokens, attention, interventions, incidents, where work waited, catches per gate, and how many times each knob was touched this shift and this session. The knob counts feed the kill criterion ("nobody touches a knob twice"). Closing the report leaves the clock stopped until the player starts the next shift. Satisfaction stays a question mark on purpose.
 
 Not run. It needs playtesters, as do tests 3 and 5.
 

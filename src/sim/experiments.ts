@@ -139,5 +139,5 @@ export function economyTest(seeds: readonly number[], shifts = 100): EconomyResu
   const counts = `${runs.length} runs: ${dead} dead, ${runs.length - dead - growing} plateau, ${growing} still growing`;
   if (dead === runs.length) return { runs, pass: false, reason: `KILL: ${counts}; users always hit zero` };
   if (runaways.length > 0) return { runs, pass: false, reason: `KILL: ${counts}; ${runaways.join(', ')} grow in most seeds without the player changing anything` };
-  return { runs, pass: true, reason: `PASS: ${counts}; no bot dies in every seed or grows in most` };
+  return { runs, pass: true, reason: `PASS: ${counts}; not every run dies, and no bot grows in most of its seeds` };
 }

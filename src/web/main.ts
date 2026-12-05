@@ -60,12 +60,20 @@ let running = false;
 let resumeOnVisible = false;
 let speed: (typeof SPEEDS)[number] = 1;
 let carry = 0;
-let touches: Record<Knob, number> = { concurrency: 0, environment: 0, 'human review': 0 };
+const noTouches = (): Record<Knob, number> => ({ concurrency: 0, environment: 0, 'human review': 0 });
+/** Knob changes this shift (including ones made between shifts) and this session: test 4's measure. */
+let touches = noTouches();
+let sessionTouches = noTouches();
 
 function setRunning(on: boolean): void {
   running = on;
-  playBtn.textContent = on ? 'Pause' : sim.t === 0 ? 'Start shift' : 'Resume';
+  playBtn.textContent = on ? 'Pause' : sim.shiftMinute === 0 ? `Start shift ${sim.shift + 1}` : 'Resume';
   playBtn.setAttribute('aria-pressed', String(on));
+}
+
+function countTouch(knob: Knob): void {
+  touches[knob]++;
+  sessionTouches[knob]++;
 }
 
 function setSpeed(s: (typeof SPEEDS)[number]): void {
@@ -77,7 +85,8 @@ playBtn.addEventListener('click', () => setRunning(!running));
 restartBtn.addEventListener('click', () => {
   sim = newSim();
   board.reset(sim);
-  touches = { concurrency: 0, environment: 0, 'human review': 0 };
+  touches = noTouches();
+  sessionTouches = noTouches();
   carry = 0;
   setRunning(false);
 });
@@ -85,21 +94,23 @@ speedBtns.forEach((b, i) => b.addEventListener('click', () => setSpeed(SPEEDS[i]
 wipInput.addEventListener('input', () => {
   wipOut.value = wipInput.value;
   sim.setConfig({ wip: Number(wipInput.value) });
-  touches.concurrency++;
 });
+// One touch per release of the slider, not per step it passes while dragging.
+wipInput.addEventListener('change', () => countTouch('concurrency'));
 envInput.addEventListener('change', () => {
   sim.setConfig({ envs: envInput.checked ? 2 : 1 });
-  touches.environment++;
+  countTouch('environment');
 });
 humanInput.addEventListener('change', () => {
   sim.setConfig({ human: humanInput.checked ? 'all' : 'off' });
-  touches['human review']++;
+  countTouch('human review');
 });
 nextBtn.addEventListener('click', () => dialog.close());
+// Between shifts the clock stays stopped: change knobs, then start the next shift.
 dialog.addEventListener('close', () => {
   board.resetUtilization();
-  touches = { concurrency: 0, environment: 0, 'human review': 0 };
-  setRunning(true);
+  touches = noTouches();
+  setRunning(false);
 });
 
 document.addEventListener('keydown', e => {
@@ -174,9 +185,7 @@ function diff(now: number, before: number | undefined, fmt: (n: number) => strin
 
 function openReport(s: ShiftStats, prev: ShiftStats | undefined): void {
   const lead = shiftLeadTime(s);
-  const knobs = Object.entries(touches)
-    .map(([k, n]) => `${k} ${n}`)
-    .join(', ');
+  const knobs = (Object.keys(touches) as Knob[]).map(k => `${k} ${touches[k]} (${sessionTouches[k]} this session)`).join('<br>');
   $('report-title').textContent = `Shift ${s.shift + 1} report`;
   $('report-body').innerHTML = [
     row('merged', String(s.merged), diff(s.merged, prev?.merged)),
