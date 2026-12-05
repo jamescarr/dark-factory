@@ -44,9 +44,11 @@ export const MARKET = {
   /**
    * Monthly upkeep of a feature of the worst maintainability; the best costs half of it. Low enough
    * that a handful of features nobody needs costs less over the months a company lasts than the
-   * overhead the company would have paid anyway, so shipping a misfit never ends a run sooner than shipping nothing.
+   * overhead the company would have paid anyway, so shipping a misfit never ends a run sooner than
+   * shipping nothing, and low enough that the hundreds of features one click a day ships in a
+   * season weigh on the bank without ending the run on their own.
    */
-  upkeepPerMonth: 25,
+  upkeepPerMonth: 5,
 };
 
 export type MarketTuning = typeof MARKET;
