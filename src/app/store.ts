@@ -1,0 +1,52 @@
+/** The run and the clock setting in localStorage, one run per seed. A blocked or full store is not an error: nothing is kept. */
+import { parseSave, type Save } from '../engine/run';
+import { SPEEDS, type Speed } from './ticker';
+
+const runKey = (seed: number) => `dark-factory:run:seed:${seed}`;
+const CLOCK_KEY = 'dark-factory:clock';
+
+export interface ClockSetting {
+  speed: Speed;
+  paused: boolean;
+}
+
+export function loadRun(seed: number): Save | null {
+  try {
+    const save = parseSave(localStorage.getItem(runKey(seed)));
+    return save && save.seed === seed ? save : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the whole run was kept. */
+export function saveRun(save: Save): boolean {
+  try {
+    localStorage.setItem(runKey(save.seed), JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadClock(): ClockSetting {
+  const setting: ClockSetting = { speed: 1, paused: false };
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(CLOCK_KEY) ?? 'null');
+    if (typeof value !== 'object' || value === null) return setting;
+    const { speed, paused } = value as Record<string, unknown>;
+    const known = SPEEDS.find(s => s === speed);
+    if (known !== undefined && typeof paused === 'boolean') return { speed: known, paused };
+  } catch {
+    // Nothing usable stored: the defaults.
+  }
+  return setting;
+}
+
+export function saveClock(setting: ClockSetting): void {
+  try {
+    localStorage.setItem(CLOCK_KEY, JSON.stringify(setting));
+  } catch {
+    // Nothing to keep it in.
+  }
+}

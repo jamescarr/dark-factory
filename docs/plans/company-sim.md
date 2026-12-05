@@ -52,7 +52,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a new app in `src/app/`: the page, the theme carried over from `src/web/style.css`, an empty board that pans and zooms, and one line of hint naming the first move. Add `src/app` and `src/engine` to `tsconfig.web.json`. `bun run build` also builds the app to `dist/next/`.
   *Done when:* `bun src/app/index.html` serves a board with no parts and no wires that pans and zooms.
   *Proof:* PR body has the empty board at 1440 px and 390 px; `bun run build && ls dist/next/index.html` → `dist/next/index.html`.
-- [ ] **U2 — Live clock, saved runs, readouts** (after: 1, 11)
+- [x] **U2 — Live clock, saved runs, readouts** (after: 1, 11)
   *Change:* the app runs the engine. The clock runs from page load at 1x, 4x or 16x, with pause, and stops by itself only while the tab is hidden; there is no shift button. The run (seed plus inputs) saves in the browser and replays on load. A readout strip shows what the readings interface returns and nothing else.
   *Done when:* reloading mid-run comes back to the same day and minute, and the clock runs on an empty board.
   *Proof:* PR body has the strip before and after a reload, same clock value in both.

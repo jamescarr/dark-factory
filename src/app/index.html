@@ -12,7 +12,24 @@
   </head>
   <body>
     <main>
-      <h1>Dark Factory</h1>
+      <header class="top">
+        <h1>Dark Factory</h1>
+        <div class="controls" role="group" aria-label="Clock">
+          <button id="pause" type="button" title="Key: Space" aria-keyshortcuts="Space">Pause</button>
+          <button id="speed-1" type="button" aria-pressed="true" title="Key: 1" aria-keyshortcuts="1">1x</button>
+          <button id="speed-4" type="button" aria-pressed="false" title="Key: 2" aria-keyshortcuts="2">4x</button>
+          <button id="speed-16" type="button" aria-pressed="false" title="Key: 3" aria-keyshortcuts="3">16x</button>
+        </div>
+      </header>
+      <section class="strip" aria-label="Readings">
+        <p class="clock">
+          <span id="clock-day">Day 0</span>
+          <span id="clock-time">00:00</span>
+          <span id="clock-state" class="waiting" hidden>Paused</span>
+        </p>
+        <dl id="readings" class="readings"></dl>
+      </section>
+      <p id="notice" class="notice" role="status" hidden></p>
       <div class="stage">
         <canvas
           id="board"
