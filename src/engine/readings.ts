@@ -18,6 +18,7 @@ export function readings(world: World): Reading[] {
     { key: 'month', value: monthOf(world.t) },
     { key: 'cost', value: world.money.cost },
     { key: 'revenue', value: world.money.revenue },
+    { key: 'ended', value: world.ended ?? 'no' },
   ];
   out.push(...handReadings(world));
   world.rules.systems.forEach((system, i) => {
@@ -25,4 +26,11 @@ export function readings(world: World): Reading[] {
     if (own) out.push(...own);
   });
   return out;
+}
+
+/** One placed part's settings as readings, in its row's order. Empty when no such part is placed. */
+export function partReadings(world: World, id: number): Reading[] {
+  const station = world.stations.get(id);
+  if (!station) return [];
+  return station.row.settings.map(s => ({ key: s.name, value: station.settings[s.name]! }));
 }

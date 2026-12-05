@@ -82,14 +82,21 @@ export function parseSave(text: string | null): Save | null {
   return { v: 1, revision, seed, t, inputs: parsed };
 }
 
-/** Replay a save. Null when it was played under other rules or an input no longer applies. */
+/** Steps `run` to minute `t`. False when the run ended before it got there. */
+function advance(run: Run, t: number): boolean {
+  while (run.world.t < t) {
+    if (run.world.ended !== null) return false;
+    run.step();
+  }
+  return true;
+}
+
+/** Replay a save. Null when it was played under other rules, an input no longer applies, or the run ended before the save's minute. */
 export function restore(rules: Rules, save: Save): Run | null {
   if (save.revision !== rules.revision) return null;
   const run = new Run(rules, save.seed);
   for (const input of save.inputs) {
-    while (run.world.t < input.t) run.step();
-    if (!run.submit(input.command)) return null;
+    if (!advance(run, input.t) || !run.submit(input.command)) return null;
   }
-  while (run.world.t < save.t) run.step();
-  return run;
+  return advance(run, save.t) ? run : null;
 }

@@ -216,7 +216,7 @@ export function makeItem(world: World, part: number, port: string, type: ItemTyp
   const data: Record<string, number | string> = { op: 'made', id, type, part, port };
   if (type === 'change') {
     const q = quality!;
-    world.items.set(id, { id, type, quality: q });
+    world.items.set(id, { id, type, quality: q, attempt: 1, report: null, merged: false });
     for (const field of QUALITY) data[field] = q[field];
   } else {
     world.items.set(id, { id, type });
@@ -226,11 +226,11 @@ export function makeItem(world: World, part: number, port: string, type: ItemTyp
   return id;
 }
 
-/** A new item like `of`, with the same type and quality, in no line yet. */
+/** A new item like `of`, with the same type, quality and history, in no line yet. A copy of a change is not merged until it is merged itself. */
 export function copyItem(world: World, of: number, part: number, port: string): number {
   const original = world.items.get(of)!;
   const id = world.nextItemId++;
-  world.items.set(id, { ...original, id });
+  world.items.set(id, original.type === 'change' ? { ...original, id, merged: false } : { ...original, id });
   emit(world, 'item', { op: 'copied', id, of, part, port });
   return id;
 }

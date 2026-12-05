@@ -56,7 +56,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the app runs the engine. The clock runs from page load at 1x, 4x or 16x, with pause, and stops by itself only while the tab is hidden; there is no shift button. The run (seed plus inputs) saves in the browser and replays on load. A readout strip shows what the readings interface returns and nothing else.
   *Done when:* reloading mid-run comes back to the same day and minute, and the clock runs on an empty board.
   *Proof:* PR body has the strip before and after a reload, same clock value in both.
-- [ ] **U3 — Palette, inspector and part bodies from rows** (after: 2, 12)
+- [x] **U3 — Palette, inspector and part bodies from rows** (after: 2, 12)
   *Change:* the palette lists every catalog row by role; parts can be placed, moved, selected and deleted with pointer or keyboard; the inspector builds its controls from the row's settings; one routine draws every part body. No code in `src/app/` names a part kind.
   *Done when:* every catalog part can be placed any number of times and its settings changed, and a part added to the catalog later shows up with no UI change.
   *Proof:* PR body shows three different parts placed, one selected; `rg -n "kind ===" src/app` prints nothing.
@@ -107,7 +107,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the `worker` rows, one per model tier, and the run: a ticket and a worker give a change after game time and tokens, the tokens emitted as a cost. A run is a dice roll: a better tier raises the mean of each quality field, the effort setting costs time and tokens and narrows the spread, an easy ticket gains nothing from the top tier, and spec clarity caps the result. Draws are keyed by item and attempt.
   *Done when:* on the same hard tickets the top tier leaves fewer hidden defects than the cheap one, on easy tickets it leaves no fewer, and high effort narrows the spread.
   *Proof:* `bun run play --layout tiers --days 5 --seed 1` → `hidden defects, hard tickets:` three numbers falling from cheap to top.
-- [ ] **G1 — Gates, lenses and merge** (after: 12)
+- [x] **G1 — Gates, lenses and merge** (after: 12)
   *Change:* gate rows (unit tests, integration suite, review by a model) and the `merge` part. A lens is what a part sees with. Each lens has a catch rate per quality field and a false positive rate. Detection draws are keyed by item, attempt and lens, so two gates on one lens share a draw: the second finds nothing new and still costs. A caught change leaves by `failed` with a failure report whose precision depends on the gate.
   *Done when:* two gates on one lens catch exactly what one catches at twice the cost, and two gates on different lenses catch more.
   *Proof:* `bun run play --layout gate-twice --days 3 --seed 1` prints the same `caught:` as `--layout gate-once` and twice its `gate cost:`.
@@ -119,7 +119,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the acts that move work: `prompt` (pick a ticket and a worker; the run gets full spec clarity), `read result` (the player's lens: it catches the most and takes the longest), `re-prompt` after a failure, `merge`, `move item`. Lead time splits into time in work and time waiting for the player. Add the layout `one-worker` and a `hand` bot that uses only these acts.
   *Done when:* the `hand` bot ships changes, runs out of hours every day, and spends most of its lead time waiting on itself; its save replays.
   *Proof:* `bun run play --layout one-worker --bot hand --days 10 --seed 1` → `merged:` above 0, `lead time waiting for player:` above 50%, `replay: match`.
-- [ ] **L1 — The company ledger** (after: 11)
+- [x] **L1 — The company ledger** (after: 11)
   *Change:* a ledger: starting cash; credits for models, cloud and CI that expire; costs billed as they happen, credits first; rent for every placed part; fixed overhead every month whatever the player does; runway as cash over net monthly burn. The run ends when cash goes below zero. Balance and runway are readings.
   *Done when:* a run in which nothing is ever done goes broke on overhead alone.
   *Proof:* `bun run play --days 720 --seed 1` → `ended: out of cash` and `day:` under 720.

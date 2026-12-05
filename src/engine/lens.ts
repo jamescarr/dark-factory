@@ -1,0 +1,33 @@
+/**
+ * Lenses: what a part sees with. A look is fixed by the seed, the lens, the change and its attempt,
+ * and by nothing else, so two parts on one lens see the same thing: the second finds nothing new.
+ * A part's catch rates only decide which of the lens's draws count as caught, so a part with higher
+ * rates on the same lens catches everything a weaker one does, and more.
+ */
+import { draw, drawKey, type DrawKey } from './draw';
+import { QUALITY, defective, type Change, type QualityField, type Quality } from './item';
+
+export interface Look {
+  /** Hidden defects seen, in quality order. */
+  readonly fields: readonly QualityField[];
+  /** True when nothing real was seen and the lens failed the change anyway. */
+  readonly falsePositive: boolean;
+}
+
+const keys = new Map<string, { catch: DrawKey; flake: DrawKey }>();
+
+function keysOf(lens: string) {
+  let found = keys.get(lens);
+  if (!found) keys.set(lens, (found = { catch: drawKey(`lens.catch.${lens}`), flake: drawKey(`lens.flake.${lens}`) }));
+  return found;
+}
+
+/** What `lens` sees in `change`'s current attempt, for a part with these rates. */
+export function look(seed: number, lens: string, catchRates: Quality, falsePositiveRate: number, change: Change): Look {
+  const key = keysOf(lens);
+  const fields = QUALITY.filter(
+    (field, i) => defective(change.quality, field) && draw(seed, key.catch, change.id, change.attempt, i) < catchRates[field],
+  );
+  if (fields.length > 0) return { fields, falsePositive: false };
+  return { fields, falsePositive: draw(seed, key.flake, change.id, change.attempt) < falsePositiveRate };
+}
