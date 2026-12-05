@@ -11,6 +11,9 @@ export interface Theme {
   focus: string;
   bright: string;
   muted: string;
+  magenta: string;
+  yellow: string;
+  amber: string;
   mono: string;
 }
 
@@ -24,6 +27,9 @@ export function readTheme(el: Element): Theme {
     focus: get('--cyan'),
     bright: get('--bright'),
     muted: get('--muted'),
+    magenta: get('--magenta'),
+    yellow: get('--yellow'),
+    amber: get('--amber'),
     mono: get('--mono'),
   };
 }

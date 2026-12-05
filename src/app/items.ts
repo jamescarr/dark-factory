@@ -1,0 +1,140 @@
+/**
+ * Where each item is drawn, and what a player may be told of one. Pure: lines of items in,
+ * positions and words out. A queue grows left from its input port along the wire's line, the work
+ * of a part sits in the bottom strip of its body, and the items at an output grow right from its
+ * port. A line draws at most `ITEM.max` items and writes its count beside them. It names no part
+ * kind and reads nothing of an item but what the readings interface gives.
+ */
+import type { ItemType } from '../engine/item';
+import type { LineReading, Place, Reading } from '../engine/readings';
+import { PART, type Point, type Rect } from './geometry';
+
+/**
+ * Placeholders until the balance bullet, in world pixels except `max`, a count of glyphs per line.
+ * `lead` is the room between a port and its line of items, past the port's name at `char` pixels a letter.
+ */
+export const ITEM = { size: 7, gap: 3, lead: 14, char: 6, max: 8, reach: 8, inset: 12, strip: 12 } as const;
+
+const STEP = ITEM.size + ITEM.gap;
+
+/** How far from a port its line of items starts: past the port's name, which is written beside it. */
+export function leadOf(port: string): number {
+  return ITEM.lead + ITEM.char * port.length;
+}
+
+export interface Spot {
+  readonly id: number;
+  readonly type: ItemType;
+  readonly place: Place;
+  readonly part: number;
+  readonly port: string;
+  /** The centre of the glyph. */
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A count written beside a line. `waiting` is amber; a full queue also gets a bar across its line at `bar`. */
+export interface Label {
+  readonly text: string;
+  readonly tone: 'muted' | 'waiting';
+  readonly align: 'left' | 'right';
+  readonly x: number;
+  readonly y: number;
+  readonly bar: Point | null;
+}
+
+export interface Laid {
+  readonly spots: Spot[];
+  readonly labels: Label[];
+}
+
+/** A port as the board draws it. */
+export interface PlacedPort {
+  readonly part: number;
+  readonly name: string;
+  readonly dir: 'in' | 'out';
+  readonly x: number;
+  readonly y: number;
+}
+
+/** Positions for every item in `lines`. A line whose part or port is not on the board is skipped. */
+export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<number, Rect>, ports: readonly PlacedPort[]): Laid {
+  const spots: Spot[] = [];
+  const labels: Label[] = [];
+  const portOf = (part: number, dir: 'in' | 'out', name: string) => ports.find(p => p.part === part && p.dir === dir && p.name === name);
+  for (const line of lines) {
+    const { part, port, place } = line;
+    const shown = line.items.length;
+    if (shown === 0) continue;
+    let origin: Point;
+    let way: 1 | -1 = 1;
+    if (place === 'in work') {
+      const body = bodies.get(part);
+      if (!body) continue;
+      origin = { x: body.x + ITEM.inset + ITEM.size / 2, y: body.y + PART.h - ITEM.strip };
+    } else {
+      const at = portOf(part, place === 'queued' ? 'in' : 'out', port);
+      if (!at) continue;
+      way = place === 'queued' ? -1 : 1;
+      origin = { x: at.x + way * leadOf(port), y: at.y };
+    }
+    line.items.forEach((item, i) => spots.push({ id: item.id, type: item.type, place, part, port, x: origin.x + way * i * STEP, y: origin.y }));
+    const end = origin.x + way * ((shown - 1) * STEP + ITEM.size / 2);
+    const full = place === 'queued' && line.count >= line.size;
+    const text = place === 'queued' ? `${line.count}/${line.size}${full ? ' full' : ''}` : place === 'held' ? `${line.count} for you` : line.count > shown ? String(line.count) : '';
+    if (text === '') continue;
+    const tone = full || place === 'held' ? 'waiting' : 'muted';
+    const bar = full ? { x: end + way * 3, y: origin.y } : null;
+    labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : 4), y: origin.y, bar });
+  }
+  return { spots, labels };
+}
+
+/** The spot nearest `at` within `reach`; the later of equals, as it is drawn on top. */
+export function itemAt(spots: readonly Spot[], at: Point, reach: number): Spot | null {
+  let best: Spot | null = null;
+  let far = reach;
+  for (const spot of spots) {
+    const d = Math.hypot(spot.x - at.x, spot.y - at.y);
+    if (d <= far) {
+      best = spot;
+      far = d;
+    }
+  }
+  return best;
+}
+
+/** What a player reads of an item. */
+export interface ItemNote {
+  readonly title: string;
+  readonly where: string;
+  readonly facts: readonly Reading[];
+}
+
+/** Typed by place, so a new place cannot ship without words. */
+const WHERE: Record<Place, (part: string, port: string) => string> = {
+  queued: (part, port) => `Queued at ${part}, ${port}`,
+  'in work': part => `In work at ${part}`,
+  leaving: (part, port) => `Waiting to leave ${part}, ${port}`,
+  held: (part, port) => `Waiting for you at ${part}, ${port}`,
+};
+
+const HEAD = new Set(['type', 'number', 'place', 'part', 'port']);
+
+/** An item's readings as words; null when they do not say what it is and where. */
+export function describeItem(readings: readonly Reading[], nameOf: (part: number) => string): ItemNote | null {
+  const get = (key: string) => readings.find(r => r.key === key)?.value;
+  const type = get('type');
+  const number = get('number');
+  const place = get('place');
+  const part = get('part');
+  const port = get('port');
+  if (typeof type !== 'string' || typeof number !== 'number' || typeof place !== 'string' || typeof part !== 'number' || typeof port !== 'string') return null;
+  const words = WHERE[place as Place];
+  if (!words) return null;
+  return {
+    title: `${type.charAt(0).toUpperCase()}${type.slice(1)} ${number}`,
+    where: words(nameOf(part), port),
+    facts: readings.filter(r => !HEAD.has(r.key)),
+  };
+}

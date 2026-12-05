@@ -64,7 +64,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each part shows the ports its row lists. Dragging from an output port to an input port of the same type wires them; a port takes many wires in both directions. Work wires and signal wires look different, and a wire that loops back routes around parts. The inspector sets each output port's rule and offers a keyboard path for wiring. An unwired output is not an error.
   *Done when:* a loop and a three-way fan-out can each be wired with the pointer alone and with the keyboard alone while the clock runs.
   *Proof:* PR body shows the fan-out and the loop.
-- [ ] **U5 — Items on the board** (after: 4)
+- [x] **U5 — Items on the board** (after: 4)
   *Change:* items drawn where they are: moving on wires, queued at inputs, in work, and held at an unwired output. Hover or focus shows what a player may know of an item. A full queue reads as full. `?layout=<name>` opens a headless layout by name.
   *Done when:* `?layout=unwired` shows items piling up at the unwired output after one game day.
   *Proof:* PR body shows that board.

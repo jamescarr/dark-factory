@@ -6,15 +6,19 @@
  * when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
+import type { LineReading } from '../engine/readings';
 import { drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
+import { Flights, type Flying } from './flights';
 import {
   CELL,
   PART,
   distanceToPath,
+  fitView,
   homeView,
   nearestPort,
   panBy,
   partAt,
+  pointAlong,
   portPoints,
   reveal,
   route,
@@ -27,6 +31,8 @@ import {
   type Rect,
   type View,
 } from './geometry';
+import { drawItem, drawLabel } from './glyph';
+import { ITEM, itemAt, layItems, type Spot } from './items';
 import { drawWire } from './wire';
 import { reachable, type PortRef, type WireInfo } from './wiring';
 
@@ -57,6 +63,19 @@ export interface BoardHost {
   selected(selection: Selection | null): void;
   /** Screen pixels at the canvas's edges that a panel covers. */
   cover(): Inset;
+  /** Every line of items on the board, each with its oldest `limit` items. */
+  lines(limit: number): LineReading[];
+  /** The item the player points at or has chosen changed, or no item is any more. */
+  pointed(at: Pointed | null): void;
+}
+
+/** The item a player is looking at, and where its glyph sits on the canvas in screen pixels. */
+export interface Pointed {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  /** Chosen with the keyboard, not by pointing. */
+  readonly key: boolean;
 }
 
 /** Wheel zoom per pixel of delta, and the larger rate a trackpad pinch reports with ctrlKey. */
@@ -78,6 +97,10 @@ const REVEAL_MARGIN = 24;
 const PORT_REACH = { world: 12, screen: 16 };
 /** A press this close to a wire, in screen pixels, selects it. */
 const WIRE_REACH = 6;
+/** World pixels kept around the parts when the board frames them: items queue to the left of a part and pile to the right of it. */
+const FRAME = { left: 120, right: 200 };
+/** Screen pixels kept between the framed parts and the edge of the canvas. */
+const FRAME_MARGIN = 16;
 
 /** Port names are written at this zoom and above, and always on the selected part. */
 const LABEL_ZOOM = 0.7;
@@ -129,6 +152,16 @@ export class Board {
   private height = 0;
   private dpr = 1;
   private frame = 0;
+  /** Where each item is drawn now, as of the last draw. */
+  private spots: Spot[] = [];
+  private readonly flights = new Flights();
+  /** The item the player points at or has chosen. */
+  private looking: { id: number; key: boolean } | null = null;
+  private told = '';
+  /** The view frames every part, and follows the canvas when it resizes, until the player moves it. */
+  private framed = false;
+  /** A touch that began on an item, or none: lifted without moving, it picks the item. */
+  private touch: { pointer: number; at: Point; item: number | null } | null = null;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -145,7 +178,10 @@ export class Board {
     canvas.addEventListener('pointermove', e => this.move(e));
     canvas.addEventListener('pointerup', e => this.up(e));
     canvas.addEventListener('pointercancel', e => this.cancel(e));
-    canvas.addEventListener('pointerleave', () => canvas.classList.remove('over-part', 'over-port', 'over-wire'));
+    canvas.addEventListener('pointerleave', e => {
+      canvas.classList.remove('over-part', 'over-port', 'over-wire', 'over-item');
+      if (e.pointerType !== 'touch' && this.looking && !this.looking.key) this.look(null, false);
+    });
     canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
     canvas.addEventListener('keydown', e => this.key(e));
     this.resize();
@@ -163,6 +199,7 @@ export class Board {
     this.view = { ...this.view, x: this.view.x + (this.width - width) / (2 * this.view.k), y: this.view.y + (this.height - height) / (2 * this.view.k) };
     this.width = width;
     this.height = height;
+    if (this.framed) this.view = this.framing();
     this.dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
     this.canvas.width = Math.round(width * this.dpr);
     this.canvas.height = Math.round(height * this.dpr);
@@ -171,6 +208,27 @@ export class Board {
 
   private setView(view: View): void {
     this.view = view;
+    this.framed = false;
+    this.schedule();
+  }
+
+  /** The view that shows every part with room for the items beside it. */
+  private framing(): View {
+    const rects = [...this.host.parts()].map(p => ({ x: p.x - FRAME.left, y: p.y, w: PART.w + FRAME.left + FRAME.right, h: PART.h }));
+    return fitView(rects, this.width, this.height, FRAME_MARGIN);
+  }
+
+  /** Frame every part, and keep them framed as the canvas resizes until the player pans or zooms. */
+  fit(): void {
+    this.framed = true;
+    this.view = this.framing();
+    this.schedule();
+  }
+
+  /** Show these items travelling down their wires. */
+  fly(arrivals: readonly Flying[]): void {
+    if (arrivals.length === 0) return;
+    this.flights.launch(arrivals, performance.now());
     this.schedule();
   }
 
@@ -194,6 +252,42 @@ export class Board {
   /** Draw again: something the board shows changed. */
   invalidate(): void {
     this.schedule();
+  }
+
+  private look(id: number | null, key: boolean): void {
+    const was = this.looking;
+    if (id === null ? was === null : was?.id === id && was.key === key) return;
+    this.looking = id === null ? null : { id, key };
+    this.schedule();
+  }
+
+  /** Choose the next drawn item with the keyboard, in the order they are drawn, and show it. */
+  private lookNext(step: 1 | -1): void {
+    const spots = this.spots;
+    if (spots.length === 0) return;
+    const was = this.looking ? spots.findIndex(s => s.id === this.looking!.id) : -1;
+    const at = was < 0 ? (step > 0 ? 0 : spots.length - 1) : (was + step + spots.length) % spots.length;
+    const spot = spots[at]!;
+    this.look(spot.id, true);
+    const view = reveal(this.view, { x: spot.x - ITEM.size, y: spot.y - ITEM.size, w: 2 * ITEM.size, h: 2 * ITEM.size }, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
+    if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
+  }
+
+  /** How near, in world pixels, a pointer must be to an item to point at it. */
+  private itemReach(): number {
+    return Math.max(ITEM.reach, (2 * ITEM.reach) / this.view.k);
+  }
+
+  /** Tell the page where the item being looked at is now, when that changed. An item gone from the board is let go. */
+  private report(flying: ReadonlySet<number>): void {
+    const look = this.looking;
+    const spot = look ? this.spots.find(s => s.id === look.id) : undefined;
+    if (look && !spot && !flying.has(look.id)) this.looking = null;
+    const at: Pointed | null = look && spot ? { id: spot.id, x: (spot.x - this.view.x) * this.view.k, y: (spot.y - this.view.y) * this.view.k, key: look.key } : null;
+    const told = at ? `${at.id}:${Math.round(at.x)}:${Math.round(at.y)}:${at.key}` : '';
+    if (told === this.told) return;
+    this.told = told;
+    this.host.pointed(at);
   }
 
   select(id: number | null, bring = false): void {
@@ -308,6 +402,10 @@ export class Board {
     const world = toWorld(this.view, at);
     const bodies = this.bodies();
     const ports = this.ports(bodies);
+    if (e.pointerType === 'touch') {
+      const hit = itemAt(this.spots, world, this.itemReach());
+      this.touch = { pointer: e.pointerId, at, item: hit?.id ?? null };
+    }
     const port = nearestPort(ports, world, this.reach());
     if (port) {
       const open = reachable(this.host.parts(), kind => this.host.row(kind), this.host.wires(), { part: port.part, port: port.name, dir: port.dir, carries: port.carries });
@@ -332,11 +430,15 @@ export class Board {
       const world = toWorld(this.view, now);
       const bodies = this.bodies();
       const ports = this.ports(bodies);
-      const overPort = nearestPort(ports, world, this.reach()) !== null;
-      const overPart = partAt(this.host.parts(), world) !== null;
+      const item = itemAt(this.spots, world, this.itemReach());
+      const overPort = item === null && nearestPort(ports, world, this.reach()) !== null;
+      const overPart = item === null && partAt(this.host.parts(), world) !== null;
+      this.canvas.classList.toggle('over-item', item !== null);
       this.canvas.classList.toggle('over-port', overPort);
       this.canvas.classList.toggle('over-part', overPart && !overPort);
-      this.canvas.classList.toggle('over-wire', !overPort && !overPart && this.wireAt(world, bodies, ports) !== null);
+      this.canvas.classList.toggle('over-wire', item === null && !overPort && !overPart && this.wireAt(world, bodies, ports) !== null);
+      if (item) this.look(item.id, false);
+      else if (this.looking && !this.looking.key) this.look(null, false);
       return;
     }
     const others = [...this.pointers].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
@@ -374,6 +476,12 @@ export class Board {
 
   private up(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
+    const touch = this.touch;
+    if (touch && touch.pointer === e.pointerId) {
+      this.touch = null;
+      const end = this.screen(e);
+      if (Math.hypot(end.x - touch.at.x, end.y - touch.at.y) <= TAP_SLOP) this.look(touch.item, false);
+    }
     const pull = this.pull;
     if (pull && pull.pointer === e.pointerId) {
       this.pull = null;
@@ -410,6 +518,7 @@ export class Board {
   /** The system took the pointer back: a drag or a wire being pulled ends where it began and nothing is selected or changed. */
   private cancel(e: PointerEvent): void {
     this.pointers.delete(e.pointerId);
+    this.touch = null;
     this.drag = null;
     this.tap = null;
     this.pull = null;
@@ -444,7 +553,9 @@ export class Board {
       this.select(null);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selection && 'wire' in this.selection) this.host.unwire(this.selection.wire);
     else if (e.key === 'Escape' && this.pull) this.endPull();
+    else if (e.key === 'Escape' && this.looking !== null) this.look(null, false);
     else if (e.key === 'Escape' && this.selection !== null) this.select(null);
+    else if (e.key === 'i' || e.key === 'I') this.lookNext(e.shiftKey ? -1 : 1);
     else if (e.key === '+' || e.key === '=') this.setView(zoomAt(this.view, centre, KEY_ZOOM));
     else if (e.key === '-' || e.key === '_') this.setView(zoomAt(this.view, centre, 1 / KEY_ZOOM));
     else if (e.key === 'f' || e.key === 'F') this.setView(homeView(this.width, this.height));
@@ -486,6 +597,7 @@ export class Board {
     const ports = this.ports(bodies);
     this.drawWires(bodies, ports);
     this.drawParts(far, this.portStates(bodies, ports));
+    this.drawItems(bodies, ports);
     this.drawPull(bodies, ports);
   }
 
@@ -514,6 +626,34 @@ export class Board {
       const path = this.path(wire, bodies, ports);
       if (path) drawWire(this.ctx, path, wire.carries, wire.id === chosen, this.theme, this.view.k);
     }
+  }
+
+  /** Every item where it is, the counts beside the lines, and the items still travelling down their wires. */
+  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): void {
+    const { k } = this.view;
+    const laid = layItems(this.host.lines(ITEM.max), bodies, ports);
+    const flying = this.flights.active(performance.now());
+    const wires = new Map([...this.host.wires()].map(w => [w.id, w]));
+    const where = new Map(laid.spots.map(s => [s.id, s]));
+    // An item is on its wire until it lands; one that has already moved on from the queue it flew to is shown where it is.
+    const flights = flying.filter(f => {
+      const spot = where.get(f.item);
+      const to = wires.get(f.wire)?.to;
+      return to !== undefined && (!spot || (spot.place === 'queued' && spot.part === to));
+    });
+    const away = new Set(flights.map(f => f.item));
+    this.spots = laid.spots.filter(s => !away.has(s.id));
+    for (const label of laid.labels) drawLabel(this.ctx, label, this.theme, k);
+    for (const s of this.spots) drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', this.looking?.id === s.id, this.theme, k);
+    for (const f of flights) {
+      const wire = wires.get(f.wire);
+      const path = wire && this.path(wire, bodies, ports);
+      if (!path) continue;
+      const at = pointAlong(path, f.progress);
+      drawItem(this.ctx, at.x, at.y, f.type, false, this.looking?.id === f.item, this.theme, k);
+    }
+    if (flying.length > 0) this.schedule();
+    this.report(away);
   }
 
   /** The wire being pulled, ending on the port it would join or else on the pointer. */
