@@ -20,7 +20,7 @@ export function play(rules: Rules, { layout, bot, days, seed }: PlayOptions): { 
   }
   const policy = bot.start();
   const end = days * CLOCK.minutesPerDay;
-  while (run.world.t < end) {
+  while (run.world.t < end && run.world.ended === null) {
     // A refused command is a click that did nothing.
     for (const command of policy(run.world)) run.submit(command);
     run.step();

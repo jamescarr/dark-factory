@@ -120,7 +120,7 @@ export function makeItem(world: World, part: number, port: string, type: ItemTyp
   const data: Record<string, number | string> = { op: 'made', id, type, part, port };
   if (type === 'change') {
     const q = quality!;
-    world.items.set(id, { id, type, quality: q });
+    world.items.set(id, { id, type, quality: q, attempt: 1, report: null, merged: false });
     for (const field of QUALITY) data[field] = q[field];
   } else {
     world.items.set(id, { id, type });
