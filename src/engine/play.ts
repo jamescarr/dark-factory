@@ -1,6 +1,8 @@
 /** A headless run: a layout, a bot, some days, a seed. Prints `key: value` lines; a bullet adds lines and never renames one. */
 import type { Bot } from './bot';
-import { CLOCK } from './clock';
+import { CLOCK, dayOf } from './clock';
+import { fingerprint } from './draw';
+import { longestDarkRun } from './hand';
 import type { Layout } from './layout';
 import { readings } from './readings';
 import type { Rules } from './rules';
@@ -18,7 +20,8 @@ export interface PlayOptions {
   readonly deck?: boolean;
 }
 
-export function play(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { lines: string[]; replayMatches: boolean } {
+/** One run to its end or its last day, and whether its save replays to the same digest. */
+function runOne(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { run: Run; replayMatches: boolean } {
   const run = new Run(rules, seed);
   for (const command of layout.inputs) {
     if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused (${JSON.stringify(command)})`);
@@ -35,11 +38,58 @@ export function play(rules: Rules, { layout, bot, days, seed, users, deck }: Pla
 
   const saved = parseSave(JSON.stringify(run.save()));
   const again = saved ? restore(rules, saved) : null;
-  const replayMatches = again !== null && again.digest === run.digest;
+  return { run, replayMatches: again !== null && again.digest === run.digest };
+}
 
-  const lines = [`layout: ${layout.name}`, `bot: ${bot.name}`, `seed: ${seed}`];
+export function play(rules: Rules, options: PlayOptions): { lines: string[]; replayMatches: boolean } {
+  const { run, replayMatches } = runOne(rules, options);
+  const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seed: ${options.seed}`];
   for (const { key, value } of readings(run.world)) lines.push(`${key}: ${value}`);
   lines.push(scoreLine(run.world));
   lines.push(`digest: ${formatDigest(run.digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
+  return { lines, replayMatches };
+}
+
+/** An inclusive range of seeds. */
+export interface Seeds {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** `a-b` as a range of whole seeds with `a` no greater than `b`, or null when the text is not one. */
+export function parseSeeds(text: string): Seeds | null {
+  const found = /^(-?\d+)-(\d+)$/.exec(text);
+  if (!found) return null;
+  const from = Number(found[1]);
+  const to = Number(found[2]);
+  return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from <= to ? { from, to } : null;
+}
+
+export interface PlaySeedsOptions extends Omit<PlayOptions, 'seed'> {
+  readonly seeds: Seeds;
+}
+
+/**
+ * The same layout and bot on every seed of a range. One line per seed says how the run ended, on
+ * what day, the first month revenue covered burn and the longest run of dark days; the digest
+ * folds the seeds' digests, and the replay matches only when every seed's save does.
+ */
+export function playSeeds(rules: Rules, options: PlaySeedsOptions): { lines: string[]; replayMatches: boolean } {
+  const { seeds } = options;
+  const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seeds: ${seeds.from}-${seeds.to}`];
+  let digest = 0;
+  let replayMatches = true;
+  for (let seed = seeds.from; seed <= seeds.to; seed++) {
+    const one = runOne(rules, { ...options, seed });
+    const { world } = one.run;
+    const first = readings(world).find(reading => reading.key === 'first month in profit')?.value ?? 'none';
+    const ended = world.ended === null ? 'alive' : world.ended;
+    lines.push(
+      `seed ${seed}: ${ended} on day ${dayOf(world.t)}, first month in profit: ${first}, longest run of dark days: ${longestDarkRun(world)}`,
+    );
+    digest = fingerprint(formatDigest(one.run.digest), digest);
+    replayMatches &&= one.replayMatches;
+  }
+  lines.push(`digest: ${formatDigest(digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
   return { lines, replayMatches };
 }

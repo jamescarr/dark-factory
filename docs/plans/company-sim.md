@@ -179,7 +179,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the run's scores as readings and as the last summary line before `digest:`: longest run of dark days, months of runway, margin, token spend per revenue dollar. There is no win state.
   *Done when:* every `play` summary carries the four scores.
   *Proof:* `bun run play --days 30 --seed 1` → a `score:` line naming all four.
-- [ ] **B1 — Headless playthrough: bots prove the arc** (after: 13, 17, 21, 25, 26, 27, 28, 29, 30, 31, 32)
+- [x] **B1 — Headless playthrough: bots prove the arc** (after: 13, 17, 21, 25, 26, 27, 28, 29, 30, 31, 32)
   *Change:* three bots, and the tuning that makes the whole arc hold. `never-ships` does nothing. `ships-misfit` builds by hand a product no segment needs. `ships-fit` builds a fitting product by hand, wires a loop once it can pay the rent, deploys, responds to incidents, and funds its tanks. Add a `--seeds a-b` option. Change numbers in tuning files only; add no mechanics.
   *Done when:* on seeds 1 to 5, `never-ships` ends out of cash, `ships-misfit` ends out of cash on a later day, and `ships-fit` is alive on day 360 with a month where revenue covered burn and at least one dark day.
   *Proof:* `bun run play --bot ships-fit --days 360 --seeds 1-5` → five `alive on day 360` lines, each with `first month in profit:` set.
