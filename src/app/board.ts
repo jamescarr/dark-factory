@@ -87,6 +87,7 @@ export class Board {
     canvas.addEventListener('pointermove', e => this.move(e));
     canvas.addEventListener('pointerup', e => this.up(e));
     canvas.addEventListener('pointercancel', e => this.cancel(e));
+    canvas.addEventListener('pointerleave', () => canvas.classList.remove('over-part'));
     canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
     canvas.addEventListener('keydown', e => this.key(e));
     this.resize();

@@ -40,7 +40,7 @@ export function homeView(width: number, height: number): View {
 }
 
 /** A part's body on the board, in world pixels. Every body is this size; a part's position is its top-left corner. */
-export const PART = { w: 144, h: 72 } as const;
+export const PART = { w: 192, h: 72 } as const;
 
 export interface Rect {
   x: number;
