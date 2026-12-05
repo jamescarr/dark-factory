@@ -99,7 +99,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a part is a row: role (source, worker, gate, sensor, controller), ports, capacity, time, cost, rent, lens, catch rates, false positive rate, settings. The engine reads behavior from the row; no branch names a kind. Items are tickets, changes and releases; a change carries four hidden quality fields (correctness, fit, operability, maintainability). Ports are typed by what they carry (ticket, change, release, signal), and a wire joins two ports of one type: the only wiring rule. A port takes many wires in and out; items queue at inputs and a full queue holds work upstream; a part that can fail has `done`, `failed` and `gave up` ports; an unwired output keeps its items until the player moves them; loops are legal; any number of any part. Add a fixture source row that emits scripted items, for headless layouts only and never in the palette, and the layout `unwired`.
   *Done when:* a factory with no wires runs and every item ends up held for the player; a full queue stalls the part upstream of it.
   *Proof:* `bun run play --layout unwired --days 1 --seed 1` → `held for player: N of N`, N above 0.
-- [ ] **W2 — Output rules and taps** (after: 12)
+- [x] **W2 — Output rules and taps** (after: 12)
   *Change:* an output port with several wires picks its target by rule: first free, in turn, by condition, or a copy to each. A tap reads a part or a wire onto a signal wire and changes nothing in the flow.
   *Done when:* each rule spreads a fixture stream the way its name says, and adding a tap leaves every work event as it was.
   *Proof:* `bun run play --layout fan-in-turn --days 1 --seed 1` → `received:` with three equal counts.
