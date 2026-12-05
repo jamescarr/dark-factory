@@ -114,6 +114,97 @@ button:focus-visible {
   gap: 4px 24px;
 }
 
+.bank {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 24px;
+  margin: 0 -20px;
+  padding: 6px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.bank-readings dd {
+  font-family: var(--caps);
+  font-size: 18px;
+}
+
+.price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 0 auto;
+}
+
+.price label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.price input {
+  width: 88px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--bright);
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 4px 6px;
+}
+
+.price input:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.price span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.end {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 120px 16px 16px;
+  text-align: center;
+  background: rgba(10, 10, 15, 0.86);
+  border: 1px solid var(--red);
+}
+
+.end h2 {
+  margin: 0;
+  font-family: var(--caps);
+  font-weight: 400;
+  font-size: 22px;
+  color: var(--red);
+}
+
+.end p {
+  margin: 0;
+  color: var(--bright);
+}
+
+.end button:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .bank {
+    margin: 0 -12px;
+    padding: 6px 12px;
+  }
+}
+
 .clock {
   display: flex;
   gap: 12px;

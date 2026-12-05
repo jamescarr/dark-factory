@@ -5,22 +5,30 @@
  * rules, as inputs to that run. `?layout=<name>` opens a headless layout by name, as a run of its
  * own. Items are drawn where they are, and the one a player points at is described from its readings.
  * The player's queue lists what waits for a hand and offers each act as a verb, taking the first
- * way the engine says it could be issued now.
+ * way the engine says it could be issued now. The bank line (balance and runway) is always in view
+ * with the price control; burn, revenue and subscribers lead the strip. A price is an input to the
+ * run, so it is saved and replayed with it. When cash goes below zero the board locks under a panel
+ * with one button, which forgets the saved run and starts over.
  */
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
+import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
 import { actReadings, arrivalReadings, conditionReadings, itemReadings, lineReadings, offerReadings, partReadings, readings, ruleReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { Board, type Pointed, type Selection } from './board';
+import { EndPanel } from './end';
+import { dollars } from './format';
 import { freeSpot, type Inset } from './geometry';
 import { Inspector } from './inspector';
+import { bankReadings, ending, priceOf, stripReadings } from './money';
 import { buildPalette } from './palette';
+import { PriceControl } from './price';
 import { HAND_KEYS } from './queue';
 import { QueuePanel } from './queue-panel';
-import { loadClock, loadRun, saveClock, saveRun } from './store';
-import { Strip } from './strip';
+import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
+import { Readout, Strip } from './strip';
 import { ItemTip } from './tip';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
 import { partName, reachable, type PortRef } from './wiring';
@@ -39,6 +47,7 @@ const notice = $('notice');
 const hint = $('hint');
 const selectionStatus = $('selection');
 const strip = new Strip($('clock-day'), $('clock-time'), $('readings'));
+const bank = new Readout($('bank'));
 
 const params = new URLSearchParams(location.search);
 const seedParam = params.get('seed');
@@ -63,7 +72,10 @@ const ticker = new Ticker();
 
 let savedAt = restored ? `${run.world.t}/${run.inputs.length}` : '';
 let saveFailed = false;
+/** Set once the player starts over, so nothing writes the run back as the page goes. */
+let leaving = false;
 function persist(): void {
+  if (leaving) return;
   const at = `${run.world.t}/${run.inputs.length}`;
   if (at === savedAt) return;
   savedAt = at;
@@ -80,7 +92,7 @@ function edit(command: Command): boolean {
   persist();
   board.invalidate();
   // A moved part, a changed setting or a changed condition leaves the inspector as it is; anything else may change what it lists.
-  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition' && command.type !== 'act') inspector.refresh();
+  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition' && command.type !== 'act' && command.type !== 'price') inspector.refresh();
   return true;
 }
 
@@ -223,11 +235,42 @@ const queue = new QueuePanel($('queue'), {
   say,
 });
 
+const price = new PriceControl($('price'), PRICE, {
+  value: () => priceOf(readings(run.world)),
+  set: value => {
+    if (!edit({ type: 'price', value })) return false;
+    say(`Price set to ${dollars(value)} a month.`);
+    return true;
+  },
+});
+
+/** The run is over: nothing on the board takes input, and the end panel holds the focus. */
+function lock(): void {
+  hint.hidden = true;
+  canvas.removeAttribute('aria-describedby');
+  board.select(null);
+  pointed = null;
+  showTip();
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'clock-controls', 'price-row']) $(id).inert = true;
+}
+
+/** Starts over: forgets the saved run and opens the same seed, or layout, again. */
+function restart(): void {
+  leaving = true;
+  clearRun(seed, layout?.name ?? null);
+  location.reload();
+}
+
+const endPanel = new EndPanel($('end'), $('end-title'), $('end-detail'), $<HTMLButtonElement>('restart'), restart, lock);
+
 /** The strip and the queue read one list; the queue shows the hand's two numbers, so the strip does not. */
 function paint(): void {
   const all = readings(run.world);
-  strip.render(all.filter(r => !HAND_KEYS[r.key]));
+  bank.render(bankReadings(all));
+  strip.render(stripReadings(all).filter(r => !HAND_KEYS[r.key]));
+  price.render();
   queue.render(all);
+  endPanel.render(ending(all));
 }
 
 buildPalette($('palette'), RULES.parts.values(), place);

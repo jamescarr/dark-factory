@@ -4,17 +4,13 @@
  * act names the engine registers, and Prompt is put first.
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
-import { text } from './format';
+import { sentence, text } from './format';
 
 /** The verb a player sees first. */
 export const FIRST_VERB = 'prompt';
 
 /** The readings the queue panel shows itself, so the strip does not show them twice. */
 export const HAND_KEYS: Readonly<Record<string, true>> = { 'hours left': true, 'dark days in a row': true };
-
-export function sentence(name: string): string {
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
-}
 
 /** The word on an act's button: the act's first word, in sentence case. */
 export function verb(act: string): string {

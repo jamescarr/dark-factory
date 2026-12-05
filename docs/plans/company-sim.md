@@ -72,7 +72,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a queue panel listing everything that waits for a hand and where; acts as verbs on items and parts, with Prompt the first verb on screen; the act in progress with its time left; hours left today; the dark-day streak.
   *Done when:* starting from the empty board, a player ships one change with the UI alone: place a `worker`, write a ticket, prompt, read the result, merge.
   *Proof:* PR body shows those five steps, one screenshot each.
-- [ ] **U7 — Money on screen** (after: 6, 19)
+- [x] **U7 — Money on screen** (after: 6, 19)
   *Change:* bank balance and runway always in view; burn, revenue and subscribers in the strip; a price control; an end state when cash goes below zero, with one way out: start over.
   *Done when:* a run left alone ends on screen below zero and can be restarted; changing the price is saved as an input and survives a reload.
   *Proof:* PR body shows the strip mid-run and the end state.

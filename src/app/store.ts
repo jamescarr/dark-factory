@@ -29,6 +29,15 @@ export function saveRun(save: Save, layout: string | null): boolean {
   }
 }
 
+/** Forgets the saved run of this seed and layout. */
+export function clearRun(seed: number, layout: string | null): void {
+  try {
+    localStorage.removeItem(runKey(seed, layout));
+  } catch {
+    // Nothing to forget.
+  }
+}
+
 export function loadClock(): ClockSetting {
   const setting: ClockSetting = { speed: 1, paused: false };
   try {
