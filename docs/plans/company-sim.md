@@ -167,7 +167,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* lead time, deploy frequency, change failure rate and time to restore, computed from the event log alone, as readings and summary lines. Add the layout `deploy-every-2-days`.
   *Done when:* halving deploy frequency on the same factory and seed raises time to restore.
   *Proof:* `bun run play --layout deploy-every-2-days --days 90 --seed 1` prints a larger `time to restore:` than `--layout deploy-nightly`.
-- [ ] **S1 — Costs that arrive with scale** [lite] (after: 19)
+- [x] **S1 — Costs that arrive with scale** [lite] (after: 19)
   *Change:* one table of thresholds: infrastructure cost steps up with users, and support, compliance and marketing bills start at set user counts. The ledger bills them.
   *Done when:* monthly burn rises in steps as subscribers cross each threshold.
   *Proof:* `bun run play --layout ship-fit --days 360 --seed 1` → `burn by month:` with at least one jump between neighboring months.

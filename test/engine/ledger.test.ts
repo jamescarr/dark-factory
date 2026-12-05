@@ -46,6 +46,17 @@ const act = (run: Run, name: string, args: Record<string, string | number>) => {
 };
 const bill = (run: Run, account: string, amount: number) => act(run, 'spend', { account, amount });
 
+describe('burn by month', () => {
+  test('keeps the cash out of each calendar month, and reads none before the first step', () => {
+    const run = new Run(rulesWith({ overheadPerMonth: 100 }), 1);
+    expect(read(run)['burn by month']).toBe('none');
+    runTo(run, 30 * DAY + 1);
+    bill(run, 'cloud', 40);
+    runTo(run, 60 * DAY + 1);
+    expect(read(run)['burn by month']).toBe('100, 140, 100');
+  });
+});
+
 describe('ledger', () => {
   test('a run in which nothing is ever done goes broke on overhead alone', () => {
     const run = new Run(rulesWith({ cash: 1000, overheadPerMonth: 400 }), 1);
