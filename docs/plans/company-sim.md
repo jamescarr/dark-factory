@@ -86,7 +86,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* what is live in production; an incident strip showing what is known of an open incident, its five stages with the current one marked, and who or what is responding; Respond as an act; outside events announced when they land; a reputation readout.
   *Done when:* a player sees an incident open, responds by hand and sees it close; with a wired `responder` the same seed's incident closes with no act.
   *Proof:* PR body shows an incident mid-stage and closed, by hand and wired.
-- [ ] **U10 — Refinement pass and the score** (after: 9, 28, 32)
+- [x] **U10 — Refinement pass and the score** (after: 9, 28, 32)
   *Change:* a score panel (dark days in a row, months of runway, margin, token spend per revenue dollar). Then a pass over the whole app against the taste file: keyboard-only play, focus order, contrast, reduced motion, 390 px, empty states, copy. Fix what the pass finds.
   *Done when:* the U6 path can be played with the keyboard alone at 390 px wide, and the score panel shows the four scores.
   *Proof:* PR body shows the score panel, the 390 px board, and the list of what the pass fixed.

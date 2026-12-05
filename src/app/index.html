@@ -21,22 +21,26 @@
           <button id="speed-16" type="button" aria-pressed="false" title="Key: 3" aria-keyshortcuts="3">16x</button>
         </div>
       </header>
-      <section class="bank" aria-label="Money">
-        <dl id="bank" class="readings bank-readings"></dl>
-        <p id="price-row" class="price">
-          <label for="price">price</label>
-          <input id="price" type="number" inputmode="numeric" />
-          <span>a month</span>
-        </p>
-        <form id="fund-row" class="fund" aria-label="Token budget">
-          <span class="name">root tank</span>
-          <output id="root-level">0 tokens</output>
-          <label for="fund-amount">add</label>
-          <input id="fund-amount" type="number" inputmode="numeric" />
-          <span>tokens</span>
-          <button id="fund" type="submit">Fund</button>
-        </form>
-      </section>
+      <div class="money">
+        <section class="bank" aria-label="Money">
+          <dl id="bank" class="readings bank-readings"></dl>
+        </section>
+        <div class="levers">
+          <p id="price-row" class="price">
+            <label for="price">price</label>
+            <input id="price" type="number" inputmode="numeric" />
+            <span>a month</span>
+          </p>
+          <form id="fund-row" class="fund" aria-label="Token budget">
+            <span class="name">root tank</span>
+            <output id="root-level">0 tokens</output>
+            <label for="fund-amount">add</label>
+            <input id="fund-amount" type="number" inputmode="numeric" />
+            <span>tokens</span>
+            <button id="fund" type="submit">Fund</button>
+          </form>
+        </div>
+      </div>
       <section class="strip" aria-label="Readings">
         <p class="clock">
           <span id="clock-day">Day 0</span>
@@ -44,6 +48,10 @@
           <span id="clock-state" class="waiting" hidden>Paused</span>
         </p>
         <dl id="readings" class="readings"></dl>
+        <details class="more">
+          <summary>More readings</summary>
+          <dl id="more-readings" class="readings"></dl>
+        </details>
       </section>
       <section id="production" class="production" aria-label="Production" tabindex="-1" hidden></section>
       <p id="notice" class="notice" role="status" hidden></p>
@@ -54,7 +62,7 @@
             id="board"
             tabindex="0"
             role="application"
-            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. I shows the next item, Shift and I the previous. Delete removes it, or a selected wire. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus and minus zoom, F centres the view."
+            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. I shows the next item, Shift and I the previous. Delete removes it, or a selected wire. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus and minus zoom, F centres the view. P goes to the parts, Q to your queue, B back to the board."
             aria-describedby="hint"
           ></canvas>
           <p id="hint" class="hint">First move: place a worker.</p>
@@ -67,7 +75,13 @@
             <button id="restart" type="button">Restart</button>
           </section>
         </div>
-        <section id="queue" class="queue" aria-label="Your queue"></section>
+        <div class="side">
+          <section id="queue" class="queue" aria-label="Your queue"></section>
+          <section class="score" aria-labelledby="score-title">
+            <h2 id="score-title">Score</h2>
+            <dl id="score"></dl>
+          </section>
+        </div>
       </div>
     </main>
     <script type="module" src="./main.ts"></script>

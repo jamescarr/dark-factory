@@ -9,8 +9,8 @@ import { dollars, sentence, text, tokens } from './format';
 /** Always in view, in the engine's order. */
 export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
 
-/** Shown first in the strip, in this order, when the engine returns them. */
-const STRIP_FIRST: readonly string[] = ['burn', 'revenue', 'subscribers', 'reputation'];
+/** Shown in the strip's line, in this order, when the engine returns them; every other reading folds under "More readings". */
+export const STRIP_FIRST: readonly string[] = ['burn', 'revenue', 'subscribers', 'reputation'];
 
 /** Shown by a control of their own, not in the strip. */
 const OWN_CONTROL: readonly string[] = ['price'];
@@ -26,6 +26,11 @@ export function stripReadings(all: readonly Reading[]): Reading[] {
   return [...first, ...rest];
 }
 
+/** The strip's readings split into the few that stay in view and the rest, which fold away. Nothing is dropped and the order is kept. */
+export function foldStrip(strip: readonly Reading[]): { view: Reading[]; fold: Reading[] } {
+  return { view: strip.filter(r => STRIP_FIRST.includes(r.key)), fold: strip.filter(r => !STRIP_FIRST.includes(r.key)) };
+}
+
 /** A reading's value with its unit. A reading with no unit is written as a plain number or word. */
 export function written({ key, value }: Reading): string {
   if (typeof value !== 'number') return value;
@@ -39,7 +44,12 @@ export function written({ key, value }: Reading): string {
     case 'reputation':
       return `${Math.round(value * 100)}%`;
     case 'runway':
+    case 'months of runway':
       return value === Infinity ? '\u221e months' : `${text(value)} ${value === 1 ? 'month' : 'months'}`;
+    case 'longest run of dark days':
+      return `${text(value)} ${value === 1 ? 'day' : 'days'}`;
+    case 'token spend per revenue dollar':
+      return `${text(value)} ${value === 1 ? 'token' : 'tokens'}`;
     case 'root tank':
     case 'reserve tank':
     case 'part and item tanks':
