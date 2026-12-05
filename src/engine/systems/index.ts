@@ -11,6 +11,7 @@ import { market } from './market';
 import { reputation } from './reputation';
 import { runs } from './runs';
 import { scale } from './scale';
+import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
@@ -24,4 +25,5 @@ export const SYSTEMS: readonly AnySystem[] = [
   reputation,
   runs,
   scale,
+  tanks,
 ];

@@ -2,12 +2,14 @@
  * Inputs are the only way the outside changes the world: layout edits and player acts, each applied
  * at a minute. An input the world refuses changes nothing and is not recorded.
  */
+import { fund } from './budget';
 import { addTap, addWire, newStation, removeStation, removeTap, removeWire, setCondition, setRule, setSetting } from './factory';
 import { enqueue } from './hand';
 import type { Datum } from './log';
 import { PRICE } from './market';
 import { fits } from './part';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
+import { isTank, type TankName } from './tank';
 import { raiseRound } from './systems/funding';
 import { emit, type World } from './world';
 
@@ -37,6 +39,13 @@ export interface PriceChange {
   readonly value: number;
 }
 
+/** The player funds a token tank from cash. */
+export interface Fund {
+  readonly type: 'fund';
+  readonly tank: TankName;
+  readonly amount: number;
+}
+
 /** Pins the users production serves, for headless runs; without it traffic follows the subscribers. */
 export interface TrafficPin {
   readonly type: 'traffic';
@@ -55,7 +64,7 @@ export interface RaiseAsk {
   readonly type: 'raise';
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | ActCall | RaiseAsk;
+export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -130,6 +139,8 @@ export function apply(world: World, command: Command): boolean {
       enqueue(world, act.name, command.args);
       return true;
     }
+    case 'fund':
+      return fund(world, command.tank, command.amount);
     case 'raise':
       return raiseRound(world);
   }
@@ -187,6 +198,10 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'price':
       return isCoordinate(value.value) ? { type: 'price', value: value.value } : null;
+    case 'fund':
+      return isTank(value.tank) && isCoordinate(value.amount) && value.amount > 0
+        ? { type: 'fund', tank: value.tank, amount: value.amount }
+        : null;
     case 'traffic':
       return isCount(value.users) ? { type: 'traffic', users: value.users } : null;
     case 'outage':
