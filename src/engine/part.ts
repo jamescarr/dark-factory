@@ -4,6 +4,7 @@
  */
 import { EVERY, FIRES } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
+import { STAGES } from './production';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
 
@@ -78,6 +79,8 @@ export interface PartRow {
   readonly deploys: boolean;
   /** Takes the releases that reach it live: what it receives is what runs for the users. */
   readonly serves: boolean;
+  /** While the part is placed, the share of an incident stage's time left, by stage name. A part of the same kind placed twice cuts no more. */
+  readonly cuts: Readonly<Record<string, number>>;
   readonly settings: readonly SettingRow[];
   /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
   readonly scripted: boolean;
@@ -103,6 +106,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     merges: false,
     deploys: false,
     serves: false,
+    cuts: {},
     settings: [],
     scripted: false,
     model: null,
@@ -150,6 +154,10 @@ export function checkRow(row: PartRow): void {
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
   for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const)] as const) {
     if (!(value >= 0 && value <= 1)) bad(`${name} is between 0 and 1`);
+  }
+  for (const [stage, share] of Object.entries(row.cuts)) {
+    if (!(STAGES as readonly string[]).includes(stage)) bad(`a cut names a stage of an incident, not ${stage}`);
+    if (!(share > 0 && share <= 1)) bad(`a cut on ${stage} leaves a share above 0 and up to 1`);
   }
   const settings = new Map<string, SettingRow>();
   for (const setting of row.settings) {

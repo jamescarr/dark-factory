@@ -7,6 +7,7 @@ import type { Item } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import { PRICE } from './market';
+import { newProduction, type Production } from './production';
 import type { Rules } from './rules';
 
 export interface PlacedPart {
@@ -36,8 +37,10 @@ export interface World {
   /** The player's hands: the queue of acts and the day's working hours. */
   readonly hand: Hand;
   readonly log: EventLog;
-  /** Running totals of the cost and revenue events. */
-  readonly money: { cost: number; revenue: number };
+  /** What runs for the users: latent defects and open incidents. */
+  readonly production: Production;
+  /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
+  readonly money: { cost: number; revenue: number; tokens: number };
   /** What one subscription costs per month; the player's `price` input changes it. */
   price: number;
   /** One entry per system, in registry order. */
@@ -63,7 +66,8 @@ export function newWorld(rules: Rules, seed: number): World {
     nextItemId: 1,
     hand: newHand(),
     log: new EventLog(),
-    money: { cost: 0, revenue: 0 },
+    production: newProduction(),
+    money: { cost: 0, revenue: 0, tokens: 0 },
     price: PRICE.value,
     state: rules.systems.map(s => s.init()),
     ended: null,

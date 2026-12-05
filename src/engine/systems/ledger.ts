@@ -2,7 +2,7 @@
  * The company ledger. The run starts with cash and credits for models, cloud and CI that expire.
  * Every cost event is billed as it happens, credits first, the rest from cash. Rent bills daily for
  * each placed part and fixed overhead bills every month, whatever the player does. Revenue lands in
- * cash. The run ends when cash goes below zero. Runway is cash over net monthly burn.
+ * cash. A funding round's cash lands in cash too, but it is not revenue. The run ends when cash goes below zero. Runway is cash over net monthly burn.
  * Cash out also adds up for each calendar month, shown as `burn by month`.
  *
  * Placeholder numbers until the balance bullet. Money is in dollars.
@@ -106,6 +106,9 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
           state.inn[slot(state, dayOf(event.t))]! += amount;
           break;
         }
+        case 'investment':
+          state.cash += event.data.amount as number;
+          break;
         case 'cost': {
           let owed = event.data.amount as number;
           const { account } = event.data;

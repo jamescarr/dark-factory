@@ -5,19 +5,23 @@ import type { Layout } from './layout';
 import { readings } from './readings';
 import type { Rules } from './rules';
 import { formatDigest, parseSave, restore, Run } from './run';
+import { scoreLine } from './scores';
 
 export interface PlayOptions {
   readonly layout: Layout;
   readonly bot: Bot;
   readonly days: number;
   readonly seed: number;
+  /** Pins the users production serves; traffic follows the subscribers when absent. */
+  readonly users?: number;
 }
 
-export function play(rules: Rules, { layout, bot, days, seed }: PlayOptions): { lines: string[]; replayMatches: boolean } {
+export function play(rules: Rules, { layout, bot, days, seed, users }: PlayOptions): { lines: string[]; replayMatches: boolean } {
   const run = new Run(rules, seed);
   for (const command of layout.inputs) {
     if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused (${JSON.stringify(command)})`);
   }
+  if (users !== undefined && !run.submit({ type: 'traffic', users })) throw new Error(`${users} is not a number of users`);
   const policy = bot.start();
   const end = days * CLOCK.minutesPerDay;
   while (run.world.t < end && run.world.ended === null) {
@@ -32,6 +36,7 @@ export function play(rules: Rules, { layout, bot, days, seed }: PlayOptions): { 
 
   const lines = [`layout: ${layout.name}`, `bot: ${bot.name}`, `seed: ${seed}`];
   for (const { key, value } of readings(run.world)) lines.push(`${key}: ${value}`);
+  lines.push(scoreLine(run.world));
   lines.push(`digest: ${formatDigest(run.digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
   return { lines, replayMatches };
 }

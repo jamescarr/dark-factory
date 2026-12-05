@@ -139,7 +139,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `deploy` and `production` parts after `merge`. A deploy ships every change merged since the last one as one release. `deploy` is an act, and the part can fire on merge or on a schedule. A feature counts as shipped once deployed. Add the layout `deploy-nightly`.
   *Done when:* merged changes reach production only through a deploy, in batches, and subscribers follow what is deployed, not what is merged.
   *Proof:* `bun run play --layout deploy-nightly --days 10 --seed 1` → `deploys:` above 0 and `changes per deploy:` above 1.
-- [ ] **P2 — Latent defects and the incident lifecycle** (after: 19, 22)
+- [x] **P2 — Latent defects and the incident lifecycle** (after: 19, 22)
   *Change:* defects that escape sit latent in production. Each may fire, with a chance that scales with traffic and a baseline that grows with the number of features. A firing defect opens an incident with five stages (detect, diagnose, mitigate, fix, learn), each with a duration that a part can cut: `monitoring` cuts detect, `rollback` and `feature flags` cut mitigate. Without monitoring an incident is detected through churn. Bigger releases fail more and take longer to diagnose. `respond` is an act, and an open incident waits for it. Add the layout `live` and a `--users <n>` option that pins traffic.
   *Done when:* the same factory and seed with ten times the users has more incidents, and an incident nobody responds to stays open.
   *Proof:* `bun run play --layout live --users 10000 --days 60 --seed 1` prints a larger `incidents:` than `--users 1000`.
@@ -171,11 +171,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* one table of thresholds: infrastructure cost steps up with users, and support, compliance and marketing bills start at set user counts. The ledger bills them.
   *Done when:* monthly burn rises in steps as subscribers cross each threshold.
   *Proof:* `bun run play --layout ship-fit --days 360 --seed 1` → `burn by month:` with at least one jump between neighboring months.
-- [ ] **F1 — Funding rounds** [lite] (after: 19)
+- [x] **F1 — Funding rounds** [lite] (after: 19)
   *Change:* an optional round: `raise` is an input that adds cash and sets growth targets for a date. Missing them closes the next round. Add a `raiser` bot that raises twice and ships nothing.
   *Done when:* a second round is refused after the first round's targets are missed.
   *Proof:* `bun run play --bot raiser --days 360 --seed 1` → `rounds: 1 raised, 1 refused`.
-- [ ] **S2 — Scores** [lite] (after: 16, 19)
+- [x] **S2 — Scores** [lite] (after: 16, 19)
   *Change:* the run's scores as readings and as the last summary line before `digest:`: longest run of dark days, months of runway, margin, token spend per revenue dollar. There is no win state.
   *Done when:* every `play` summary carries the four scores.
   *Proof:* `bun run play --days 30 --seed 1` → a `score:` line naming all four.
