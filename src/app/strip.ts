@@ -1,11 +1,12 @@
 /**
  * The clock and the readout. The readout is one cell per reading it is given, in the order given,
  * each written with its unit. It names no reading itself, so a reading added to the engine shows up
- * with no change; the strip adds the clock's two, and the bank line is a second readout.
+ * with no change; the strip adds the clock's two, and the bank line and the score are more readouts.
+ * The strip keeps a few readings in its line and folds the rest under one control.
  */
 import type { Reading } from '../engine/readings';
 import { clockTime } from './format';
-import { written } from './money';
+import { foldStrip, written } from './money';
 
 interface Cell {
   key: string;
@@ -55,13 +56,16 @@ export class Readout {
 
 export class Strip {
   private readonly readout: Readout;
+  private readonly more: Readout;
 
   constructor(
     private readonly day: HTMLElement,
     private readonly time: HTMLElement,
     list: HTMLElement,
+    folded: HTMLElement,
   ) {
     this.readout = new Readout(list);
+    this.more = new Readout(folded);
   }
 
   render(readings: readonly Reading[]): void {
@@ -71,7 +75,9 @@ export class Strip {
       else if (reading.key === 'minute') set(this.time, clockTime(reading.value));
       else rest.push(reading);
     }
-    this.readout.render(rest);
+    const { view, fold } = foldStrip(rest);
+    this.readout.render(view);
+    this.more.render(fold);
   }
 }
 

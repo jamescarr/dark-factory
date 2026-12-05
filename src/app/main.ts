@@ -12,7 +12,9 @@
  * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
  * band shows whether production is up and what is live, each open incident with its five stages and
  * who has the stage, a Respond button (the same act as the queue's), and the last announcements:
- * outside events landing, incidents found and closed. When cash
+ * outside events landing, incidents found and closed. A score panel reads the run's four scores;
+ * the strip keeps a few readings in its line and folds the rest. P, Q and B take the focus to the
+ * parts, the queue and the board. When cash
  * goes below zero the board locks under a panel with one button, which forgets the saved run and
  * starts over.
  */
@@ -23,6 +25,7 @@ import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
 import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, readings, ruleReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
+import { scores } from '../engine/scores';
 import { Board, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
@@ -56,8 +59,9 @@ const pausedLabel = $('clock-state');
 const notice = $('notice');
 const hint = $('hint');
 const selectionStatus = $('selection');
-const strip = new Strip($('clock-day'), $('clock-time'), $('readings'));
+const strip = new Strip($('clock-day'), $('clock-time'), $('readings'), $('more-readings'));
 const bank = new Readout($('bank'));
+const score = new Readout($('score'));
 
 const params = new URLSearchParams(location.search);
 const seedParam = params.get('seed');
@@ -299,6 +303,7 @@ function paint(): void {
   const all = readings(run.world);
   bank.render(bankReadings(all));
   strip.render(stripReadings(all).filter(r => !HAND_KEYS[r.key] && r.key !== ROOT.key));
+  score.render(scores(run.world));
   price.render();
   fund.render(all);
   inspector.render();
@@ -308,6 +313,23 @@ function paint(): void {
 }
 
 buildPalette($('palette'), RULES.parts.values(), place);
+
+/** The parts, the queue and the board each have a key that takes the focus there, so a keyboard player does not tab past the rest. */
+const REGIONS: Readonly<Record<string, { root: string; find: () => HTMLElement | null; heading: string | null }>> = {
+  p: { root: '#palette', find: () => document.querySelector<HTMLElement>('#palette button'), heading: '#palette h2' },
+  q: { root: '#queue', find: () => document.querySelector<HTMLElement>('#queue .verbs button'), heading: '#queue h2' },
+  b: { root: '#board', find: () => canvas, heading: null },
+};
+for (const [key, region] of Object.entries(REGIONS)) {
+  document.querySelector(region.root)?.setAttribute('aria-keyshortcuts', key.toUpperCase());
+  const heading = region.heading && document.querySelector(region.heading);
+  if (!heading) continue;
+  const mark = document.createElement('kbd');
+  mark.className = 'key';
+  mark.textContent = key.toUpperCase();
+  mark.setAttribute('aria-hidden', 'true');
+  heading.append(' ', mark);
+}
 syncHint();
 if (layout) board.fit();
 
@@ -336,6 +358,15 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ' && !(target instanceof HTMLButtonElement)) {
     e.preventDefault();
     setPaused(!ticker.paused);
+    return;
+  }
+  const region = REGIONS[e.key.toLowerCase()];
+  if (region && !e.shiftKey) {
+    const goal = region.find();
+    if (goal) {
+      e.preventDefault();
+      goal.focus();
+    }
     return;
   }
   const speed = /^[1-9]$/.test(e.key) ? SPEEDS[Number(e.key) - 1] : undefined;

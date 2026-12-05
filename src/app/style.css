@@ -11,6 +11,7 @@
   --panel: #0e0e18;
   --panel-raised: #12121e;
   --border: rgba(0, 240, 255, 0.28);
+  --control: rgba(0, 240, 255, 0.5);
   --text: #cfd6e6;
   --bright: #f2f6ff;
   --muted: #9aa3b5;
@@ -28,6 +29,7 @@
 
 html {
   background: #050508;
+  scroll-padding-top: 64px;
 }
 
 body {
@@ -85,7 +87,7 @@ button {
   font-size: 13px;
   color: var(--text);
   background: var(--panel-raised);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control);
   border-radius: 0;
   padding: 5px 12px;
   cursor: pointer;
@@ -102,8 +104,9 @@ button[aria-pressed='true'] {
   border-color: var(--cyan);
 }
 
-button:focus-visible {
-  outline: 2px solid var(--yellow);
+/* One ring for every control: cyan is focus. */
+:focus-visible {
+  outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
 
@@ -114,7 +117,7 @@ button:focus-visible {
   gap: 4px 24px;
 }
 
-.bank {
+.money {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -128,6 +131,42 @@ button:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 
+.bank {
+  margin: 0;
+}
+
+.levers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 24px;
+  margin-left: auto;
+}
+
+.more {
+  flex-basis: 100%;
+}
+
+.more summary {
+  width: max-content;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.more[open] summary {
+  margin-bottom: 6px;
+}
+
+.key {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+}
+
 .bank-readings dd {
   font-family: var(--caps);
   font-size: 18px;
@@ -137,7 +176,7 @@ button:focus-visible {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin: 0 0 0 auto;
+  margin: 0;
 }
 
 .price label,
@@ -153,16 +192,9 @@ button:focus-visible {
   font-size: 13px;
   color: var(--bright);
   background: var(--panel-raised);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control);
   border-radius: 0;
   padding: 4px 6px;
-}
-
-.price input:focus-visible,
-.fund input:focus-visible,
-.fund button:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
 }
 
 .price span,
@@ -232,15 +264,39 @@ button:focus-visible {
   color: var(--bright);
 }
 
-.end button:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
+/* Small screens: only the balance line stays under the thumb; the price and the budget scroll with the page. */
+@media (max-width: 720px) {
+  .money {
+    display: contents;
+  }
+
+  .bank {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 -20px;
+    padding: 6px 20px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .levers {
+    margin: 0;
+  }
 }
 
 @media (max-width: 480px) {
   .bank {
     margin: 0 -12px;
     padding: 6px 12px;
+  }
+
+  .top {
+    gap: 8px 12px;
+  }
+
+  .top h1 {
+    font-size: 18px;
   }
 }
 
@@ -391,7 +447,7 @@ button:focus-visible {
   font-size: 13px;
   color: var(--bright);
   background: var(--panel-raised);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control);
   border-radius: 0;
   padding: 4px 6px;
 }
@@ -399,12 +455,6 @@ button:focus-visible {
 .inspector input[type='range'] {
   padding: 0;
   accent-color: var(--cyan);
-}
-
-.inspector input:focus-visible,
-.inspector select:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
 }
 
 .inspector section.port {
@@ -454,15 +504,8 @@ button:focus-visible {
   grid-column: 1 / -1;
 }
 
-.inspector button:focus-visible,
-.inspector:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
-}
-
 .queue {
   flex: none;
-  width: 232px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -473,7 +516,8 @@ button:focus-visible {
   font-size: 12px;
 }
 
-.queue h2 {
+.queue h2,
+.score h2 {
   margin: 0;
   font-family: var(--caps);
   font-weight: 400;
@@ -608,18 +652,13 @@ button:focus-visible {
   stroke: var(--red);
 }
 
-.queue button:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
-}
-
 @media (max-width: 720px) {
   .work {
     flex-direction: column;
   }
 
-  .queue {
-    width: auto;
+  .stage {
+    min-height: max(320px, 50dvh);
   }
 
   .palette {
@@ -706,11 +745,6 @@ button:focus-visible {
   cursor: help;
 }
 
-#board:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
-}
-
 .hint {
   position: absolute;
   top: 50%;
@@ -778,11 +812,6 @@ button:focus-visible {
   background: var(--panel);
   border: 1px solid var(--border);
   font-size: 12px;
-}
-
-.production:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
 }
 
 .production h2 {
@@ -923,7 +952,55 @@ button:focus-visible {
   color: var(--text);
 }
 
-.production button:focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 2px;
+.side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 232px;
+}
+
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.score dl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.score dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.score dt {
+  color: var(--muted);
+}
+
+.score dd {
+  flex: 1 1 auto;
+  margin: 0;
+  text-align: right;
+  color: var(--bright);
+}
+
+@media (max-width: 720px) {
+  .side {
+    width: auto;
+  }
+}
+
+.palette h2 {
+  white-space: nowrap;
 }
