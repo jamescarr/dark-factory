@@ -4,12 +4,7 @@
  * engine shows up here with no change.
  */
 import type { Reading } from '../engine/readings';
-
-const NUMBER = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-
-function text(value: number | string): string {
-  return typeof value === 'number' ? NUMBER.format(value) : value;
-}
+import { text } from './format';
 
 function clockTime(value: number | string): string {
   if (typeof value !== 'number') return String(value);

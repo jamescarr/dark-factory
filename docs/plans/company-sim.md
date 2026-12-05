@@ -56,7 +56,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the app runs the engine. The clock runs from page load at 1x, 4x or 16x, with pause, and stops by itself only while the tab is hidden; there is no shift button. The run (seed plus inputs) saves in the browser and replays on load. A readout strip shows what the readings interface returns and nothing else.
   *Done when:* reloading mid-run comes back to the same day and minute, and the clock runs on an empty board.
   *Proof:* PR body has the strip before and after a reload, same clock value in both.
-- [ ] **U3 — Palette, inspector and part bodies from rows** (after: 2, 12)
+- [x] **U3 — Palette, inspector and part bodies from rows** (after: 2, 12)
   *Change:* the palette lists every catalog row by role; parts can be placed, moved, selected and deleted with pointer or keyboard; the inspector builds its controls from the row's settings; one routine draws every part body. No code in `src/app/` names a part kind.
   *Done when:* every catalog part can be placed any number of times and its settings changed, and a part added to the catalog later shows up with no UI change.
   *Proof:* PR body shows three different parts placed, one selected; `rg -n "kind ===" src/app` prints nothing.

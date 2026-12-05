@@ -26,3 +26,10 @@ export function readings(world: World): Reading[] {
   });
   return out;
 }
+
+/** One placed part's settings as readings, in its row's order. Empty when no such part is placed. */
+export function partReadings(world: World, id: number): Reading[] {
+  const station = world.stations.get(id);
+  if (!station) return [];
+  return station.row.settings.map(s => ({ key: s.name, value: station.settings[s.name]! }));
+}
