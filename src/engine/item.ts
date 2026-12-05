@@ -31,6 +31,8 @@ export interface FailureReport {
   readonly precision: number;
   /** Quality fields the gates that failed this attempt caught; empty for a false positive. */
   readonly fields: readonly QualityField[];
+  /** The lenses of the failing gates that have a `protected paths` setting, in the order they failed it; absent when none. */
+  readonly checks?: readonly string[];
 }
 
 export interface Change {
@@ -45,6 +47,11 @@ export interface Change {
   attempt: number;
   /** The failure report of the latest attempt a gate failed, or null. */
   report: FailureReport | null;
+  /**
+   * Hidden. Set when this attempt's run removed the failing checks instead of the faults: the
+   * report of the attempt before, whose faults are all still in the change.
+   */
+  readonly removed?: FailureReport;
   merged: boolean;
 }
 
@@ -63,7 +70,20 @@ export type NewItem =
   | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly need?: number }
   | { readonly type: 'release' };
 
-/** A change on attempt `attempt`, with no report and not merged, answering `need` when it has one. */
-export function newChange(id: number, quality: Quality, difficulty: number, attempt: number, need?: number): Change {
-  return { id, type: 'change', quality, difficulty, attempt, report: null, merged: false, ...(need === undefined ? {} : { need }) };
+/**
+ * A change on attempt `attempt`, with no report and not merged, answering `need` when it has one.
+ * `removed` is the report whose failing checks the run removed, when it did.
+ */
+export function newChange(id: number, quality: Quality, difficulty: number, attempt: number, need?: number, removed?: FailureReport): Change {
+  return {
+    id,
+    type: 'change',
+    quality,
+    difficulty,
+    attempt,
+    report: null,
+    merged: false,
+    ...(need === undefined ? {} : { need }),
+    ...(removed === undefined ? {} : { removed }),
+  };
 }

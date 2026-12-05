@@ -8,9 +8,12 @@ import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
 import { live } from './live';
 import { liveOutage } from './live-outage';
+import { livePostmortem } from './live-postmortem';
 import { loop } from './loop';
+import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
+import { loopUnprotected } from './loop-unprotected';
 import { oneWorker } from './one-worker';
 import { shipFit } from './ship-fit';
 import { shipMisfit } from './ship-misfit';
@@ -26,9 +29,12 @@ export const LAYOUTS: readonly Layout[] = [
   gateTwoLenses,
   live,
   liveOutage,
+  livePostmortem,
   loop,
+  loopProtected,
   loopStrictLargeTanks,
   loopStrictSmallTanks,
+  loopUnprotected,
   oneWorker,
   shipFit,
   shipMisfit,

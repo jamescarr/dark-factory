@@ -39,6 +39,8 @@ export const ROLL = {
   wiredClarity: 0.8,
   /** What a failure report that names a field, at precision 1, adds to that field's mean on the rework. */
   reportLift: 0.3,
+  /** Chance that a rework run removes the checks that failed its change, instead of fixing what they found. */
+  removes: 0.2,
 } as const;
 
 /** The setting every part with a model has: low, medium or high. */
@@ -51,14 +53,22 @@ const LEVELS = [
   { time: ROLL.highTime, tokens: ROLL.highTokens, spread: ROLL.highSpread },
 ] as const;
 
-/** Minutes in work and tokens billed for one item on this row at this effort. A row without a model has one price. */
-export function terms(row: PartRow, effort: number): { minutes: number; tokens: number } {
-  if (!row.model) return { minutes: row.time, tokens: row.cost };
+/**
+ * Minutes in work and tokens billed for one item on this row at this effort. A row without a model
+ * has one price, and a row that runs permanent checks adds its per-check price for each of the
+ * `checks` the factory has.
+ */
+export function terms(row: PartRow, effort: number, checks = 0): { minutes: number; tokens: number } {
+  if (!row.model) {
+    const each = row.perCheck ?? { time: 0, cost: 0 };
+    return { minutes: row.time + each.time * checks, tokens: row.cost + each.cost * checks };
+  }
   const level = LEVELS[effort]!;
   return { minutes: Math.max(1, Math.round(row.time * level.time)), tokens: row.cost * level.tokens };
 }
 
 const KEYS = Object.fromEntries(QUALITY.map(field => [field, drawKey(`run.${field}`)])) as Record<QualityField, DrawKey>;
+const REMOVES = drawKey('run.removes');
 
 export interface RunOf {
   readonly item: number;
@@ -70,6 +80,17 @@ export interface RunOf {
   readonly clarity: number;
   /** The failure report on the item's previous attempt, if a gate failed it. */
   readonly report?: FailureReport | null;
+}
+
+/**
+ * True when a rework run removes the checks that failed the change instead of fixing the faults they
+ * found. Only an attempt whose previous report names a fault and the lens of a check that can be
+ * protected may do it; the draw is keyed by the item and the attempt.
+ */
+export function removes(seed: number, run: RunOf): boolean {
+  const { report } = run;
+  if (!report || report.attempt !== run.attempt - 1 || report.fields.length === 0 || !report.checks?.length) return false;
+  return draw(seed, REMOVES, run.item, run.attempt) < ROLL.removes;
 }
 
 export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
