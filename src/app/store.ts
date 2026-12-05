@@ -1,8 +1,8 @@
-/** The run and the clock setting in localStorage, one run per seed. A blocked or full store is not an error: nothing is kept. */
+/** The run and the clock setting in localStorage, one run per seed, and one per seed for each named layout. A blocked or full store is not an error: nothing is kept. */
 import { parseSave, type Save } from '../engine/run';
 import { SPEEDS, type Speed } from './ticker';
 
-const runKey = (seed: number) => `dark-factory:run:seed:${seed}`;
+const runKey = (seed: number, layout: string | null) => `dark-factory:run:seed:${seed}${layout === null ? '' : `:layout:${layout}`}`;
 const CLOCK_KEY = 'dark-factory:clock';
 
 export interface ClockSetting {
@@ -10,9 +10,9 @@ export interface ClockSetting {
   paused: boolean;
 }
 
-export function loadRun(seed: number): Save | null {
+export function loadRun(seed: number, layout: string | null): Save | null {
   try {
-    const save = parseSave(localStorage.getItem(runKey(seed)));
+    const save = parseSave(localStorage.getItem(runKey(seed, layout)));
     return save && save.seed === seed ? save : null;
   } catch {
     return null;
@@ -20,9 +20,9 @@ export function loadRun(seed: number): Save | null {
 }
 
 /** True when the whole run was kept. */
-export function saveRun(save: Save): boolean {
+export function saveRun(save: Save, layout: string | null): boolean {
   try {
-    localStorage.setItem(runKey(save.seed), JSON.stringify(save));
+    localStorage.setItem(runKey(save.seed, layout), JSON.stringify(save));
     return true;
   } catch {
     return false;

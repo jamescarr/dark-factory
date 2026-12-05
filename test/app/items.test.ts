@@ -1,0 +1,152 @@
+import { describe, expect, test } from 'bun:test';
+import { Flights, FLIGHT } from '../../src/app/flights';
+import { PART, fitView, pointAlong, type Rect } from '../../src/app/geometry';
+import { ITEM, describeItem, itemAt, layItems, leadOf, type PlacedPort } from '../../src/app/items';
+import type { LineReading } from '../../src/engine/readings';
+
+const body: Rect = { x: 100, y: 50, w: PART.w, h: PART.h };
+const bodies = new Map([[1, body]]);
+const ports: PlacedPort[] = [
+  { part: 1, name: 'in', dir: 'in', x: 100, y: 86 },
+  { part: 1, name: 'done', dir: 'out', x: 100 + PART.w, y: 86 },
+];
+const ids = (n: number, from = 1) => Array.from({ length: n }, (_, i) => ({ id: from + i, type: 'change' as const }));
+const line = (place: LineReading['place'], port: string, count: number, size: number, shown = Math.min(count, ITEM.max)): LineReading => ({
+  part: 1,
+  port,
+  place,
+  count,
+  size,
+  items: ids(shown),
+});
+
+describe('where items are drawn', () => {
+  test('a queue grows left from its input along the wire, oldest nearest the port, and reads its count over its size', () => {
+    const { spots, labels } = layItems([line('queued', 'in', 3, 4)], bodies, ports);
+    expect(spots.map(s => s.id)).toEqual([1, 2, 3]);
+    expect(spots.every(s => s.y === 86)).toBe(true);
+    expect(spots[0]!.x).toBe(100 - leadOf('in'));
+    expect(spots[1]!.x).toBeLessThan(spots[0]!.x);
+    expect(labels.map(l => [l.text, l.tone, l.bar])).toEqual([['3/4', 'muted', null]]);
+  });
+
+  test('a full queue reads full, in the waiting tone, with a bar across its line', () => {
+    const { labels } = layItems([line('queued', 'in', 4, 4)], bodies, ports);
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.text).toBe('4/4 full');
+    expect(labels[0]!.tone).toBe('waiting');
+    expect(labels[0]!.bar).not.toBeNull();
+  });
+
+  test('items held at an unwired output pile to the right of it and say how many wait for the player', () => {
+    const { spots, labels } = layItems([line('held', 'done', 12, 0)], bodies, ports);
+    expect(spots).toHaveLength(ITEM.max);
+    expect(spots.every(s => s.place === 'held' && s.x > 100 + PART.w)).toBe(true);
+    expect(labels.map(l => [l.text, l.tone])).toEqual([['12 for you', 'waiting']]);
+  });
+
+  test('work sits inside the body, and a short line of work or of leaving items needs no count', () => {
+    const { spots, labels } = layItems([line('in work', '', 2, 2), line('leaving', 'done', 2, 0)], bodies, ports);
+    const work = spots.filter(s => s.place === 'in work');
+    expect(work).toHaveLength(2);
+    expect(work.every(s => s.x > body.x && s.x < body.x + body.w && s.y > body.y && s.y < body.y + body.h)).toBe(true);
+    expect(labels).toEqual([]);
+  });
+
+  test('a line whose part or port is not on the board is skipped', () => {
+    expect(layItems([line('queued', 'nowhere', 2, 4), { ...line('in work', '', 1, 1), part: 9 }], bodies, ports).spots).toEqual([]);
+  });
+});
+
+describe('pointing at an item', () => {
+  const { spots } = layItems([line('held', 'done', 3, 0)], bodies, ports);
+
+  test('the nearest glyph within reach is the one picked, and none beyond it', () => {
+    const at = spots[1]!;
+    expect(itemAt(spots, { x: at.x + 1, y: at.y - 2 }, ITEM.reach)?.id).toBe(at.id);
+    expect(itemAt(spots, { x: at.x, y: at.y + 60 }, ITEM.reach)).toBeNull();
+    expect(itemAt([], { x: 0, y: 0 }, ITEM.reach)).toBeNull();
+  });
+});
+
+describe('describing an item', () => {
+  const name = (part: number) => `merge ${part}`;
+  const held = [
+    { key: 'type', value: 'change' },
+    { key: 'number', value: 14 },
+    { key: 'place', value: 'held' },
+    { key: 'part', value: 2 },
+    { key: 'port', value: 'failed' },
+    { key: 'attempt', value: 2 },
+    { key: 'merged', value: 'no' },
+  ];
+
+  test('the title, the place in words and every other reading as a fact', () => {
+    expect(describeItem(held, name)).toEqual({
+      title: 'Change 14',
+      where: 'Waiting for you at merge 2, failed',
+      facts: [
+        { key: 'attempt', value: 2 },
+        { key: 'merged', value: 'no' },
+      ],
+    });
+  });
+
+  test('every place has words, and readings that do not say what and where describe nothing', () => {
+    for (const place of ['queued', 'in work', 'leaving', 'held']) {
+      expect(describeItem(held.map(r => (r.key === 'place' ? { ...r, value: place } : r)), name)?.where).toContain('merge 2');
+    }
+    expect(describeItem([], name)).toBeNull();
+    expect(describeItem(held.map(r => (r.key === 'place' ? { ...r, value: 'lost' } : r)), name)).toBeNull();
+  });
+});
+
+describe('items on a wire', () => {
+  const sent = (item: number, wire = 1) => ({ item, type: 'ticket' as const, wire });
+
+  test('a flight runs from the output to the input and lands after its time', () => {
+    const flights = new Flights();
+    flights.launch([sent(1)], 1000);
+    expect(flights.active(1000)[0]!.progress).toBe(0);
+    expect(flights.active(1000 + FLIGHT.ms / 2)[0]!.progress).toBe(0.5);
+    expect(flights.active(1000 + FLIGHT.ms)).toEqual([]);
+  });
+
+  test('an item flies once at a time, from its newest arrival', () => {
+    const flights = new Flights();
+    flights.launch([sent(1, 1)], 0);
+    flights.launch([sent(1, 2)], 100);
+    const now = flights.active(150);
+    expect(now).toHaveLength(1);
+    expect(now[0]!.wire).toBe(2);
+  });
+
+  test('past its cap the oldest flights are dropped', () => {
+    const flights = new Flights();
+    flights.launch(Array.from({ length: FLIGHT.max + 5 }, (_, i) => sent(i)), 0);
+    const now = flights.active(1);
+    expect(now).toHaveLength(FLIGHT.max);
+    expect(now[0]!.item).toBe(5);
+  });
+});
+
+describe('along a path and framing parts', () => {
+  const path = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }];
+
+  test('a fraction of the way is measured by length, round corners', () => {
+    expect(pointAlong(path, 0)).toEqual({ x: 0, y: 0 });
+    expect(pointAlong(path, 0.25)).toEqual({ x: 50, y: 0 });
+    expect(pointAlong(path, 0.75)).toEqual({ x: 100, y: 50 });
+    expect(pointAlong(path, 2)).toEqual({ x: 100, y: 100 });
+  });
+
+  test('a frame centres what it shows, never magnifies past 1:1 and never shrinks past the zoom limit', () => {
+    const small = fitView([{ x: 0, y: 0, w: 100, h: 100 }], 800, 600, 16);
+    expect(small.k).toBe(1);
+    expect((50 - small.x) * small.k).toBe(400);
+    expect((50 - small.y) * small.k).toBe(300);
+    const wide = fitView([{ x: 0, y: 0, w: 800, h: 100 }], 400, 600, 0);
+    expect(wide.k).toBe(0.5);
+    expect(fitView([{ x: 0, y: 0, w: 100000, h: 100 }], 400, 600, 0).k).toBe(0.4);
+  });
+});
