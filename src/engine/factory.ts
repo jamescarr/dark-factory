@@ -3,9 +3,10 @@
  * the items in queues, in work and at outputs. Everything here changes the world only by emitting
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
-import type { ItemType, Quality } from './item';
+import type { Carries, ItemType, Quality } from './item';
 import { QUALITY } from './item';
 import { fits, type PartRow } from './part';
+import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { emit, type World } from './world';
 
 /** Joins an output port to an input port that carries the same thing. */
@@ -15,6 +16,28 @@ export interface Wire {
   readonly fromPort: string;
   readonly to: number;
   readonly toPort: string;
+  /** What the wire carries: the type of both its ports. */
+  readonly carries: Carries;
+  /** Read only when the output's rule is `by condition`; none takes every item. */
+  condition: Condition | null;
+  /** Items that have gone down the wire. */
+  carried: number;
+}
+
+/**
+ * Reads a part or a work wire and sends what it reads to a signal input port, whenever the reading
+ * changes. It never touches an item, a queue or a wire's flow. A part reads as the items it holds
+ * (queued, in work and waiting at its outputs); a wire reads as the items that have gone down it.
+ */
+export interface Tap {
+  readonly id: number;
+  readonly on: 'part' | 'wire';
+  /** The part's or the wire's id. */
+  readonly target: number;
+  readonly to: number;
+  readonly toPort: string;
+  /** The last reading sent; -1 before the first. */
+  sent: number;
 }
 
 export interface Queue {
@@ -28,6 +51,10 @@ export interface Outlet {
   readonly items: number[];
   /** In the order they were drawn: the order `first free` tries them. */
   readonly wires: Wire[];
+  /** Picks the wire for each item when there are several. */
+  rule: RouteRule;
+  /** Under `in turn`: the index of the wire that takes the next item. */
+  turn: number;
 }
 
 export interface Station {
@@ -39,6 +66,10 @@ export interface Station {
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
   last: number;
+  /** Items that have come in over any wire. */
+  received: number;
+  /** The last reading a tap sent to each signal input port. */
+  readonly signals: Map<string, number>;
 }
 
 export function newStation(row: PartRow, t: number): Station {
@@ -46,7 +77,7 @@ export function newStation(row: PartRow, t: number): Station {
   const outlets = new Map<string, Outlet>();
   for (const port of row.ports) {
     if (port.dir === 'in') queues.set(port.name, { items: [], size: port.queue });
-    else outlets.set(port.name, { items: [], wires: [] });
+    else outlets.set(port.name, { items: [], wires: [], rule: 'first free', turn: 0 });
   }
   return {
     row,
@@ -56,6 +87,8 @@ export function newStation(row: PartRow, t: number): Station {
     outlets,
     made: 0,
     last: t,
+    received: 0,
+    signals: new Map(),
   };
 }
 
@@ -66,7 +99,7 @@ export function addWire(world: World, from: number, fromPort: string, to: number
   if (!source || !target || source.carries !== target.carries) return false;
   const outlet = world.stations.get(from)!.outlets.get(fromPort)!;
   if (outlet.wires.some(w => w.to === to && w.toPort === toPort)) return false;
-  const wire: Wire = { id: world.nextWireId++, from, fromPort, to, toPort };
+  const wire: Wire = { id: world.nextWireId++, from, fromPort, to, toPort, carries: source.carries, condition: null, carried: 0 };
   world.wires.set(wire.id, wire);
   outlet.wires.push(wire);
   emit(world, 'edit', { op: 'wire', id: wire.id, from, fromPort, to, toPort });
@@ -76,7 +109,18 @@ export function addWire(world: World, from: number, fromPort: string, to: number
 function detach(world: World, wire: Wire): void {
   world.wires.delete(wire.id);
   const outlet = world.stations.get(wire.from)?.outlets.get(wire.fromPort);
-  if (outlet) outlet.wires.splice(outlet.wires.indexOf(wire), 1);
+  if (outlet) {
+    const at = outlet.wires.indexOf(wire);
+    outlet.wires.splice(at, 1);
+    // The turn stays on the same wire, or on the next one when its wire went.
+    if (at < outlet.turn) outlet.turn -= 1;
+    if (outlet.turn >= outlet.wires.length) outlet.turn = 0;
+  }
+  dropTaps(world, tap => tap.on === 'wire' && tap.target === wire.id);
+}
+
+function dropTaps(world: World, gone: (tap: Tap) => boolean): void {
+  for (const tap of [...world.taps.values()]) if (gone(tap)) world.taps.delete(tap.id);
 }
 
 export function removeWire(world: World, id: number): boolean {
@@ -111,7 +155,59 @@ export function removeStation(world: World, id: number): void {
     emit(world, 'item', { op: 'discarded', id: item, part: id });
   }
   for (const wire of [...world.wires.values()]) if (wire.from === id || wire.to === id) detach(world, wire);
+  dropTaps(world, tap => (tap.on === 'part' && tap.target === id) || tap.to === id);
   world.stations.delete(id);
+}
+
+/** True when the port is an output that carries work, the rule is one of the four and it is not the current one. */
+export function setRule(world: World, id: number, port: string, rule: string): boolean {
+  const station = world.stations.get(id);
+  const outlet = station?.outlets.get(port);
+  const row = station?.row.ports.find(p => p.dir === 'out' && p.name === port);
+  if (!outlet || !row || row.carries === 'signal' || !isRule(rule) || outlet.rule === rule) return false;
+  outlet.rule = rule;
+  outlet.turn = 0;
+  emit(world, 'edit', { op: 'rule', id, port, rule });
+  return true;
+}
+
+/** True when the wire carries work, the condition asks about a known fact and it differs from the current one. */
+export function setCondition(world: World, id: number, condition: Condition | null): boolean {
+  const wire = world.wires.get(id);
+  if (!wire || wire.carries === 'signal' || sameCondition(wire.condition, condition)) return false;
+  if (condition !== null && (!isFact(condition.fact) || !Number.isFinite(condition.value))) return false;
+  wire.condition = condition;
+  if (condition === null) emit(world, 'edit', { op: 'uncondition', wire: id });
+  else emit(world, 'edit', { op: 'condition', wire: id, fact: condition.fact, test: condition.test, value: condition.value });
+  return true;
+}
+
+/** A tap on a part or a work wire, feeding a signal input port. Refused when either end is missing or it repeats a tap. */
+export function addTap(world: World, on: 'part' | 'wire', target: number, to: number, toPort: string): boolean {
+  if (on === 'part' ? !world.stations.has(target) : (world.wires.get(target)?.carries ?? 'signal') === 'signal') return false;
+  const port = world.stations.get(to)?.row.ports.find(p => p.dir === 'in' && p.name === toPort);
+  if (!port || port.carries !== 'signal') return false;
+  for (const tap of world.taps.values()) {
+    if (tap.on === on && tap.target === target && tap.to === to && tap.toPort === toPort) return false;
+  }
+  const tap: Tap = { id: world.nextTapId++, on, target, to, toPort, sent: -1 };
+  world.taps.set(tap.id, tap);
+  emit(world, 'edit', { op: 'tap', id: tap.id, on, target, to, toPort });
+  return true;
+}
+
+export function removeTap(world: World, id: number): boolean {
+  if (!world.taps.delete(id)) return false;
+  emit(world, 'edit', { op: 'untap', id });
+  return true;
+}
+
+/** The items a part holds: queued, in work and waiting at its outputs. */
+export function load(station: Station): number {
+  let held = station.work.length;
+  for (const queue of station.queues.values()) held += queue.items.length;
+  for (const outlet of station.outlets.values()) held += outlet.items.length;
+  return held;
 }
 
 /** A new item, at the end of an output port's line. A change carries its four hidden quality fields. */
@@ -127,6 +223,15 @@ export function makeItem(world: World, part: number, port: string, type: ItemTyp
   }
   world.stations.get(part)!.outlets.get(port)!.items.push(id);
   emit(world, 'item', data);
+  return id;
+}
+
+/** A new item like `of`, with the same type and quality, in no line yet. */
+export function copyItem(world: World, of: number, part: number, port: string): number {
+  const original = world.items.get(of)!;
+  const id = world.nextItemId++;
+  world.items.set(id, { ...original, id });
+  emit(world, 'item', { op: 'copied', id, of, part, port });
   return id;
 }
 
