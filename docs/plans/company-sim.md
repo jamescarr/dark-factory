@@ -143,7 +143,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* defects that escape sit latent in production. Each may fire, with a chance that scales with traffic and a baseline that grows with the number of features. A firing defect opens an incident with five stages (detect, diagnose, mitigate, fix, learn), each with a duration that a part can cut: `monitoring` cuts detect, `rollback` and `feature flags` cut mitigate. Without monitoring an incident is detected through churn. Bigger releases fail more and take longer to diagnose. `respond` is an act, and an open incident waits for it. Add the layout `live` and a `--users <n>` option that pins traffic.
   *Done when:* the same factory and seed with ten times the users has more incidents, and an incident nobody responds to stays open.
   *Proof:* `bun run play --layout live --users 10000 --days 60 --seed 1` prints a larger `incidents:` than `--users 1000`.
-- [ ] **D1 — The incident deck** (after: 11)
+- [x] **D1 — The incident deck** (after: 11)
   *Change:* a deck of outside events, one row each: provider outage, bad dependency, traffic spike, expired certificate, cost spike, flaky CI. The day each lands is drawn from the seed, keyed by day and kind, so a seed always deals the same deck whatever the player builds. A system emits them as events; effects come in bullet 25.
   *Done when:* the same seed deals the same events on the same days under any layout, and another seed deals a different deck.
   *Proof:* `bun run play --days 90 --seed 1` prints the same `outside events:` line twice; `--seed 2` prints a different one.
