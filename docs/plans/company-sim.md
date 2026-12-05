@@ -127,7 +127,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the product is the set of shipped features, each with a true value per segment, a quality and an upkeep cost; shipped means merged until bullet 22 changes it. Segments have a size, needs that start hidden, a price they bear and a patience for defects. A funnel runs from awareness through visit, signup, activation and payment to retention. Nobody signs up until the product covers one segment's minimum needs, and growth stops at the segment's size. The player sets the price, as an input. Subscribers bill monthly as revenue.
   *Done when:* features no segment needs bring no subscribers; one segment's minimum needs bring subscribers up to that segment's size and never past it; a higher price converts fewer.
   *Proof:* `bun run play --layout ship-misfit --days 120 --seed 1` → `subscribers: 0`; `--layout ship-fit` → `subscribers:` and `revenue:` above 0.
-- [ ] **T1 — Triggers, templates and rework loops** (after: 14, 15, 16)
+- [x] **T1 — Triggers, templates and rework loops** (after: 14, 15, 16)
   *Change:* wiring that replaces acts. A dispatch trigger on a `worker` pulls a ticket when a slot is free and runs it from the worker's prompt template, a clarity number below a hand prompt's; `improve template` is an act that raises it. A gate's `failed` port wired back to a `worker` rerolls the change, helped by the precision of the failure report. `merge` takes changes straight from a gate's `done`. Add the layout `loop`.
   *Done when:* a wired dispatch, verify, rework and merge loop ships tickets with no acts, at lower quality than the same tickets prompted by hand.
   *Proof:* `bun run play --layout loop --days 5 --seed 1` → `merged:` above 0 and `acts: 0`.

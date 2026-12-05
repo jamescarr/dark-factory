@@ -6,7 +6,7 @@
 import type { Carries, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
-import { fits, type PartRow } from './part';
+import { fits, stepUp, type PartRow, type SettingRow } from './part';
 import { EFFORT, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { emit, type World } from './world';
@@ -133,12 +133,35 @@ export function removeWire(world: World, id: number): boolean {
   return true;
 }
 
-/** True when the setting exists, `value` is on its grid and differs from the current one. */
+/** True when the setting exists, nothing but an act changes it, `value` is on its grid and differs from the current one. */
 export function setSetting(world: World, id: number, setting: string, value: number): boolean {
   const station = world.stations.get(id);
   const row = station?.row.settings.find(s => s.name === setting);
-  if (!station || !row || !fits(row, value) || station.settings[setting] === value) return false;
+  if (!station || !row || row.act !== undefined || !fits(row, value) || station.settings[setting] === value) return false;
   station.settings[setting] = value;
+  emit(world, 'edit', { op: 'set', id, setting, value });
+  return true;
+}
+
+/** The station and row of a setting that an act raises, when it has room to rise. */
+function raisable(world: World, id: number, setting: string): { station: Station; row: SettingRow } | null {
+  const station = world.stations.get(id);
+  const row = station?.row.settings.find(s => s.name === setting);
+  if (!station || !row || row.act === undefined || !(station.settings[setting]! < row.max)) return null;
+  return { station, row };
+}
+
+/** True when the part has the setting, an act raises it and it is not at its top. */
+export function canRaise(world: World, id: number, setting: string): boolean {
+  return raisable(world, id, setting) !== null;
+}
+
+/** Raises an act's setting one step. False when it cannot rise. */
+export function raiseSetting(world: World, id: number, setting: string): boolean {
+  const found = raisable(world, id, setting);
+  if (!found) return false;
+  const value = stepUp(found.row, found.station.settings[setting]!);
+  found.station.settings[setting] = value;
   emit(world, 'edit', { op: 'set', id, setting, value });
   return true;
 }
@@ -237,7 +260,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 /**
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
  * effort now. `clarity` is how much of the work was written down for the run: a hand prompt
- * passes 1, wiring passes `ROLL.wiredClarity`. Returns the tokens billed.
+ * passes 1, a part's own trigger passes its template's clarity. Returns the tokens billed.
  */
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
   const { row } = station;
