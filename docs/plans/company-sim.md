@@ -91,7 +91,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Engine
 
-- [ ] **K1 — Kernel: world, clock, inputs, replay**
+- [x] **K1 — Kernel: world, clock, inputs, replay**
   *Change:* `src/engine/` (added to `tsconfig.json`): the world state; a tick of one game minute, with days and 30-day months for accounting only; an append-only event log with a digest; inputs (layout edits and player acts, each with its minute) as the only way the outside changes the world; a save that is the seed plus the inputs; a save revision fingerprinted from tuning and part rows, as `RULES` is in `src/sim/game.ts`; registries for parts, systems, acts, bots and layouts; name-keyed draws on `src/sim/rng.ts`; the readings interface, the one place the UI and reports get numbers from; cost and revenue as events any system may emit; the `idle` bot, the `empty` layout, and `bun run play` in `src/cli/play.ts`.
   *Done when:* the same seed and inputs give the same digest on every run and after a replay, and one changed input changes it.
   *Proof:* `bun run play --days 3 --seed 1` → `day: 3` and `replay: match`.

@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/sim", "src/cli", "test"]
+  "include": ["src/sim", "src/engine", "src/cli", "test"]
 }
