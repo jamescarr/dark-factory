@@ -58,9 +58,9 @@ export function drawItem(ctx: CanvasRenderingContext2D, x: number, y: number, ty
   ctx.stroke();
 }
 
-/** The count beside a line, with the bar that closes a full queue. */
+/** The count beside a line, with the bar that closes a full queue. Amber waits, red gave up. */
 export function drawLabel(ctx: CanvasRenderingContext2D, label: Label, theme: Theme, k: number): void {
-  const tone = label.tone === 'waiting' ? theme.amber : theme.muted;
+  const tone = label.tone === 'waiting' ? theme.amber : label.tone === 'failed' ? theme.red : theme.muted;
   if (label.bar) {
     ctx.strokeStyle = tone;
     ctx.lineWidth = 2 / k;

@@ -33,6 +33,10 @@ export interface Incident {
   stage: number;
   /** The minute that stage began. */
   since: number;
+  /** The part working the current stage, when one is; null while it waits for a hand. */
+  responder: number | null;
+  /** The minute that part finishes the stage; meaningful only while `responder` is set. */
+  until: number;
 }
 
 export interface Production {

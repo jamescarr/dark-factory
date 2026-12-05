@@ -4,17 +4,14 @@
  * act names the engine registers, and Prompt is put first.
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
-import { text } from './format';
+import { sentence, text } from './format';
+import { gaveUp } from './items';
 
 /** The verb a player sees first. */
 export const FIRST_VERB = 'prompt';
 
 /** The readings the queue panel shows itself, so the strip does not show them twice. */
 export const HAND_KEYS: Readonly<Record<string, true>> = { 'hours left': true, 'dark days in a row': true };
-
-export function sentence(name: string): string {
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
-}
 
 /** The word on an act's button: the act's first word, in sentence case. */
 export function verb(act: string): string {
@@ -38,6 +35,8 @@ export interface WaitingNote {
   readonly title: string;
   readonly where: string;
   readonly count: number;
+  /** The row holds items whose tank ran dry and who left their part by `gave up`. */
+  readonly gaveUp: boolean;
 }
 
 export function describeWaiting(row: WaitingReading, nameOf: (part: number) => string): WaitingNote {
@@ -45,7 +44,13 @@ export function describeWaiting(row: WaitingReading, nameOf: (part: number) => s
   const head = count === 1 ? `${sentence(row.what)} ${row.ids[0]}` : `${count} ${PLURAL[row.what]}`;
   const state = row.state === '' ? '' : `, ${STATE_WORDS[row.state] ?? row.state}`;
   const where = row.place === 'desk' ? 'Your desk' : row.place === 'production' ? 'Production' : `${nameOf(row.part)}, ${row.port}`;
-  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}`, what: row.what, title: `${head}${state}`, where, count };
+  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}`, what: row.what, title: `${head}${state}`, where, count, gaveUp: gaveUp(row) };
+}
+
+/** What is announced when the items `fresh` of a gave-up `row` have just landed there. */
+export function describeGaveUp(row: WaitingReading, fresh: readonly number[], nameOf: (part: number) => string): string {
+  const what = fresh.length === 1 ? `${sentence(row.what)} ${fresh[0]}` : `${fresh.length} ${PLURAL[row.what]}`;
+  return `${what} gave up at ${nameOf(row.part)}.`;
 }
 
 /** What an act would do if the player took it now: its thing, its part and port, and its minutes. */

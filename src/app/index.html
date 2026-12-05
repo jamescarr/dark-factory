@@ -14,13 +14,29 @@
     <main>
       <header class="top">
         <h1>Dark Factory</h1>
-        <div class="controls" role="group" aria-label="Clock">
+        <div id="clock-controls" class="controls" role="group" aria-label="Clock">
           <button id="pause" type="button" title="Key: Space" aria-keyshortcuts="Space">Pause</button>
           <button id="speed-1" type="button" aria-pressed="true" title="Key: 1" aria-keyshortcuts="1">1x</button>
           <button id="speed-4" type="button" aria-pressed="false" title="Key: 2" aria-keyshortcuts="2">4x</button>
           <button id="speed-16" type="button" aria-pressed="false" title="Key: 3" aria-keyshortcuts="3">16x</button>
         </div>
       </header>
+      <section class="bank" aria-label="Money">
+        <dl id="bank" class="readings bank-readings"></dl>
+        <p id="price-row" class="price">
+          <label for="price">price</label>
+          <input id="price" type="number" inputmode="numeric" />
+          <span>a month</span>
+        </p>
+        <form id="fund-row" class="fund" aria-label="Token budget">
+          <span class="name">root tank</span>
+          <output id="root-level">0 tokens</output>
+          <label for="fund-amount">add</label>
+          <input id="fund-amount" type="number" inputmode="numeric" />
+          <span>tokens</span>
+          <button id="fund" type="submit">Fund</button>
+        </form>
+      </section>
       <section class="strip" aria-label="Readings">
         <p class="clock">
           <span id="clock-day">Day 0</span>
@@ -44,6 +60,11 @@
           <div id="item-tip" class="tip" hidden></div>
           <p id="selection" class="sr-only" role="status"></p>
           <section id="inspector" class="inspector" aria-label="Selected part" tabindex="-1" hidden></section>
+          <section id="end" class="end" role="alertdialog" aria-labelledby="end-title" aria-describedby="end-detail" hidden>
+            <h2 id="end-title"></h2>
+            <p id="end-detail"></p>
+            <button id="restart" type="button">Restart</button>
+          </section>
         </div>
         <section id="queue" class="queue" aria-label="Your queue"></section>
       </div>

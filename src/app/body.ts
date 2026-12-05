@@ -1,9 +1,12 @@
 /**
- * The one routine that draws a part body. It reads the part's row (role and name) and nothing
- * else, so a part added to the catalog is drawn with no change here.
+ * The one routine that draws a part body. It reads the part's row (role and name) and the tank
+ * reading of the part, and nothing else, so a part added to the catalog is drawn with no change here.
  */
 import type { PartRow } from '../engine/part';
+import type { TankReading } from '../engine/readings';
+import { GAUGE, drawGauge } from './gauge';
 import { PART, portPoints, type Point } from './geometry';
+import { share } from './tank';
 
 export interface Theme {
   fill: string;
@@ -14,6 +17,7 @@ export interface Theme {
   magenta: string;
   yellow: string;
   amber: string;
+  red: string;
   mono: string;
 }
 
@@ -30,6 +34,7 @@ export function readTheme(el: Element): Theme {
     magenta: get('--magenta'),
     yellow: get('--yellow'),
     amber: get('--amber'),
+    red: get('--red'),
     mono: get('--mono'),
   };
 }
@@ -44,8 +49,12 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
   return `${text.slice(0, cut)}…`;
 }
 
-/** Draws a body with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel. A selected body has a thick border and an outline around it. */
-export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number, row: PartRow, selected: boolean, theme: Theme, k: number): void {
+/**
+ * Draws a body with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel.
+ * A selected body has a thick border and an outline around it. A part that holds a tank shows its gauge
+ * at the right of the bottom strip, where its work sits.
+ */
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number, row: PartRow, selected: boolean, tank: TankReading | null, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
   ctx.fillRect(x, y, PART.w, PART.h);
   ctx.strokeStyle = selected ? theme.focus : theme.border;
@@ -67,6 +76,16 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
   ctx.font = `11px ${theme.mono}`;
   ctx.textAlign = 'right';
   ctx.fillText(`#${id}`, x + PART.w - PAD, y + 24);
+  ctx.textAlign = 'left';
+  if (!tank) return;
+  const { w, h } = GAUGE.part;
+  const gaugeX = x + PART.w - PAD - w;
+  const gaugeY = y + PART.h - 15;
+  drawGauge(ctx, gaugeX, gaugeY, w, h, share(tank.level, tank.size), theme, k);
+  ctx.fillStyle = theme.muted;
+  ctx.font = `10px ${theme.mono}`;
+  ctx.textAlign = 'right';
+  ctx.fillText('tank', gaugeX - 6, gaugeY + h + 1);
   ctx.textAlign = 'left';
 }
 

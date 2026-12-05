@@ -9,6 +9,7 @@ import { merge } from './merge';
 import { monitoring } from './monitoring';
 import { postmortem } from './postmortem';
 import { production } from './production';
+import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
 import { unitTests } from './unit-tests';
@@ -26,6 +27,7 @@ export const PARTS: readonly PartRow[] = [
   monitoring,
   postmortem,
   production,
+  responder,
   review,
   rollback,
   unitTests,

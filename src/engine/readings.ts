@@ -7,6 +7,7 @@ import { handReadings } from './hand';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES } from './production';
+import { TANK, TANKS } from './tank';
 import type { World } from './world';
 
 export interface Reading {
@@ -139,7 +140,37 @@ export function itemReadings(world: World, id: number): Reading[] {
   }
   if (item.type === 'change') out.push({ key: 'attempt', value: item.attempt }, { key: 'merged', value: item.merged ? 'yes' : 'no' });
   if (item.type === 'release') out.push({ key: 'changes', value: item.changes.length });
+  const tank = itemTankReading(world, id);
+  if (tank) out.push({ key: 'tank', value: tank.level }, { key: 'tank size', value: tank.size });
   return out;
+}
+
+/** Tokens in a tank, and what it holds when full. */
+export interface TankReading {
+  readonly level: number;
+  readonly size: number;
+}
+
+/** A placed part's tank against the `tank` setting that sizes it. Null when no such part is placed or its row holds no tank. */
+export function partTankReading(world: World, id: number): TankReading | null {
+  const size = world.stations.get(id)?.settings[TANK.name];
+  return size === undefined ? null : { level: world.tanks.parts.get(id) ?? 0, size };
+}
+
+/**
+ * An item's tank, against what the parts that filled it poured in: the `tank` setting of each part
+ * that has one, `TANKS.item` for each that drew from the root. Null until a part has filled it, and
+ * for an item that is gone. The size never reads below the level.
+ */
+export function itemTankReading(world: World, id: number): TankReading | null {
+  const tank = world.tanks.items.get(id);
+  if (!tank || tank.fills.size === 0 || !world.items.has(id)) return null;
+  let size = 0;
+  for (const part of tank.fills) {
+    const station = world.stations.get(part);
+    if (station) size += station.settings[TANK.name] ?? TANKS.item;
+  }
+  return { level: tank.level, size: Math.max(size, tank.level) };
 }
 
 /** An item that went down a wire into a queue. */
@@ -233,7 +264,7 @@ function rows(world: World, ids: readonly number[], place: 'desk' | 'held', part
 
 /**
  * Everything that waits for a hand, and where: the desk, then each output nothing is wired to, in
- * placement and port order, then the incidents that are past detection and wait for a response.
+ * placement and port order, then the incidents that are past detection and wait for a response from the player: one a part is working is not listed.
  */
 export function waitingReadings(world: World): WaitingReading[] {
   const out = rows(world, world.hand.desk, 'desk', 0, '');
@@ -244,7 +275,7 @@ export function waitingReadings(world: World): WaitingReading[] {
     }
   }
   for (let stage = 1; stage < STAGES.length; stage++) {
-    const ids = [...world.production.incidents.values()].filter(i => i.stage === stage).map(i => i.id);
+    const ids = [...world.production.incidents.values()].filter(i => i.stage === stage && i.responder === null).map(i => i.id);
     if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, ids });
   }
   return out;

@@ -1,10 +1,10 @@
 /**
- * The readout strip: the clock and one cell per reading the engine returns, in the order it
- * returns them. It names no reading itself apart from the clock's two, so a reading added to the
- * engine shows up here with no change.
+ * The clock and the readout. The readout is one cell per reading it is given, in the order given,
+ * each written with its unit. It names no reading itself, so a reading added to the engine shows up
+ * with no change; the strip adds the clock's two, and the bank line is a second readout.
  */
 import type { Reading } from '../engine/readings';
-import { text } from './format';
+import { written } from './money';
 
 function clockTime(value: number | string): string {
   if (typeof value !== 'number') return String(value);
@@ -17,33 +17,21 @@ interface Cell {
   value: Text;
 }
 
-export class Strip {
+export class Readout {
   private readonly cells: Cell[] = [];
 
-  constructor(
-    private readonly day: HTMLElement,
-    private readonly time: HTMLElement,
-    private readonly list: HTMLElement,
-  ) {}
+  constructor(private readonly list: HTMLElement) {}
 
   render(readings: readonly Reading[]): void {
     let at = 0;
-    for (const { key, value } of readings) {
-      if (key === 'day') {
-        set(this.day, `Day ${text(value)}`);
-        continue;
-      }
-      if (key === 'minute') {
-        set(this.time, clockTime(value));
-        continue;
-      }
-      const shown = text(value);
+    for (const reading of readings) {
+      const shown = written(reading);
       const cell = this.cells[at];
-      if (cell && cell.key === key) {
+      if (cell && cell.key === reading.key) {
         if (cell.value.data !== shown) cell.value.data = shown;
       } else {
         this.drop(at);
-        this.cells.push(this.append(key, shown));
+        this.cells.push(this.append(reading.key, shown));
       }
       at++;
     }
@@ -67,6 +55,28 @@ export class Strip {
     row.append(name, value);
     this.list.append(row);
     return { key, value: node };
+  }
+}
+
+export class Strip {
+  private readonly readout: Readout;
+
+  constructor(
+    private readonly day: HTMLElement,
+    private readonly time: HTMLElement,
+    list: HTMLElement,
+  ) {
+    this.readout = new Readout(list);
+  }
+
+  render(readings: readonly Reading[]): void {
+    const rest: Reading[] = [];
+    for (const reading of readings) {
+      if (reading.key === 'day') set(this.day, `Day ${written(reading)}`);
+      else if (reading.key === 'minute') set(this.time, clockTime(reading.value));
+      else rest.push(reading);
+    }
+    this.readout.render(rest);
   }
 }
 

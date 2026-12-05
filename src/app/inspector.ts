@@ -1,15 +1,17 @@
 /**
  * The inspector: one labelled control per setting of the selected part's row, a number on a grid.
  * A setting that names its values is a select, a short grid is a slider and the rest is a number
- * field. After the settings come the part's ports, from its row: the wires at each, the rule an
- * output picks its wire by, and a way to wire by keyboard. A selected wire shows its two ends and
- * what it takes. It reads rows and readings and names no part, so a row added to the catalog gets
- * its controls with no change here.
+ * field; a setting only an act raises is shown as its value and the act that raises it. A part
+ * that holds a token tank says what is in it. After the settings come the part's ports, from its
+ * row: the wires at each, the rule an output picks its wire by, and a way to wire by keyboard. A
+ * selected wire shows its two ends and what it takes. It reads rows and readings and names no
+ * part, so a row added to the catalog gets its controls with no change here.
  */
 import type { PartRow, SettingRow, PortRow } from '../engine/part';
-import type { Reading } from '../engine/readings';
+import type { Reading, TankReading } from '../engine/readings';
 import { FACTS, ROUTE_RULES, TESTS, isRule, isTest, type Condition, type RouteRule } from '../engine/route';
 import { text } from './format';
+import { verb } from './queue';
 import { onGrid } from './setting';
 import type { PortEnd, PortRef, WireInfo } from './wiring';
 
@@ -34,6 +36,8 @@ export interface InspectorHost {
   setCondition(wire: number, condition: Condition | null): void;
   /** Mark the port a control points at, or none. */
   aim(port: PortRef | null): void;
+  /** What the part's tank holds, or null when it has none. */
+  tank(part: number): TankReading | null;
 }
 
 /** A part (with its row) or a wire. */
@@ -47,6 +51,8 @@ const SLIDER_STEPS = 40;
 export class Inspector {
   /** Puts the current value of each control back, in case an input was refused. */
   private sync: (() => void)[] = [];
+  /** Rewrites the texts that follow the run: what a tank holds, a setting only an act changes. */
+  private live: (() => void)[] = [];
   private current: Selected | null = null;
 
   constructor(
@@ -59,6 +65,7 @@ export class Inspector {
   show(selected: Selected | null): void {
     this.current = selected;
     this.sync = [];
+    this.live = [];
     this.root.replaceChildren();
     this.root.hidden = selected === null;
     if (!selected) return;
@@ -75,6 +82,7 @@ export class Inspector {
     role.className = 'role';
     this.root.append(heading, role);
     row.settings.forEach((setting, i) => this.root.append(this.field(id, setting, `setting-${i}`)));
+    if (this.host.tank(id)) this.root.append(this.holds(id));
     const wires = [...this.host.wires()];
     row.ports.forEach((port, i) => this.root.append(this.port(id, port, i, wires)));
     const remove = document.createElement('button');
@@ -94,6 +102,46 @@ export class Inspector {
     if (!held || this.root.hidden) return;
     (id ? document.getElementById(id) : null)?.focus();
     if (!this.root.contains(document.activeElement)) this.root.focus();
+  }
+
+  /** Brings the texts that follow the run up to date. */
+  render(): void {
+    for (const write of this.live) write();
+  }
+
+  /** What the part's tank holds against its size. */
+  private holds(id: number): HTMLElement {
+    const wrap = this.element('div');
+    const label = this.element('label', 'in tank');
+    const out = this.element('output');
+    out.id = `${this.root.id}-holds`;
+    label.htmlFor = out.id;
+    const write = () => {
+      const tank = this.host.tank(id);
+      const shown = tank ? `${text(tank.level)} of ${text(tank.size)} tokens` : '';
+      if (out.textContent !== shown) out.textContent = shown;
+    };
+    write();
+    this.live.push(write);
+    wrap.append(label, out);
+    return wrap;
+  }
+
+  /** A setting the engine changes only by an act: its value, and what raises it. */
+  private raised(id: number, setting: SettingRow, domId: string): HTMLElement {
+    const wrap = this.element('div');
+    const label = this.element('label', setting.name);
+    const out = this.element('output');
+    out.id = `${this.root.id}-${domId}`;
+    label.htmlFor = out.id;
+    const write = () => {
+      const shown = text(this.value(id, setting));
+      if (out.textContent !== shown) out.textContent = shown;
+    };
+    write();
+    this.live.push(write);
+    wrap.append(label, out, this.element('p', `Raised by ${verb(setting.act!)}.`, 'note'));
+    return wrap;
   }
 
   private element<K extends keyof HTMLElementTagNameMap>(tag: K, content?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -251,6 +299,7 @@ export class Inspector {
   }
 
   private field(id: number, setting: SettingRow, domId: string): HTMLElement {
+    if (setting.act !== undefined) return this.raised(id, setting, domId);
     const wrap = document.createElement('div');
     const label = document.createElement('label');
     label.htmlFor = `${this.root.id}-${domId}`;

@@ -1,0 +1,73 @@
+/**
+ * The money on screen: which readings sit in the bank line, which in the strip, how each is
+ * written with its unit, and what the end of a run says. Pure: readings in, strings out. It names
+ * readings, never a part kind.
+ */
+import type { Reading } from '../engine/readings';
+import { dollars, sentence, text, tokens } from './format';
+
+/** Always in view, in the engine's order. */
+export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
+
+/** Shown first in the strip, in this order, when the engine returns them. */
+const STRIP_FIRST: readonly string[] = ['burn', 'revenue', 'subscribers'];
+
+/** Shown by a control of their own, not in the strip. */
+const OWN_CONTROL: readonly string[] = ['price'];
+
+export function bankReadings(all: readonly Reading[]): Reading[] {
+  return all.filter(r => BANK_KEYS.includes(r.key));
+}
+
+/** Burn, revenue and subscribers, then every other reading in the engine's order; never the bank's or the price. */
+export function stripReadings(all: readonly Reading[]): Reading[] {
+  const first = STRIP_FIRST.flatMap(key => all.filter(r => r.key === key));
+  const rest = all.filter(r => !STRIP_FIRST.includes(r.key) && !BANK_KEYS.includes(r.key) && !OWN_CONTROL.includes(r.key));
+  return [...first, ...rest];
+}
+
+/** A reading's value with its unit. A reading with no unit is written as a plain number or word. */
+export function written({ key, value }: Reading): string {
+  if (typeof value !== 'number') return value;
+  switch (key) {
+    case 'balance':
+    case 'revenue':
+    case 'cost':
+      return dollars(value);
+    case 'burn':
+      return `${dollars(value)} a month`;
+    case 'runway':
+      return value === Infinity ? '\u221e months' : `${text(value)} ${value === 1 ? 'month' : 'months'}`;
+    case 'root tank':
+    case 'reserve tank':
+    case 'part and item tanks':
+    case 'tank spend':
+      return tokens(value);
+    default:
+      return text(value);
+  }
+}
+
+/** The price a subscription costs per month now, or null when the readings do not carry it. */
+export function priceOf(all: readonly Reading[]): number | null {
+  const value = all.find(r => r.key === 'price')?.value;
+  return typeof value === 'number' ? value : null;
+}
+
+export interface Ending {
+  readonly title: string;
+  readonly detail: string;
+}
+
+/** What the end of the run says, or null while it runs. */
+export function ending(all: readonly Reading[]): Ending | null {
+  const get = (key: string) => all.find(r => r.key === key)?.value;
+  const reason = get('ended');
+  if (typeof reason !== 'string' || reason === 'no') return null;
+  const balance = get('balance');
+  const day = get('day');
+  const parts: string[] = [];
+  if (typeof day === 'number') parts.push(`Day ${text(day)}.`);
+  if (typeof balance === 'number') parts.push(`Balance ${dollars(balance)}.`);
+  return { title: sentence(reason), detail: parts.join(' ') };
+}
