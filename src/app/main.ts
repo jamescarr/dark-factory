@@ -4,17 +4,21 @@
  * and replayed on load. Parts are placed, moved, changed and removed, and wired, unwired and given
  * rules, as inputs to that run. `?layout=<name>` opens a headless layout by name, as a run of its
  * own. Items are drawn where they are, and the one a player points at is described from its readings.
+ * The player's queue lists what waits for a hand and offers each act as a verb, taking the first
+ * way the engine says it could be issued now.
  */
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { arrivalReadings, conditionReadings, itemReadings, lineReadings, partReadings, readings, ruleReadings } from '../engine/readings';
+import { actReadings, arrivalReadings, conditionReadings, itemReadings, lineReadings, offerReadings, partReadings, readings, ruleReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { Board, type Pointed, type Selection } from './board';
 import { freeSpot, type Inset } from './geometry';
 import { Inspector } from './inspector';
 import { buildPalette } from './palette';
+import { HAND_KEYS } from './queue';
+import { QueuePanel } from './queue-panel';
 import { loadClock, loadRun, saveClock, saveRun } from './store';
 import { Strip } from './strip';
 import { ItemTip } from './tip';
@@ -76,7 +80,7 @@ function edit(command: Command): boolean {
   persist();
   board.invalidate();
   // A moved part, a changed setting or a changed condition leaves the inspector as it is; anything else may change what it lists.
-  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition') inspector.refresh();
+  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition' && command.type !== 'act') inspector.refresh();
   return true;
 }
 
@@ -207,6 +211,25 @@ const board: Board = new Board(canvas, {
   pointed: point,
 });
 
+const queue = new QueuePanel($('queue'), {
+  acts: () => actReadings(run.world),
+  waiting: () => waitingReadings(run.world),
+  offers: (waiting, part) => offerReadings(run.world, waiting, part),
+  names: () => RULES.acts.keys(),
+  name: nameOf,
+  part: () => (board.selected && 'part' in board.selected ? board.selected.part : null),
+  issue: offer => edit({ type: 'act', act: offer.act, args: offer.args }),
+  stamp: () => `${run.world.t}/${run.inputs.length}`,
+  say,
+});
+
+/** The strip and the queue read one list; the queue shows the hand's two numbers, so the strip does not. */
+function paint(): void {
+  const all = readings(run.world);
+  strip.render(all.filter(r => !HAND_KEYS[r.key]));
+  queue.render(all);
+}
+
 buildPalette($('palette'), RULES.parts.values(), place);
 syncHint();
 if (layout) board.fit();
@@ -268,7 +291,7 @@ function frame(now: number): void {
   }
   if (now - stripAt >= PACE.stripEveryMs) {
     stripAt = now;
-    strip.render(readings(run.world));
+    paint();
     showTip();
   }
   if (now - saveAt >= PACE.saveEveryMs) {
@@ -281,5 +304,5 @@ function frame(now: number): void {
 const clock = loadClock();
 setSpeed(clock.speed);
 setPaused(clock.paused);
-strip.render(readings(run.world));
+paint();
 requestAnimationFrame(frame);

@@ -3,10 +3,11 @@
  * else. The clock, the money and the log live here; each system's own state sits beside them.
  */
 import type { Station, Tap, Wire } from './factory';
-import type { Item } from './item';
+import type { Item, QualityField } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import { PRICE } from './market';
+import { newOutside, type Outside } from './outside';
 import { newProduction, type Production } from './production';
 import type { Rules } from './rules';
 import { newTanks, type Tanks } from './tank';
@@ -40,6 +41,10 @@ export interface World {
   readonly log: EventLog;
   /** What runs for the users: latent defects and open incidents. */
   readonly production: Production;
+  /** What the outside events do: the effects in force and the totals the readings show. */
+  readonly outside: Outside;
+  /** Defect classes that have a permanent check, in the order the checks were written. */
+  readonly permanent: Set<QualityField>;
   /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
   readonly money: { cost: number; revenue: number; tokens: number };
   /** The token tanks: the root and the reserve, the parts' and the items' beneath them. */
@@ -70,6 +75,8 @@ export function newWorld(rules: Rules, seed: number): World {
     hand: newHand(),
     log: new EventLog(),
     production: newProduction(),
+    outside: newOutside(),
+    permanent: new Set(),
     money: { cost: 0, revenue: 0, tokens: 0 },
     tanks: newTanks(),
     price: PRICE.value,

@@ -22,12 +22,14 @@
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
  * start new work. Taps read last and only report; they never touch an item.
  */
+import { flake, halted, takePlant } from '../effect';
 import { discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
-import { ITEM_TYPES, QUALITY, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
-import { look, noted } from '../lens';
+import { PROTECTED } from '../check';
+import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
+import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
-import { ROLL, roll } from '../roll';
+import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
 import { meets } from '../route';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
@@ -48,6 +50,14 @@ interface Tally {
   gateCost: number;
   /** Changes merged, by a part or by hand. */
   merged: number;
+  /** Times an unprotected gate let a change through because its run removed the check. */
+  removed: number;
+  /** Times a protected gate failed a change again because its run tried to remove the check. */
+  blocked: number;
+  /** Tokens billed for runs on changes a gate failed for nothing real. */
+  burned: number;
+  /** Defects of a class with a permanent check that passed a part that runs them. */
+  past: number;
 }
 
 /**
@@ -59,12 +69,22 @@ interface Tally {
 function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
   const item = world.items.get(entry.item);
   if (!item || item.type === 'release') return;
-  const attempt = item.type === 'change' ? item.attempt + 1 : 1;
+  const prior = item.type === 'change' ? item : null;
+  const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need } = item;
-  const report = item.type === 'change' ? item.report : null;
-  const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report });
-  world.items.set(item.id, newChange(item.id, quality, difficulty, attempt, need));
-  const data: Record<string, number | string> = {
+  const report = prior ? prior.report : null;
+  const of: RunOf = { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report };
+  // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
+  const removing = prior !== null && report !== null && removes(world.seed, of);
+  // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
+  const plant = removing ? null : takePlant(world);
+  const rolled = removing ? prior.quality : roll(world.seed, model, of);
+  const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
+  const change = newChange(item.id, quality, difficulty, attempt, need, removing ? report : undefined);
+  const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
+  if (planted) change.planted = planted;
+  world.items.set(item.id, change);
+  const data: Record<string, number | string | boolean> = {
     id: item.id,
     part: id,
     tier: model.tier,
@@ -74,7 +94,9 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     clarity: entry.clarity,
     precision: report?.attempt === attempt - 1 ? report.precision : 0,
     named: report?.attempt === attempt - 1 ? report.fields.join(' ') : '',
+    planted: plant?.field ?? '',
   };
+  if (removing) data.removed = true;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }
@@ -82,10 +104,23 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
 /** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
 function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
   const { row } = station;
-  const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change);
+  const flaky = flake(world, row.lens!);
+  const guard = station.settings[PROTECTED.name];
+  // The report the run removed this gate's check from, when it did.
+  const removing = guard === undefined || !change.removed?.checks?.includes(row.lens!) ? undefined : change.removed;
+  if (removing && guard === 0) {
+    tally.removed += 1;
+    emit(world, 'item', { op: 'check removed', id: change.id, part: id, attempt: change.attempt });
+    return false;
+  }
+  if (removing) tally.blocked += 1;
+  const seen: Look = removing
+    ? { fields: removing.fields, falsePositive: false }
+    : look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate + flaky, change, row.perCheck ? world.permanent : undefined);
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
+  if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
   const before = change.report?.attempt === change.attempt ? change.report : null;
-  const named = noted(change, row.precision, seen);
+  const named = noted(change, row.precision, seen, guard === undefined ? undefined : row.lens!);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
   if (seen.falsePositive && !before) tally.falsePositives += 1;
   const data: Record<string, number | string | boolean> = {
@@ -96,9 +131,21 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
     precision: change.report!.precision,
     falsePositive: seen.falsePositive,
   };
+  if (removing) data.blocked = true;
   for (const field of QUALITY) data[field] = named.has(field);
   emit(world, 'item', data);
   return true;
+}
+
+/**
+ * A change that a gate failed for nothing real is run again: that run bills tokens that went to
+ * nothing. Counted when the run starts, wherever it starts.
+ */
+function burn(world: World, tally: Tally, part: number, id: number): void {
+  const station = world.stations.get(part);
+  const item = world.items.get(id);
+  if (!station?.row.model || item?.type !== 'change' || item.report?.attempt !== item.attempt || item.report.fields.length > 0) return;
+  tally.burned += terms(station.row, station.settings[EFFORT.name] ?? EFFORT.value).tokens;
 }
 
 function finish(world: World, id: number, station: Station, tally: Tally): void {
@@ -122,6 +169,9 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     const outlet = station.outlets.get(port);
     outlet?.items.push(entry.item);
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
+    if (change && !failed && row.perCheck) {
+      for (const field of world.permanent) if (defective(change.quality, field)) tally.past += 1;
+    }
     let merged = false;
     if (change && !failed && row.merges && !change.merged) {
       merged = true;
@@ -285,19 +335,24 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0 }),
-  on(_world, tally, event) {
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0 }),
+  on(world, tally, event) {
     switch (event.kind) {
       case 'item':
         if (event.data.op === 'merged') tally.merged += 1;
+        else if (event.data.op === 'started') burn(world, tally, event.data.part as number, event.data.id as number);
     }
   },
   tick(world, tally) {
     refill(world);
-    for (const [id, station] of world.stations) finish(world, id, station, tally);
+    for (const [id, station] of world.stations) {
+      // A halted part's work waits where it is: its clock does not run.
+      if (halted(world, station)) for (const entry of station.work) entry.until += 1;
+      else finish(world, id, station, tally);
+    }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
-      if (backedUp(station)) continue;
+      if (backedUp(station) || halted(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
     }
@@ -310,5 +365,9 @@ export const flow: System<Tally> = {
     { key: 'false positives', value: tally.falsePositives },
     { key: 'gate cost', value: tally.gateCost },
     { key: 'merged', value: tally.merged },
+    { key: 'checks removed', value: tally.removed },
+    { key: 'removals blocked', value: tally.blocked },
+    { key: 'tokens burned by false positives', value: tally.burned },
+    { key: 'defects past a permanent check', value: tally.past },
   ],
 };

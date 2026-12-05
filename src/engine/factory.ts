@@ -64,7 +64,7 @@ export interface Station {
   readonly row: PartRow;
   readonly settings: Record<string, number>;
   readonly queues: Map<string, Queue>;
-  readonly work: { readonly item: number; readonly until: number; readonly effort: number; readonly clarity: number }[];
+  readonly work: { readonly item: number; until: number; readonly effort: number; readonly clarity: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -273,7 +273,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
-  const { minutes, tokens } = terms(row, effort);
+  const { minutes, tokens } = terms(row, effort, world.permanent.size);
   station.work.push({ item, until: world.t + minutes, effort, clarity });
   emit(world, 'item', { op: 'started', id: item, part: id });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);

@@ -1,0 +1,235 @@
+/**
+ * The player's queue: the act in hand with its time left and what is queued behind it, the hours
+ * left today and the dark-day streak, one button per act, and everything that waits for a hand and
+ * where. A button takes the first way its act could be issued now, from the engine's offers; the
+ * thing chosen in the list, and the part chosen on the board, narrow that. It names no act but the
+ * first verb and no part kind. The buttons are built once and kept, so a click never lands on a
+ * node that was swapped under it, and every text node is written only when it changes.
+ */
+import type { ActReading, OfferReading, Reading, Waiting, WaitingReading } from '../engine/readings';
+import { text } from './format';
+import { describeHand, describeOffer, describeWaiting, refused, sentence, verb, verbOrder, type WaitingNote } from './queue';
+
+export interface QueueHost {
+  acts(): readonly ActReading[];
+  waiting(): readonly WaitingReading[];
+  offers(waiting: readonly WaitingReading[], part: number | null): readonly OfferReading[];
+  /** Every act's name, in the registry's order. */
+  names(): Iterable<string>;
+  /** What a part is called on screen. */
+  name(part: number): string;
+  /** The part chosen on the board, or none. */
+  part(): number | null;
+  /** Issue the act; true when the run took it. */
+  issue(offer: OfferReading): boolean;
+  /** Changes whenever the run, or what the player has chosen in it, changes. */
+  stamp(): string;
+  /** Announce to a screen reader. */
+  say(text: string): void;
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** One shape per kind of thing, so the mark says what it is without its color. Typed by kind, so a new kind cannot ship without one. */
+const MARKS: Record<Waiting, (el: SVGElement) => void> = {
+  ticket: el => el.append(shape('rect', { x: '1.5', y: '1.5', width: '7', height: '7' })),
+  change: el => el.append(shape('path', { d: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z' })),
+  release: el => el.append(shape('path', { d: 'M5 0.5 L9.5 9 L0.5 9 Z' })),
+  incident: el => el.append(shape('circle', { cx: '5', cy: '5', r: '4' })),
+};
+
+function shape(tag: string, attrs: Record<string, string>): SVGElement {
+  const el = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+  return el;
+}
+
+function mark(what: Waiting): SVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 10 10');
+  svg.setAttribute('width', '10');
+  svg.setAttribute('height', '10');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', `mark mark-${what}`);
+  MARKS[what](svg);
+  return svg;
+}
+
+interface Line {
+  readonly key: string;
+  readonly item: HTMLLIElement;
+  readonly button: HTMLButtonElement;
+  readonly title: Text;
+  readonly where: Text;
+}
+
+interface Verb {
+  readonly act: string;
+  readonly button: HTMLButtonElement;
+  /** What the button says it would do now; empty before the first render. */
+  label: string;
+  offer: OfferReading | null;
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, content?: string, className?: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (content !== undefined) el.textContent = content;
+  if (className) el.className = className;
+  return el;
+}
+
+function setText(node: Text, value: string): void {
+  if (node.data !== value) node.data = value;
+}
+
+export class QueuePanel {
+  private readonly verbs: Verb[] = [];
+  private readonly lines = new Map<string, Line>();
+  private order = '';
+  private readonly list = element('ul', undefined, 'waiting');
+  private readonly empty = element('p', 'Nothing waits for you.', 'empty');
+  private readonly count = document.createTextNode('');
+  private readonly detail = element('p', undefined, 'detail');
+  private readonly now = document.createTextNode('');
+  private readonly next = document.createTextNode('');
+  private readonly hours = document.createTextNode('');
+  private readonly dark = document.createTextNode('');
+  /** The key of the row the player chose to act on, or none. */
+  private chosen: string | null = null;
+  private shown = '';
+  private last: readonly Reading[] = [];
+
+  constructor(
+    private readonly root: HTMLElement,
+    private readonly host: QueueHost,
+  ) {
+    const hand = element('dl', undefined, 'hand');
+    for (const [name, node] of [['In hand', this.now], ['Next', this.next], ['Hours left today', this.hours], ['Dark days in a row', this.dark]] as const) {
+      const row = element('div');
+      const value = element('dd');
+      value.append(node);
+      row.append(element('dt', name), value);
+      hand.append(row);
+    }
+    const buttons = element('div', undefined, 'verbs');
+    buttons.setAttribute('role', 'group');
+    buttons.setAttribute('aria-label', 'Acts');
+    for (const act of verbOrder(host.names())) {
+      const button = element('button', verb(act));
+      button.type = 'button';
+      button.id = `${root.id}-act-${act.replace(/ /g, '-')}`;
+      button.setAttribute('aria-disabled', 'true');
+      const entry: Verb = { act, button, label: '', offer: null };
+      button.addEventListener('click', () => this.press(entry));
+      const describe = () => (this.detail.textContent = entry.label);
+      const clear = () => (this.detail.textContent = '');
+      button.addEventListener('mouseenter', describe);
+      button.addEventListener('focus', describe);
+      button.addEventListener('mouseleave', clear);
+      button.addEventListener('blur', clear);
+      this.verbs.push(entry);
+      buttons.append(button);
+    }
+    const heading = element('h3', 'Waiting for you');
+    const total = element('span', undefined, 'waiting');
+    total.append(this.count);
+    heading.append(' ', total);
+    this.detail.setAttribute('aria-hidden', 'true');
+    root.replaceChildren(element('h2', 'Your queue'), hand, buttons, this.detail, heading, this.list, this.empty);
+  }
+
+  /** Draw again from `readings` when the run, or what the player has chosen, changed. */
+  render(readings: readonly Reading[]): void {
+    this.last = readings;
+    const stamp = `${this.host.stamp()}|${this.chosen ?? ''}|${this.host.part() ?? ''}`;
+    if (stamp === this.shown) return;
+    this.shown = stamp;
+    const get = (key: string) => readings.find(r => r.key === key)?.value;
+    const hours = get('hours left');
+    const dark = get('dark days in a row');
+    if (typeof hours === 'number') setText(this.hours, `${text(hours)} h`);
+    if (typeof dark === 'number') setText(this.dark, `${text(dark)} ${dark === 1 ? 'day' : 'days'}`);
+    const hand = describeHand(this.host.acts());
+    setText(this.now, hand.now);
+    setText(this.next, hand.next);
+
+    const waiting = this.host.waiting();
+    const notes = waiting.map(row => describeWaiting(row, part => this.host.name(part)));
+    if (this.chosen !== null && !notes.some(n => n.key === this.chosen)) this.chosen = null;
+    this.rows(notes);
+    setText(this.count, String(notes.reduce((sum, n) => sum + n.count, 0)));
+    this.offers(waiting, notes);
+  }
+
+  /** Reconcile the list of what waits: elements are kept by key and written only when their words change. */
+  private rows(notes: readonly WaitingNote[]): void {
+    const keys = notes.map(n => n.key);
+    this.empty.hidden = notes.length > 0;
+    this.list.hidden = notes.length === 0;
+    for (const note of notes) {
+      let line = this.lines.get(note.key);
+      if (!line) {
+        line = this.line(note);
+        this.lines.set(note.key, line);
+      }
+      setText(line.title, note.title);
+      setText(line.where, note.where);
+      const pressed = String(note.key === this.chosen);
+      if (line.button.getAttribute('aria-pressed') !== pressed) line.button.setAttribute('aria-pressed', pressed);
+    }
+    const order = keys.join('\n');
+    if (order === this.order) return;
+    this.order = order;
+    const focus = document.activeElement;
+    for (const key of [...this.lines.keys()]) if (!keys.includes(key)) this.lines.delete(key);
+    this.list.replaceChildren(...keys.map(key => this.lines.get(key)!.item));
+    if (focus instanceof HTMLElement && this.root.contains(focus) && document.activeElement !== focus && focus.isConnected) focus.focus();
+  }
+
+  private line(note: WaitingNote): Line {
+    const item = element('li');
+    const button = element('button');
+    const title = document.createTextNode('');
+    const where = document.createTextNode('');
+    const name = element('span', undefined, 'what');
+    const place = element('span', undefined, 'where');
+    name.append(title);
+    place.append(where);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', 'false');
+    button.append(mark(note.what), name, place);
+    button.addEventListener('click', () => {
+      this.chosen = this.chosen === note.key ? null : note.key;
+      this.render(this.last);
+    });
+    item.append(button);
+    return { key: note.key, item, button, title, where };
+  }
+
+  /** Each act's button says what it would do now, or that it cannot be taken. */
+  private offers(waiting: readonly WaitingReading[], notes: readonly WaitingNote[]): void {
+    const rows = this.chosen === null ? waiting : waiting.filter((_, i) => notes[i]!.key === this.chosen);
+    const offers = new Map(this.host.offers(rows, this.host.part()).map(o => [o.act, o]));
+    for (const entry of this.verbs) {
+      const offer = offers.get(entry.act) ?? null;
+      entry.offer = offer;
+      const label = offer ? describeOffer(offer, waiting, part => this.host.name(part)) : refused(entry.act);
+      if (label !== entry.label) {
+        entry.label = label;
+        entry.button.title = label;
+        entry.button.setAttribute('aria-label', label);
+        if (document.activeElement === entry.button || entry.button.matches(':hover')) this.detail.textContent = label;
+      }
+      const disabled = String(offer === null);
+      if (entry.button.getAttribute('aria-disabled') !== disabled) entry.button.setAttribute('aria-disabled', disabled);
+    }
+  }
+
+  private press(entry: Verb): void {
+    const offer = entry.offer;
+    if (!offer || entry.button.getAttribute('aria-disabled') === 'true') return;
+    if (!this.host.issue(offer)) return;
+    this.host.say(`${sentence(offer.act)} queued.`);
+    this.render(this.last);
+  }
+}

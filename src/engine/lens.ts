@@ -22,11 +22,26 @@ function keysOf(lens: string) {
   return found;
 }
 
-/** What `lens` sees in `change`'s current attempt, for a part with these rates. */
-export function look(seed: number, lens: string, catchRates: Quality, falsePositiveRate: number, change: Change): Look {
+/**
+ * What `lens` sees in `change`'s current attempt, for a part with these rates. A defective field in
+ * `sure` is seen without a draw: a permanent check never misses its class. A defect the outside
+ * planted is never seen by the lens it is unseen by, whatever the rates.
+ */
+export function look(
+  seed: number,
+  lens: string,
+  catchRates: Quality,
+  falsePositiveRate: number,
+  change: Change,
+  sure?: ReadonlySet<QualityField>,
+): Look {
   const key = keysOf(lens);
+  const blind = change.planted?.unseenBy === lens ? change.planted.field : null;
   const fields = QUALITY.filter(
-    (field, i) => defective(change.quality, field) && draw(seed, key.catch, change.id, change.attempt, i) < catchRates[field],
+    (field, i) =>
+      field !== blind &&
+      defective(change.quality, field) &&
+      (sure?.has(field) === true || draw(seed, key.catch, change.id, change.attempt, i) < catchRates[field]),
   );
   if (fields.length > 0) return { fields, falsePositive: false };
   return { fields, falsePositive: draw(seed, key.flake, change.id, change.attempt) < falsePositiveRate };
@@ -34,16 +49,20 @@ export function look(seed: number, lens: string, catchRates: Quality, falsePosit
 
 /**
  * Writes what a look saw into the change's failure report for its current attempt: the report
- * grows by the fields seen and keeps the best precision of those who wrote it. Returns the fields
+ * grows by the fields seen and keeps the best precision of those who wrote it. `check` is the lens
+ * of a gate that has a `protected paths` setting, and joins the report's checks. Returns the fields
  * the report now names.
  */
-export function noted(change: Change, precision: number, seen: Look): ReadonlySet<QualityField> {
+export function noted(change: Change, precision: number, seen: Look, check?: string): ReadonlySet<QualityField> {
   const before = change.report?.attempt === change.attempt ? change.report : null;
   const named = new Set([...(before?.fields ?? []), ...seen.fields]);
+  const checks = [...(before?.checks ?? [])];
+  if (check !== undefined && !checks.includes(check)) checks.push(check);
   change.report = {
     attempt: change.attempt,
     precision: Math.max(before?.precision ?? 0, precision),
     fields: QUALITY.filter(field => named.has(field)),
+    ...(checks.length > 0 ? { checks } : {}),
   };
   return named;
 }

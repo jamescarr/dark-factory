@@ -5,6 +5,7 @@
 import { EVERY, FIRES } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
+import { PROTECTED } from './check';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
 
@@ -48,6 +49,8 @@ export interface ModelRow {
   readonly tier: string;
   /** The difficulty, in [0, 1], up to which a run gets the full mean; above it the mean falls. */
   readonly reach: number;
+  /** Who serves the model. An outage of a provider stops every run on its rows. */
+  readonly provider: string;
 }
 
 export interface PartRow {
@@ -81,6 +84,8 @@ export interface PartRow {
   readonly deploys: boolean;
   /** Takes the releases that reach it live: what it receives is what runs for the users. */
   readonly serves: boolean;
+  /** The users a part that serves can take at once. A traffic spike that carries traffic past the headroom of what serves the users is an outage. */
+  readonly headroom: number;
   /** While the part is placed, the share of an incident stage's time left, by stage name. A part of the same kind placed twice cuts no more. */
   readonly cuts: Readonly<Record<string, number>>;
   readonly settings: readonly SettingRow[];
@@ -88,6 +93,10 @@ export interface PartRow {
   readonly scripted: boolean;
   /** The model that does the work, for a part whose runs are dice rolls. */
   readonly model: ModelRow | null;
+  /** Runs the factory's permanent checks: sure to catch a class that has one, and each check adds this much time and cost to every item it works. */
+  readonly perCheck: { readonly time: number; readonly cost: number } | null;
+  /** While placed, turns every incident that closes into a permanent check for its defect class. */
+  readonly learns: boolean;
 }
 
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
@@ -109,10 +118,13 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     drops: false,
     deploys: false,
     serves: false,
+    headroom: 0,
     cuts: {},
     settings: [],
     scripted: false,
     model: null,
+    perCheck: null,
+    learns: false,
     ...spec,
   };
 }
@@ -170,6 +182,17 @@ export function checkRow(row: PartRow): void {
   }
   const template = settings.get(TEMPLATE.name);
   if (template && !(template.min > 0 && template.max < 1)) bad(`a ${TEMPLATE.name} runs below a hand prompt's clarity`);
+  const protectedPaths = settings.get(PROTECTED.name);
+  if (protectedPaths) {
+    if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${PROTECTED.name} setting`);
+    if (protectedPaths.min !== PROTECTED.min || protectedPaths.max !== PROTECTED.max || protectedPaths.step !== PROTECTED.step) {
+      bad(`${PROTECTED.name} runs from ${PROTECTED.min} to ${PROTECTED.max} in steps of ${PROTECTED.step}`);
+    }
+  }
+  if (row.perCheck) {
+    if (row.lens === null) bad('a part that runs permanent checks has a lens');
+    if (!(row.perCheck.time >= 0 && row.perCheck.cost >= 0)) bad('a permanent check adds time and cost of at least 0');
+  }
   if (row.scripted) {
     for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
@@ -193,8 +216,11 @@ export function checkRow(row: PartRow): void {
     if (row.deploys) bad('a part that serves does not also deploy');
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'release')) bad('a part that serves takes releases');
   }
+  if (row.headroom > 0 && !row.serves) bad('only a part that serves has headroom');
+  if (!(row.headroom >= 0) || !Number.isFinite(row.headroom)) bad('headroom is a number of users of at least 0');
   if (row.model) {
-    const { reach } = row.model;
+    const { reach, provider } = row.model;
+    if (!provider) bad('a model has a provider');
     if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
     const effort = settings.get(EFFORT.name);
     if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {

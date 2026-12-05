@@ -108,6 +108,7 @@ describe('costs that arrive with scale', () => {
       bot: BOTS.find(b => b.name === 'idle')!,
       days: 360,
       seed: 1,
+      deck: false,
     });
     const prefix = 'burn by month: ';
     const burn = lines.find(l => l.startsWith(prefix))!.slice(prefix.length).split(', ').map(Number);

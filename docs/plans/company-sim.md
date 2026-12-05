@@ -70,7 +70,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* items drawn where they are: moving on wires, queued at inputs, in work, and held at an unwired output. Hover or focus shows what a player may know of an item. A full queue reads as full. `?layout=<name>` opens a headless layout by name.
   *Done when:* `?layout=unwired` shows items piling up at the unwired output after one game day.
   *Proof:* PR body shows that board.
-- [ ] **U6 — The player's queue and the acts** (after: 5, 17)
+- [x] **U6 — The player's queue and the acts** (after: 5, 17)
   *Change:* a queue panel listing everything that waits for a hand and where; acts as verbs on items and parts, with Prompt the first verb on screen; the act in progress with its time left; hours left today; the dark-day streak.
   *Done when:* starting from the empty board, a player ships one change with the UI alone: place a `worker`, write a ticket, prompt, read the result, merge.
   *Proof:* PR body shows those five steps, one screenshot each.
@@ -149,7 +149,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a deck of outside events, one row each: provider outage, bad dependency, traffic spike, expired certificate, cost spike, flaky CI. The day each lands is drawn from the seed, keyed by day and kind, so a seed always deals the same deck whatever the player builds. A system emits them as events; effects come in bullet 25.
   *Done when:* the same seed deals the same events on the same days under any layout, and another seed deals a different deck.
   *Proof:* `bun run play --days 90 --seed 1` prints the same `outside events:` line twice; `--seed 2` prints a different one.
-- [ ] **D2 — Outside events land as incidents** (after: 23, 24)
+- [x] **D2 — Outside events land as incidents** (after: 23, 24)
   *Change:* each deck event gets its effect and enters the incident lifecycle. A provider outage stops runs on that provider's `worker` rows until it ends. A bad dependency plants a defect that review on the same model's lens cannot see. A traffic spike multiplies traffic and becomes an outage past production's headroom. An expired certificate takes production down until someone responds. A cost spike bills the ledger. Flaky CI raises the integration suite's false positive rate for a while. Add a `--no-deck` option.
   *Done when:* a run with the deck has more incidents than the same run with `--no-deck`, every kind moves at least one summary line, and an event nobody responds to keeps costing.
   *Proof:* `bun run play --layout live --days 90 --seed 1` prints a larger `incidents:` than the same command with `--no-deck`.
@@ -161,11 +161,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a `responder` part. An alert from `monitoring`, arriving on a signal wire, triggers it; it works an incident's stages in the player's place and draws tokens from the reserve tank. With the reserve empty nobody responds and the incident waits for the player. Add the layout `live-responder`.
   *Done when:* with `monitoring` wired to a `responder` and a funded reserve, incidents close with no acts; with the reserve empty they wait for the player.
   *Proof:* `bun run play --layout live-responder --days 90 --seed 1` → `incidents closed:` above 0 and `acts: 0`.
-- [ ] **P4 — Postmortems, flaky checks and protected paths** (after: 23)
+- [x] **P4 — Postmortems, flaky checks and protected paths** (after: 23)
   *Change:* a `postmortem` part turns a closed incident into a permanent check: that defect class stops escaping, and the integration suite takes longer and costs more from then on. A false positive bounces a good change and burns its tokens. A simulated run can get past a gate by removing the failing check instead of the fault, which is a hidden flag on the change; a gate's `protected paths` setting prevents it. Add the layouts `live-postmortem`, `loop-unprotected` and `loop-protected`.
   *Done when:* after a postmortem the same defect class stops reaching production and each change costs more to check; with protected paths off some changes pass a gate with the fault still in them, and with it on none do.
   *Proof:* `bun run play --layout loop-unprotected --days 30 --seed 1` → `checks removed:` above 0; `--layout loop-protected` → `checks removed: 0`.
-- [ ] **P5 — DORA from the event log** [lite] (after: 23)
+- [x] **P5 — DORA from the event log** [lite] (after: 23)
   *Change:* lead time, deploy frequency, change failure rate and time to restore, computed from the event log alone, as readings and summary lines. Add the layout `deploy-every-2-days`.
   *Done when:* halving deploy frequency on the same factory and seed raises time to restore.
   *Proof:* `bun run play --layout deploy-every-2-days --days 90 --seed 1` prints a larger `time to restore:` than `--layout deploy-nightly`.

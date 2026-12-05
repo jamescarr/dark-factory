@@ -57,6 +57,8 @@ export function deckOf(rows: readonly OutsideRow[]): System<DeckState> {
       const minute = minuteOfDay(world.t);
       while (state.next < state.due.length && state.due[state.next]!.minute <= minute) {
         const landing = state.due[state.next++]!;
+        // The deal does not depend on the switch: with the deck off the day is dealt and nothing lands.
+        if (!world.outside.dealt) continue;
         state.landed.push(landing);
         emit(world, 'outside', { event: landing.kind });
       }

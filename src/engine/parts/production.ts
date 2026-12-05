@@ -7,4 +7,5 @@ export const production = partRow({
   ports: [{ name: 'in', dir: 'in', carries: 'release', queue: 4 }],
   rent: 50,
   serves: true,
+  headroom: 500,
 });
