@@ -3,11 +3,16 @@
  * rows: how long a part works, how many items it works at once, what a queue holds, where an
  * output's wires lead. Nothing here names a part kind.
  *
+ * A part with a lens looks at each change it finishes (see `lens.ts`): a change with a defect the
+ * lens caught leaves by `failed` with a failure report; any other leaves by `done`. A part that
+ * merges marks each change it finishes merged, once.
+ *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires, then parts start new work.
  */
 import { heldForPlayer, makeItem, type Outlet, type Station } from '../factory';
-import { ITEM_TYPES, QUALITY, type Quality } from '../item';
+import { ITEM_TYPES, QUALITY, type Change, type Quality } from '../item';
+import { look } from '../lens';
 import { cost } from '../money';
 import type { System } from '../system';
 import { emit, type World } from '../world';
@@ -18,9 +23,45 @@ function backedUp(station: Station): boolean {
   return false;
 }
 
-function finish(world: World, id: number, station: Station): void {
-  const { work } = station;
-  const done = station.outlets.get('done');
+interface Tally {
+  /** Changes a gate failed for a defect it caught, counted once per attempt however many gates caught it. */
+  caught: number;
+  /** Changes with nothing caught that a lens failed anyway. */
+  falsePositives: number;
+  /** What gates billed for starting work. */
+  gateCost: number;
+  merged: number;
+}
+
+/** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
+function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
+  const { row } = station;
+  const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change);
+  if (seen.fields.length === 0 && !seen.falsePositive) return false;
+  const before = change.report?.attempt === change.attempt ? change.report : null;
+  const named = new Set([...(before?.fields ?? []), ...seen.fields]);
+  change.report = {
+    attempt: change.attempt,
+    precision: Math.max(before?.precision ?? 0, row.precision),
+    fields: QUALITY.filter(field => named.has(field)),
+  };
+  if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
+  if (seen.falsePositive && !before) tally.falsePositives += 1;
+  const data: Record<string, number | string | boolean> = {
+    op: 'caught',
+    id: change.id,
+    part: id,
+    attempt: change.attempt,
+    precision: change.report.precision,
+    falsePositive: seen.falsePositive,
+  };
+  for (const field of QUALITY) data[field] = named.has(field);
+  emit(world, 'item', data);
+  return true;
+}
+
+function finish(world: World, id: number, station: Station, tally: Tally): void {
+  const { work, row } = station;
   for (let i = 0; i < work.length; ) {
     const entry = work[i]!;
     if (entry.until > world.t) {
@@ -28,8 +69,17 @@ function finish(world: World, id: number, station: Station): void {
       continue;
     }
     work.splice(i, 1);
-    done?.items.push(entry.item);
-    emit(world, 'item', { op: 'out', id: entry.item, part: id, port: 'done' });
+    const item = world.items.get(entry.item);
+    const change = item?.type === 'change' ? item : null;
+    const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
+    const port = failed ? 'failed' : 'done';
+    station.outlets.get(port)?.items.push(entry.item);
+    emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
+    if (change && !failed && row.merges && !change.merged) {
+      change.merged = true;
+      tally.merged += 1;
+      emit(world, 'item', { op: 'merged', id: change.id, part: id });
+    }
   }
 }
 
@@ -59,7 +109,7 @@ function emitScripted(world: World, id: number, station: Station): void {
   station.last = world.t;
 }
 
-function start(world: World, id: number, station: Station): void {
+function start(world: World, id: number, station: Station, tally: Tally): void {
   const { row, work, queues } = station;
   while (work.length < row.capacity) {
     const queue = [...queues.values()].find(q => q.items.length > 0);
@@ -68,20 +118,27 @@ function start(world: World, id: number, station: Station): void {
     work.push({ item, until: world.t + row.time });
     emit(world, 'item', { op: 'started', id: item, part: id });
     if (row.cost > 0) cost(world, row.account, row.cost, row.kind);
+    if (row.role === 'gate') tally.gateCost += row.cost;
   }
 }
 
-export const flow: System<null> = {
+export const flow: System<Tally> = {
   name: 'flow',
-  init: () => null,
-  tick(world) {
-    for (const [id, station] of world.stations) finish(world, id, station);
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0 }),
+  tick(world, tally) {
+    for (const [id, station] of world.stations) finish(world, id, station, tally);
     for (const [id, station] of world.stations) for (const outlet of station.outlets.values()) push(world, id, outlet);
     for (const [id, station] of world.stations) {
       if (backedUp(station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
-      start(world, id, station);
+      start(world, id, station, tally);
     }
   },
-  readings: world => [{ key: 'held for player', value: `${heldForPlayer(world)} of ${world.items.size}` }],
+  readings: (world, tally) => [
+    { key: 'held for player', value: `${heldForPlayer(world)} of ${world.items.size}` },
+    { key: 'caught', value: tally.caught },
+    { key: 'false positives', value: tally.falsePositives },
+    { key: 'gate cost', value: tally.gateCost },
+    { key: 'merged', value: tally.merged },
+  ],
 };

@@ -7,6 +7,7 @@ import type { Act } from './act';
 import { CLOCK } from './clock';
 import { fingerprint } from './draw';
 import { HAND } from './hand';
+import { DEFECT } from './item';
 import { checkRow, type PartRow } from './part';
 import type { AnySystem } from './system';
 
@@ -46,6 +47,7 @@ export function makeRules(registries: Registries): Rules {
       JSON.stringify([
         CLOCK,
         HAND,
+        DEFECT,
         parts,
         systems.map(s => [s.name, s.tuning ?? null]),
         acts.map(a => [a.name, a.tuning ?? null]),
