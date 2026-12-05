@@ -15,8 +15,8 @@ export const postmortems: System<null> = {
   on(world, _state, event) {
     switch (event.kind) {
       case 'incident': {
-        // An incident an outside event opened has no defect class to learn from.
-        if (event.data.op !== 'closed' || event.data.outside !== undefined) return;
+        // An incident an outside event opened, or a crashed deploy, has no defect class to learn from.
+        if (event.data.op !== 'closed' || typeof event.data.field !== 'string') return;
         const field = event.data.field as QualityField;
         if (world.permanent.has(field)) return;
         for (const [part, station] of world.stations) {

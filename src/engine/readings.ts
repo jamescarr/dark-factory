@@ -387,14 +387,14 @@ export function incidentReadings(world: World): IncidentReading[] {
   const out: IncidentReading[] = [];
   for (const incident of world.production.incidents.values()) {
     const minutes = stageMinutes(world, incident);
-    const diagnosed = incident.stage > STAGES.indexOf('diagnose');
+    const carried = incident.stage > STAGES.indexOf('diagnose') ? (incident.defect ?? incident.crash) : null;
     out.push({
       id: incident.id,
       stage: STAGES[incident.stage]!,
       event: incident.outside ?? '',
       inForce: world.outside.effects.has(incident.id),
-      release: diagnosed && incident.defect ? incident.defect.release : 0,
-      changes: diagnosed && incident.defect ? incident.defect.size : 0,
+      release: carried?.release ?? 0,
+      changes: carried?.size ?? 0,
       age: world.t - incident.opened,
       minutes,
       ...whoOf(world, incident, minutes),

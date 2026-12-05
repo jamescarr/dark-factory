@@ -7,9 +7,10 @@
  * an incident. Its first stage, detect, ends by itself: a part that cuts detect finds it sooner,
  * and with none it is found through churn, which takes the full stage. Every other stage waits for
  * the `respond` act or for a part that responds (see `response.ts`), so an incident nobody responds to
- * stays open.
+ * stays open. Every incident that opens, a crashed deploy's and an outside event's too, is counted in
+ * the month it opened in, for `incidents by month`.
  */
-import { CLOCK, dayOf, minuteOfDay } from '../clock';
+import { CLOCK, dayOf, minuteOfDay, monthOf } from '../clock';
 import { draw, drawKey } from '../draw';
 import { INCIDENT_TUNING, advance, cutter, fireChance, open, stageMinutes, trafficOf } from '../incident';
 import { QUALITY, defective } from '../item';
@@ -26,6 +27,14 @@ interface Dealt {
   /** Today's firings in minute order. */
   due: { readonly minute: number; readonly defect: Defect }[];
   next: number;
+  /** Incidents opened in each calendar month, by how many whole months had passed. */
+  readonly months: number[];
+}
+
+/** One count for every month begun, oldest first; `none` before the first minute has run. */
+function byMonth(t: number, months: readonly number[]): string {
+  if (t === 0) return 'none';
+  return Array.from({ length: monthOf(t - 1) + 1 }, (_, month) => months[month] ?? 0).join(', ');
 }
 
 function deal(world: World, day: number): Dealt['due'] {
@@ -45,8 +54,8 @@ function deal(world: World, day: number): Dealt['due'] {
 export const incidents: System<Dealt> = {
   name: 'incidents',
   tuning: INCIDENT_TUNING,
-  init: () => ({ day: -1, due: [], next: 0 }),
-  on(world, _state, event) {
+  init: () => ({ day: -1, due: [], next: 0, months: [] }),
+  on(world, state, event) {
     const { production } = world;
     switch (event.kind) {
       case 'deploy': {
@@ -65,6 +74,12 @@ export const incidents: System<Dealt> = {
         }
         return;
       }
+      case 'incident':
+        if (event.data.op === 'opened') {
+          const month = monthOf(event.t);
+          state.months[month] = (state.months[month] ?? 0) + 1;
+        }
+        return;
       case 'subscribers':
         production.subscribers.set(event.data.segment as string, event.data.count as number);
     }
@@ -85,11 +100,12 @@ export const incidents: System<Dealt> = {
       }
     }
   },
-  readings: world => [
+  readings: (world, state) => [
     { key: 'users', value: trafficOf(world) },
     { key: 'latent defects', value: world.production.latent.size },
     { key: 'incidents', value: world.production.opened },
     { key: 'incidents open', value: world.production.incidents.size },
     { key: 'incidents closed', value: world.production.closed },
+    { key: 'incidents by month', value: byMonth(world.t, state.months) },
   ],
 };
