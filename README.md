@@ -102,3 +102,16 @@ Not run. It needs playtesters, as do tests 3 and 5.
 | `src/cli/` | `shift`, `sweep`, `economy` |
 | `src/web/` | the game: board, editor, side panel, saves |
 | `test/` | invariants, the graph rules, save and replay, and the balance guards |
+
+<!-- playtest:start -->
+## Latest playtest
+
+A separate agent plays the game through its UI after every fifth merged plan bullet and saves screenshots to the `playtest-screenshots` branch. These are the newest ones. [Full set with captions, 390 px views and the report](https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/README.md).
+
+<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s1.png?raw=true" width="480" alt="playtest screenshot 1">
+<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s2.png?raw=true" width="480" alt="playtest screenshot 2">
+<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s3.png?raw=true" width="480" alt="playtest screenshot 3">
+<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s4.png?raw=true" width="480" alt="playtest screenshot 4">
+<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s5.png?raw=true" width="480" alt="playtest screenshot 5">
+<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s6.png?raw=true" width="480" alt="playtest screenshot 6">
+<!-- playtest:end -->
