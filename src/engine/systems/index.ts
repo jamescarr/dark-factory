@@ -2,8 +2,10 @@
 import type { AnySystem } from '../system';
 import { deck } from './deck';
 import { flow } from './flow';
+import { runs } from './runs';
 
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
   flow,
+  runs,
 ];

@@ -103,7 +103,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* an output port with several wires picks its target by rule: first free, in turn, by condition, or a copy to each. A tap reads a part or a wire onto a signal wire and changes nothing in the flow.
   *Done when:* each rule spreads a fixture stream the way its name says, and adding a tap leaves every work event as it was.
   *Proof:* `bun run play --layout fan-in-turn --days 1 --seed 1` → `received:` with three equal counts.
-- [ ] **R1 — Workers and runs** (after: 12)
+- [x] **R1 — Workers and runs** (after: 12)
   *Change:* the `worker` rows, one per model tier, and the run: a ticket and a worker give a change after game time and tokens, the tokens emitted as a cost. A run is a dice roll: a better tier raises the mean of each quality field, the effort setting costs time and tokens and narrows the spread, an easy ticket gains nothing from the top tier, and spec clarity caps the result. Draws are keyed by item and attempt.
   *Done when:* on the same hard tickets the top tier leaves fewer hidden defects than the cheap one, on easy tickets it leaves no fewer, and high effort narrows the spread.
   *Proof:* `bun run play --layout tiers --days 5 --seed 1` → `hidden defects, hard tickets:` three numbers falling from cheap to top.

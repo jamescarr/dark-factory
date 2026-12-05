@@ -38,6 +38,7 @@ export function makeRules(registries: Registries): Rules {
   const { parts, systems, acts } = registries;
   byName('system', systems, s => s.name);
   parts.forEach(checkRow);
+  byName('model tier', parts.flatMap(p => (p.model ? [p.model] : [])), m => m.tier);
   return {
     parts: byName('part', parts, p => p.kind),
     systems,

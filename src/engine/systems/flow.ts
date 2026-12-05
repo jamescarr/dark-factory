@@ -6,9 +6,10 @@
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires, then parts start new work.
  */
-import { heldForPlayer, makeItem, type Outlet, type Station } from '../factory';
-import { ITEM_TYPES, QUALITY, type Quality } from '../item';
-import { cost } from '../money';
+import { heldForPlayer, makeItem, startWork, type Outlet, type Station } from '../factory';
+import { ITEM_TYPES, QUALITY, type ItemType, type NewItem, type Quality } from '../item';
+import type { ModelRow } from '../part';
+import { ROLL, roll } from '../roll';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -18,8 +19,33 @@ function backedUp(station: Station): boolean {
   return false;
 }
 
+/**
+ * The run: the item that worked in a part with a model comes out as a change whose quality fields
+ * are rolled. A ticket becomes a change with the same id; a change worked again is a reroll, and
+ * the attempt counts up. The `run` event carries everything the roll was keyed and capped by.
+ */
+function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
+  const item = world.items.get(entry.item);
+  if (!item || item.type === 'release') return;
+  const attempt = item.type === 'change' ? item.attempt + 1 : 1;
+  const { difficulty } = item;
+  const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity });
+  world.items.set(item.id, { id: item.id, type: 'change', quality, difficulty, attempt });
+  const data: Record<string, number | string> = {
+    id: item.id,
+    part: id,
+    tier: model.tier,
+    attempt,
+    difficulty,
+    effort: entry.effort,
+    clarity: entry.clarity,
+  };
+  for (const field of QUALITY) data[field] = quality[field];
+  emit(world, 'run', data);
+}
+
 function finish(world: World, id: number, station: Station): void {
-  const { work } = station;
+  const { work, row } = station;
   const done = station.outlets.get('done');
   for (let i = 0; i < work.length; ) {
     const entry = work[i]!;
@@ -28,6 +54,7 @@ function finish(world: World, id: number, station: Station): void {
       continue;
     }
     work.splice(i, 1);
+    if (row.model) run(world, id, row.model, entry);
     done?.items.push(entry.item);
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port: 'done' });
   }
@@ -47,14 +74,27 @@ function push(world: World, id: number, outlet: Outlet): void {
   }
 }
 
+function scripted(type: ItemType, settings: Readonly<Record<string, number>>): NewItem {
+  const difficulty = settings.difficulty!;
+  switch (type) {
+    case 'ticket':
+      return { type, difficulty };
+    case 'change': {
+      const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
+      return { type, difficulty, attempt: 0, quality };
+    }
+    case 'release':
+      return { type };
+  }
+}
+
 function emitScripted(world: World, id: number, station: Station): void {
   const { settings, row } = station;
   if (station.made >= settings.count! || world.t - station.last < settings.every!) return;
   const type = ITEM_TYPES[settings.item!];
   const port = row.ports.find(p => p.dir === 'out' && p.carries === type);
   if (!type || !port) return;
-  const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
-  makeItem(world, id, port.name, type, quality);
+  makeItem(world, id, port.name, scripted(type, settings));
   station.made += 1;
   station.last = world.t;
 }
@@ -64,15 +104,13 @@ function start(world: World, id: number, station: Station): void {
   while (work.length < row.capacity) {
     const queue = [...queues.values()].find(q => q.items.length > 0);
     if (!queue) return;
-    const item = queue.items.shift()!;
-    work.push({ item, until: world.t + row.time });
-    emit(world, 'item', { op: 'started', id: item, part: id });
-    if (row.cost > 0) cost(world, row.account, row.cost, row.kind);
+    startWork(world, id, station, queue.items.shift()!, ROLL.wiredClarity);
   }
 }
 
 export const flow: System<null> = {
   name: 'flow',
+  tuning: ROLL,
   init: () => null,
   tick(world) {
     for (const [id, station] of world.stations) finish(world, id, station);

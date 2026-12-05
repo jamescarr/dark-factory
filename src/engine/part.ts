@@ -3,6 +3,7 @@
  * time, cost and the rest. No code branches on a part's kind.
  */
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type Quality } from './item';
+import { EFFORT } from './roll';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
 
@@ -33,6 +34,14 @@ export interface SettingRow {
   readonly options?: readonly string[];
 }
 
+/** What a part's model brings to a run. A better tier reaches harder work. */
+export interface ModelRow {
+  /** What the tier is called. One row per tier. */
+  readonly tier: string;
+  /** The difficulty, in [0, 1], up to which a run gets the full mean; above it the mean falls. */
+  readonly reach: number;
+}
+
 export interface PartRow {
   readonly kind: string;
   readonly role: Role;
@@ -56,6 +65,8 @@ export interface PartRow {
   readonly settings: readonly SettingRow[];
   /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
   readonly scripted: boolean;
+  /** The model that does the work, for a part whose runs are dice rolls. */
+  readonly model: ModelRow | null;
 }
 
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
@@ -74,6 +85,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     falsePositiveRate: 0,
     settings: [],
     scripted: false,
+    model: null,
     ...spec,
   };
 }
@@ -109,11 +121,23 @@ export function checkRow(row: PartRow): void {
     if (!(setting.step > 0) || !fits(setting, setting.value)) bad(`setting ${setting.name} starts off its grid`);
   }
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY]) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of ITEM_TYPES) {
       if (![...outs.values()].some(p => p.carries === type)) bad(`a scripted part has an output that carries ${type}`);
     }
+  }
+  if (row.model) {
+    const { reach } = row.model;
+    if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
+    const effort = settings.get(EFFORT.name);
+    if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {
+      bad(`a part with a model has an ${EFFORT.name} setting from ${EFFORT.min} to ${EFFORT.max} in steps of ${EFFORT.step}`);
+    }
+    if (row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
+      bad('a part with a model takes tickets and changes');
+    }
+    if (outs.get('done')?.carries !== 'change') bad('a part with a model sends changes out of done');
   }
 }
