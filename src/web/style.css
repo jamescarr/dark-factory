@@ -22,6 +22,11 @@
   box-sizing: border-box;
 }
 
+/* Author display rules (.problems is a flex column) would otherwise override the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   background: #050508;
 }
