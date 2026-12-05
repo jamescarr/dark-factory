@@ -4,7 +4,9 @@
  */
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { handReadings } from './hand';
+import type { ActArgs } from './input';
 import type { ItemType } from './item';
+import { STAGES } from './production';
 import type { World } from './world';
 
 export interface Reading {
@@ -164,4 +166,125 @@ export function arrivalReadings(world: World, since: number): Arrival[] {
     }
   }
   return out.reverse();
+}
+
+/** An act in the hand: the one being worked, with the minutes it still needs, or one queued behind it. */
+export interface ActReading {
+  readonly id: number;
+  readonly act: string;
+  /** Working minutes left on the act in hand; null for an act still waiting its turn. */
+  readonly left: number | null;
+}
+
+/** The act in hand first, then the acts queued behind it, oldest first. */
+export function actReadings(world: World): ActReading[] {
+  const { hand } = world;
+  const out: ActReading[] = [];
+  if (hand.current) out.push({ id: hand.current.id, act: hand.current.act, left: hand.current.left });
+  for (const job of hand.queue) out.push({ id: job.id, act: job.act, left: null });
+  return out;
+}
+
+/** What waits for a hand: a thing the player holds, or an incident that waits for a response. */
+export type Waiting = ItemType | 'incident';
+
+/**
+ * Things of one kind in one state that wait for the player in one place. `desk` is the player's own
+ * desk, `held` an output nothing is wired to, `production` the running product. `arg` is the name of
+ * the act argument that takes one of `ids`. `state` is what the player knows of the thing: for a
+ * change `unread`, `read`, `failed` or `merged`; for an incident the stage it waits in; empty for
+ * the rest. Never a hidden quality, how hard the work is, the need it answers or a report's fields.
+ */
+export interface WaitingReading {
+  readonly what: Waiting;
+  readonly arg: 'item' | 'incident';
+  readonly place: 'desk' | 'held' | 'production';
+  /** The part an output belongs to; 0 on the desk and in production. */
+  readonly part: number;
+  readonly port: string;
+  readonly state: string;
+  /** Oldest first. */
+  readonly ids: readonly number[];
+}
+
+function changeState(world: World, id: number, change: { readonly attempt: number; readonly merged: boolean; readonly report: { readonly attempt: number } | null }): string {
+  if (change.merged) return 'merged';
+  if (change.report?.attempt === change.attempt) return 'failed';
+  return world.hand.read.get(id) === change.attempt ? 'read' : 'unread';
+}
+
+/** Splits one line of held items into rows by kind and state, in the order each first appears. */
+function rows(world: World, ids: readonly number[], place: 'desk' | 'held', part: number, port: string): WaitingReading[] {
+  const out: { reading: WaitingReading; ids: number[] }[] = [];
+  for (const id of ids) {
+    const item = world.items.get(id);
+    if (!item) continue;
+    const state = item.type === 'change' ? changeState(world, id, item) : '';
+    let row = out.find(r => r.reading.what === item.type && r.reading.state === state);
+    if (!row) {
+      const list: number[] = [];
+      row = { reading: { what: item.type, arg: 'item', place, part, port, state, ids: list }, ids: list };
+      out.push(row);
+    }
+    row.ids.push(id);
+  }
+  return out.map(r => r.reading);
+}
+
+/**
+ * Everything that waits for a hand, and where: the desk, then each output nothing is wired to, in
+ * placement and port order, then the incidents that are past detection and wait for a response.
+ */
+export function waitingReadings(world: World): WaitingReading[] {
+  const out = rows(world, world.hand.desk, 'desk', 0, '');
+  for (const [part, station] of world.stations) {
+    for (const port of station.row.ports) {
+      const outlet = port.dir === 'out' ? station.outlets.get(port.name) : undefined;
+      if (outlet && outlet.wires.length === 0 && outlet.items.length > 0) out.push(...rows(world, outlet.items, 'held', part, port.name));
+    }
+  }
+  for (let stage = 1; stage < STAGES.length; stage++) {
+    const ids = [...world.production.incidents.values()].filter(i => i.stage === stage).map(i => i.id);
+    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, ids });
+  }
+  return out;
+}
+
+/** An act the player could issue now, with the arguments it would take and the working minutes it needs. */
+export interface OfferReading {
+  readonly act: string;
+  readonly args: ActArgs;
+  readonly minutes: number;
+}
+
+/**
+ * For each act, the first way it could be issued now, or nothing when there is none. The ways are
+ * tried in this order: no arguments; a part; then, for each of `waiting` in order, its first thing
+ * that no act of the same name already in the hand names, alone, with a part, and with a part's
+ * input port. `part` is the part the player has chosen: it is tried first, and only with it is a
+ * port tried. One offer per act, in the order of the act registry. Nothing is offered once the run
+ * has ended.
+ */
+export function offerReadings(world: World, waiting: readonly WaitingReading[], part: number | null): OfferReading[] {
+  if (world.ended !== null) return [];
+  const parts = [...world.stations.keys()];
+  if (part !== null && world.stations.has(part)) parts.splice(0, parts.length, part, ...parts.filter(p => p !== part));
+  const chosen = part === null ? undefined : world.stations.get(part);
+  const jobs = [...(world.hand.current ? [world.hand.current] : []), ...world.hand.queue];
+  const out: OfferReading[] = [];
+  for (const act of world.rules.acts.values()) {
+    const tries: ActArgs[] = [{}, ...parts.map(p => ({ part: p }))];
+    for (const row of waiting) {
+      const named = new Set(jobs.filter(j => j.act === act.name).map(j => j.args[row.arg]));
+      const id = row.ids.find(i => !named.has(i));
+      if (id === undefined) continue;
+      tries.push({ [row.arg]: id }, ...parts.map(p => ({ [row.arg]: id, part: p })));
+      if (chosen && part !== null) {
+        for (const port of chosen.row.ports) if (port.dir === 'in') tries.push({ [row.arg]: id, part, port: port.name });
+      }
+    }
+    const args = tries.find(t => act.accepts(world, t));
+    if (args) out.push({ act: act.name, args, minutes: act.minutes(world, args) });
+  }
+  return out;
 }

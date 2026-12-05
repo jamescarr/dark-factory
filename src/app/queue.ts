@@ -1,0 +1,79 @@
+/**
+ * The words of the player's queue: what waits for a hand, what the hand is doing, and what each
+ * act would do now. Pure: readings in, strings out. It names no part kind; the verbs come from the
+ * act names the engine registers, and Prompt is put first.
+ */
+import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
+import { text } from './format';
+
+/** The verb a player sees first. */
+export const FIRST_VERB = 'prompt';
+
+/** The readings the queue panel shows itself, so the strip does not show them twice. */
+export const HAND_KEYS: Readonly<Record<string, true>> = { 'hours left': true, 'dark days in a row': true };
+
+export function sentence(name: string): string {
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+}
+
+/** The word on an act's button: the act's first word, in sentence case. */
+export function verb(act: string): string {
+  return sentence(act.split(' ')[0]!);
+}
+
+/** The first verb first, then the rest in the order given. */
+export function verbOrder(names: Iterable<string>): string[] {
+  const all = [...names];
+  return all.includes(FIRST_VERB) ? [FIRST_VERB, ...all.filter(n => n !== FIRST_VERB)] : all;
+}
+
+const STATE_WORDS: Readonly<Record<string, string>> = { unread: 'not read', read: 'read', failed: 'failed', merged: 'merged' };
+
+const PLURAL: Record<Waiting, string> = { ticket: 'tickets', change: 'changes', release: 'releases', incident: 'incidents' };
+
+export interface WaitingNote {
+  /** Stays the same while the row does, so the page can keep its element. */
+  readonly key: string;
+  readonly what: Waiting;
+  readonly title: string;
+  readonly where: string;
+  readonly count: number;
+}
+
+export function describeWaiting(row: WaitingReading, nameOf: (part: number) => string): WaitingNote {
+  const count = row.ids.length;
+  const head = count === 1 ? `${sentence(row.what)} ${row.ids[0]}` : `${count} ${PLURAL[row.what]}`;
+  const state = row.state === '' ? '' : `, ${STATE_WORDS[row.state] ?? row.state}`;
+  const where = row.place === 'desk' ? 'Your desk' : row.place === 'production' ? 'Production' : `${nameOf(row.part)}, ${row.port}`;
+  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}`, what: row.what, title: `${head}${state}`, where, count };
+}
+
+/** What an act would do if the player took it now: its thing, its part and port, and its minutes. */
+export function describeOffer(offer: OfferReading, waiting: readonly WaitingReading[], nameOf: (part: number) => string): string {
+  const parts: string[] = [];
+  const { args } = offer;
+  for (const row of waiting) {
+    const id = args[row.arg];
+    if (typeof id === 'number' && row.ids.includes(id)) parts.push(`${row.what} ${id}`);
+  }
+  if (typeof args.part === 'number') parts.push(typeof args.port === 'string' ? `${nameOf(args.part)} ${args.port}` : nameOf(args.part));
+  parts.push(`${text(offer.minutes)} min`);
+  return `${sentence(offer.act)}: ${parts.join(', ')}`;
+}
+
+/** What an act says when it cannot be taken now. */
+export function refused(act: string): string {
+  return `${sentence(act)}: not possible now`;
+}
+
+/** The act in hand with its time left, and what is queued behind it. */
+export function describeHand(acts: readonly ActReading[]): { now: string; next: string } {
+  const [first, ...rest] = acts;
+  // An act issued since the last minute is queued and not yet in hand.
+  const inHand = first && first.left !== null ? first : null;
+  const now = inHand ? `${sentence(inHand.act)}, ${text(inHand.left!)} min left` : 'Nothing';
+  const queued = inHand ? rest : acts;
+  const shown = queued.slice(0, 3).map(a => sentence(a.act));
+  const more = queued.length - shown.length;
+  return { now, next: shown.length === 0 ? 'Nothing' : `${shown.join(', ')}${more > 0 ? `, +${more}` : ''}` };
+}

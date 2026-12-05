@@ -330,9 +330,158 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+.queue {
+  flex: none;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.queue h2 {
+  margin: 0;
+  font-family: var(--caps);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--bright);
+}
+
+.queue h3 {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.queue h3 .waiting {
+  color: var(--amber);
+}
+
+.queue .hand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.queue .hand div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+
+.queue .hand dt {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.queue .hand dd {
+  flex: 1 1 auto;
+  margin: 0;
+  text-align: right;
+  color: var(--bright);
+}
+
+.queue .verbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+}
+
+.queue .verbs button {
+  padding: 5px 6px;
+  text-align: center;
+}
+
+.queue button[aria-disabled='true'] {
+  color: var(--muted);
+  border-color: rgba(0, 240, 255, 0.12);
+  cursor: default;
+}
+
+.queue button[aria-disabled='true']:hover {
+  color: var(--muted);
+  border-color: rgba(0, 240, 255, 0.12);
+}
+
+.queue .detail {
+  margin: -4px 0 0;
+  min-height: 1.5em;
+  color: var(--text);
+}
+
+.queue ul.waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queue ul.waiting button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 8px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  font-size: 12px;
+}
+
+.queue ul.waiting .where {
+  grid-column: 2;
+  color: var(--muted);
+}
+
+.queue .mark {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.queue .mark-ticket {
+  color: var(--magenta);
+}
+
+.queue .mark-change {
+  color: var(--yellow);
+}
+
+.queue .mark-release {
+  color: var(--bright);
+}
+
+.queue .mark-incident {
+  color: var(--red);
+}
+
+.queue .empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.queue button:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
 @media (max-width: 720px) {
   .work {
     flex-direction: column;
+  }
+
+  .queue {
+    width: auto;
   }
 
   .palette {
