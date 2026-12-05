@@ -119,7 +119,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the acts that move work: `prompt` (pick a ticket and a worker; the run gets full spec clarity), `read result` (the player's lens: it catches the most and takes the longest), `re-prompt` after a failure, `merge`, `move item`. Lead time splits into time in work and time waiting for the player. Add the layout `one-worker` and a `hand` bot that uses only these acts.
   *Done when:* the `hand` bot ships changes, runs out of hours every day, and spends most of its lead time waiting on itself; its save replays.
   *Proof:* `bun run play --layout one-worker --bot hand --days 10 --seed 1` → `merged:` above 0, `lead time waiting for player:` above 50%, `replay: match`.
-- [ ] **L1 — The company ledger** (after: 11)
+- [x] **L1 — The company ledger** (after: 11)
   *Change:* a ledger: starting cash; credits for models, cloud and CI that expire; costs billed as they happen, credits first; rent for every placed part; fixed overhead every month whatever the player does; runway as cash over net monthly burn. The run ends when cash goes below zero. Balance and runway are readings.
   *Done when:* a run in which nothing is ever done goes broke on overhead alone.
   *Proof:* `bun run play --days 720 --seed 1` → `ended: out of cash` and `day:` under 720.

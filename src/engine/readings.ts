@@ -18,6 +18,7 @@ export function readings(world: World): Reading[] {
     { key: 'month', value: monthOf(world.t) },
     { key: 'cost', value: world.money.cost },
     { key: 'revenue', value: world.money.revenue },
+    { key: 'ended', value: world.ended ?? 'no' },
   ];
   out.push(...handReadings(world));
   world.rules.systems.forEach((system, i) => {
