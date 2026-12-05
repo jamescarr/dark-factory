@@ -3,11 +3,14 @@
  * users, with the features in the product (they interact) and with the size of the release that
  * carried it. A release can also crash the moment it goes live, with a chance that grows with the
  * features already live, the size of the release and the hidden defects it carries, and with no
- * users in it. A fired defect or a crash opens an incident. Each stage lasts a number of minutes that the
+ * users in it. A fired defect or a crash opens an incident, and the release's deploy strategy says how
+ * many users it harms until it is mitigated and how long mitigating takes. A release that goes live
+ * puts right the detected incidents of the releases before it (see `redeployed`). Each stage lasts a number of minutes that the
  * parts placed on the board can cut; the first stage ends by itself, the rest wait for a hand or for a part that responds.
  *
  * Placeholder numbers until the balance bullet.
  */
+import { strategyOf } from './deploy';
 import { isDown, spike } from './effect';
 import { QUALITY, defective, type Quality, type QualityField } from './item';
 import { STAGES, defectKey, type Defect, type Incident, type Stage } from './production';
@@ -109,6 +112,7 @@ export function stageMinutes(world: World, incident: Incident): number {
   let minutes: number = INCIDENT[stage];
   const carried = incident.defect ?? incident.crash;
   if (stage === 'diagnose' && carried) minutes *= 1 + INCIDENT.batchDiagnose * (carried.size - 1);
+  if (stage === 'mitigate' && carried) minutes *= strategyOf(carried.strategy).mitigate;
   const seen = new Set<string>();
   for (const part of world.parts.values()) {
     if (seen.has(part.kind)) continue;
@@ -122,15 +126,51 @@ export function stageMinutes(world: World, incident: Incident): number {
 const OUTAGE_ENDS = STAGES.indexOf('mitigate') + 1;
 
 /**
- * True when the users cannot use production now: inside a scripted outage, while an incident a
- * defect or a crashed deploy opened is unmitigated, or while an outside event's effect has it down
- * (see `isDown`). An outside event that does not take production down, such as a cost spike, leaves it up.
+ * The share of the users who cannot use production now, in [0, 1]: all of them inside a scripted
+ * outage or while an outside event's effect has it down (see `isDown`), and while an incident a
+ * defect or a crashed deploy opened is unmitigated, the share its release's deploy strategy harms.
+ * An outside event that does not take production down, such as a cost spike, leaves it up.
  */
-export function down(world: World): boolean {
+export function outage(world: World): number {
   const { scripted, incidents } = world.production;
-  if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return true;
-  for (const incident of incidents.values()) if (incident.outside === null && incident.stage < OUTAGE_ENDS) return true;
-  return world.outside.effects.size > 0 && isDown(world, trafficOf(world));
+  if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return 1;
+  if (world.outside.effects.size > 0 && isDown(world, trafficOf(world))) return 1;
+  let share = 0;
+  for (const incident of incidents.values()) {
+    if (incident.outside !== null || incident.stage >= OUTAGE_ENDS) continue;
+    const carried = incident.defect ?? incident.crash;
+    share = Math.max(share, strategyOf(carried?.strategy).share);
+  }
+  return share;
+}
+
+/** True when no user can use production now: see `outage`. */
+export function down(world: World): boolean {
+  return outage(world) >= 1;
+}
+
+/** The incidents the player has an act queued or in hand to respond to, by id. */
+export function handled(world: World): Set<unknown> {
+  const { hand } = world;
+  const named = new Set<unknown>();
+  for (const job of [...(hand.current ? [hand.current] : []), ...hand.queue]) {
+    if (job.act === 'respond') named.add(job.args.incident);
+  }
+  return named;
+}
+
+/**
+ * A release went live: every incident that a defect or a crash opened, that is detected and not yet
+ * mitigated and that neither a part nor the player is working, has its diagnose and mitigate stages
+ * finished by the new release, `by` redeploy, in the minute it lands. An undetected incident is not
+ * known, so nothing is put right; fix and learn still wait for a hand.
+ */
+export function redeployed(world: World): void {
+  const named = handled(world);
+  for (const incident of [...world.production.incidents.values()]) {
+    if (incident.outside !== null || incident.responder !== null || named.has(incident.id)) continue;
+    while (incident.stage > 0 && incident.stage < OUTAGE_ENDS) advance(world, incident.id, 'redeploy');
+  }
 }
 
 /** A latent defect fires: it leaves production's latent set and opens an incident in its first stage. */
@@ -152,12 +192,12 @@ export function open(world: World, defect: Defect): void {
 }
 
 /** A release crashes the moment it goes live: it opens an incident in its first stage, and production is down from now. */
-export function openCrash(world: World, release: number, size: number): void {
+export function openCrash(world: World, release: number, size: number, strategy: number): void {
   const { production } = world;
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect: null, crash: { release, size }, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.incidents.set(id, { id, defect: null, crash: { release, size, strategy }, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
-  emit(world, 'incident', { op: 'opened', id, release, size, crash: true, users: trafficOf(world) });
+  emit(world, 'incident', { op: 'opened', id, release, size, crash: true, users: trafficOf(world), ...(strategy > 0 ? { strategy: strategyOf(strategy).name } : {}) });
 }
 
 /** An outside event lands: it opens an incident in its first stage. Returns its id. */

@@ -4,7 +4,7 @@
  */
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { handReadings } from './hand';
-import { cutter, down, stageMinutes } from './incident';
+import { cutter, down, outage, stageMinutes } from './incident';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
@@ -331,7 +331,7 @@ export function productionReadings(world: World): Reading[] {
   for (const station of world.stations.values()) serves ||= station.row.serves;
   if (!serves) return [];
   return [
-    { key: 'production', value: down(world) ? 'down' : 'up' },
+    { key: 'production', value: down(world) ? 'down' : outage(world) > 0 ? 'degraded' : 'up' },
     { key: 'changes live', value: world.production.features },
   ];
 }

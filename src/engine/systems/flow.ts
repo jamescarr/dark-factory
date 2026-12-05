@@ -7,7 +7,8 @@
  * whose quality fields are rolled, and a change worked again is rolled again. A part with a lens
  * looks at each change it finishes (see `lens.ts`): a change with a defect the lens caught leaves
  * by `failed` with a failure report; any other leaves by `done`. A part that merges marks each
- * change it finishes merged, once.
+ * change it finishes merged, once. A part with a lens that takes releases looks at each change in a
+ * release it finishes and pulls the ones it catches back out (see `inspect`).
  *
  * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
  * `dispatch` on, a part pulls a ticket whenever a slot is free; off, tickets wait for a hand. Each
@@ -25,7 +26,7 @@
 import { flake, halted, takePlant } from '../effect';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
-import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
+import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type Release } from '../item';
 import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
@@ -138,6 +139,53 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
 }
 
 /**
+ * A part with a lens that takes releases looks at every change in the release it finishes, with the
+ * lens's own draws. A change it sees, or fails for nothing real, is pulled out: it is no longer
+ * merged, it leaves by `failed` with a failure report, and the rest of the release goes on by
+ * `done`. A release with nothing left is discarded.
+ */
+function inspect(world: World, id: number, station: Station, shipped: Release, tally: Tally): void {
+  const { row } = station;
+  const flaky = flake(world, row.lens!);
+  const kept: Change[] = [];
+  const failed = station.outlets.get('failed')!;
+  for (const change of shipped.changes) {
+    const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate + flaky, change);
+    if (seen.fields.length === 0 && !seen.falsePositive) {
+      kept.push(change);
+      continue;
+    }
+    if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
+    const named = noted(change, row.precision, seen);
+    if (seen.fields.length > 0) tally.caught += 1;
+    else tally.falsePositives += 1;
+    change.merged = false;
+    world.items.set(change.id, change);
+    failed.items.push(change.id);
+    emit(world, 'item', { op: 'pulled', id: change.id, release: shipped.id, part: id });
+    const data: Record<string, number | string | boolean> = {
+      op: 'caught',
+      id: change.id,
+      part: id,
+      attempt: change.attempt,
+      precision: change.report!.precision,
+      falsePositive: seen.falsePositive,
+    };
+    for (const field of QUALITY) data[field] = named.has(field);
+    emit(world, 'item', data);
+    emit(world, 'item', { op: 'out', id: change.id, part: id, port: 'failed' });
+    if (failed.wires.length === 0) release(world, change.id);
+  }
+  if (kept.length === 0) {
+    discard(world, id, shipped.id);
+    return;
+  }
+  if (kept.length < shipped.changes.length) world.items.set(shipped.id, { ...shipped, changes: kept });
+  station.outlets.get('done')!.items.push(shipped.id);
+  emit(world, 'item', { op: 'out', id: shipped.id, part: id, port: 'done' });
+}
+
+/**
  * A change that a gate failed for nothing real is run again: that run bills tokens that went to
  * nothing. Counted when the run starts, wherever it starts.
  */
@@ -163,6 +211,10 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     }
     if (row.model) run(world, id, row.model, entry);
     const item = world.items.get(entry.item);
+    if (item?.type === 'release' && row.lens !== null && station.outlets.has('failed')) {
+      inspect(world, id, station, item, tally);
+      continue;
+    }
     const change = item?.type === 'change' ? item : null;
     const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
     const port = failed ? 'failed' : 'done';

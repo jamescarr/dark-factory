@@ -62,6 +62,8 @@ export interface Release {
   readonly id: number;
   readonly type: 'release';
   readonly changes: readonly Change[];
+  /** How it reaches the users, an index into `STRATEGIES`; absent means all at once. */
+  readonly strategy?: number;
 }
 
 export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | Release;

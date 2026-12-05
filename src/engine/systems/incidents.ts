@@ -68,7 +68,7 @@ export const incidents: System<Dealt> = {
           production.features += 1;
           for (const field of QUALITY) {
             if (!defective(change.quality, field)) continue;
-            const defect: Defect = { change: change.id, field, release: release.id, size, day: dayOf(event.t) };
+            const defect: Defect = { change: change.id, field, release: release.id, size, day: dayOf(event.t), strategy: release.strategy ?? 0 };
             production.latent.set(defectKey(change.id, field), defect);
           }
         }

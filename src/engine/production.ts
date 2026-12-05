@@ -19,12 +19,16 @@ export interface Defect {
   readonly size: number;
   /** The day it went live. It is first dealt a chance to fire the day after. */
   readonly day: number;
+  /** How the release that carried it reached the users, an index into `STRATEGIES`. */
+  readonly strategy: number;
 }
 
 /** A release that failed the moment it went live: no defect of its own, only the release that crashed and how many changes it held. */
 export interface Crash {
   readonly release: number;
   readonly size: number;
+  /** How the release reached the users, an index into `STRATEGIES`. */
+  readonly strategy: number;
 }
 
 export interface Incident {

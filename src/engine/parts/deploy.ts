@@ -1,11 +1,12 @@
-import { EVERY, FIRES } from '../deploy';
+import { EVERY, FIRES, STRATEGY } from '../deploy';
 import { partRow } from '../part';
 
 /**
  * Ships every change that reached it since the last deploy as one release. A change that arrives
  * unmerged is merged on arrival. Changes queue here and wait; a deploy takes all of them at once,
  * works for a few minutes and sends the release out of `done`. It fires by hand, on merge or on a
- * schedule, as `fires` says.
+ * schedule, as `fires` says. Its `strategy` says how the release reaches the users: all at once, a
+ * canary first, or blue-green; the safer ones cost rent.
  */
 export const deploy = partRow({
   kind: 'deploy',
@@ -20,5 +21,5 @@ export const deploy = partRow({
   account: 'ci',
   rent: 20,
   deploys: true,
-  settings: [FIRES, EVERY],
+  settings: [FIRES, EVERY, STRATEGY],
 });
