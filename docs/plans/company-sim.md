@@ -52,7 +52,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a new app in `src/app/`: the page, the theme carried over from `src/web/style.css`, an empty board that pans and zooms, and one line of hint naming the first move. Add `src/app` and `src/engine` to `tsconfig.web.json`. `bun run build` also builds the app to `dist/next/`.
   *Done when:* `bun src/app/index.html` serves a board with no parts and no wires that pans and zooms.
   *Proof:* PR body has the empty board at 1440 px and 390 px; `bun run build && ls dist/next/index.html` → `dist/next/index.html`.
-- [ ] **U2 — Live clock, saved runs, readouts** (after: 1, 11)
+- [x] **U2 — Live clock, saved runs, readouts** (after: 1, 11)
   *Change:* the app runs the engine. The clock runs from page load at 1x, 4x or 16x, with pause, and stops by itself only while the tab is hidden; there is no shift button. The run (seed plus inputs) saves in the browser and replays on load. A readout strip shows what the readings interface returns and nothing else.
   *Done when:* reloading mid-run comes back to the same day and minute, and the clock runs on an empty board.
   *Proof:* PR body has the strip before and after a reload, same clock value in both.
@@ -111,7 +111,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* gate rows (unit tests, integration suite, review by a model) and the `merge` part. A lens is what a part sees with. Each lens has a catch rate per quality field and a false positive rate. Detection draws are keyed by item, attempt and lens, so two gates on one lens share a draw: the second finds nothing new and still costs. A caught change leaves by `failed` with a failure report whose precision depends on the gate.
   *Done when:* two gates on one lens catch exactly what one catches at twice the cost, and two gates on different lenses catch more.
   *Proof:* `bun run play --layout gate-twice --days 3 --seed 1` prints the same `caught:` as `--layout gate-once` and twice its `gate cost:`.
-- [ ] **H1 — The hand** (after: 11)
+- [x] **H1 — The hand** (after: 11)
   *Change:* the player is one worker with one pair of hands. An act is an input that takes game time; acts queue and run only inside the player's working hours, which are the day's attention budget. Acts are one file each; the first is `write ticket`. A day with no act is a dark day. Hours left and the dark-day streak are readings. Add a `scribe` bot that writes tickets all day.
   *Done when:* more acts than a day holds finish across several days, and a run with no acts counts every day dark.
   *Proof:* `bun run play --days 5 --seed 1` → `dark days in a row: 5`; with `--bot scribe` → `dark days in a row: 0`.
@@ -143,7 +143,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* defects that escape sit latent in production. Each may fire, with a chance that scales with traffic and a baseline that grows with the number of features. A firing defect opens an incident with five stages (detect, diagnose, mitigate, fix, learn), each with a duration that a part can cut: `monitoring` cuts detect, `rollback` and `feature flags` cut mitigate. Without monitoring an incident is detected through churn. Bigger releases fail more and take longer to diagnose. `respond` is an act, and an open incident waits for it. Add the layout `live` and a `--users <n>` option that pins traffic.
   *Done when:* the same factory and seed with ten times the users has more incidents, and an incident nobody responds to stays open.
   *Proof:* `bun run play --layout live --users 10000 --days 60 --seed 1` prints a larger `incidents:` than `--users 1000`.
-- [ ] **D1 — The incident deck** (after: 11)
+- [x] **D1 — The incident deck** (after: 11)
   *Change:* a deck of outside events, one row each: provider outage, bad dependency, traffic spike, expired certificate, cost spike, flaky CI. The day each lands is drawn from the seed, keyed by day and kind, so a seed always deals the same deck whatever the player builds. A system emits them as events; effects come in bullet 25.
   *Done when:* the same seed deals the same events on the same days under any layout, and another seed deals a different deck.
   *Proof:* `bun run play --days 90 --seed 1` prints the same `outside events:` line twice; `--seed 2` prints a different one.

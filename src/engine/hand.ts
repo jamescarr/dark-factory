@@ -1,0 +1,124 @@
+/**
+ * The hand: the player is one worker with one pair of hands. An act is an input that takes game
+ * time. Acts wait in a queue and the hand does them one at a time, in the order they were issued.
+ * It works only inside the day's attention budget, `HAND.workMinutesPerDay`; an act it cannot
+ * finish today carries over to tomorrow. A day on which no act was issued or worked is a dark day.
+ */
+import { dayOf } from './clock';
+import type { ActArgs } from './input';
+import type { Datum } from './log';
+import type { Reading } from './readings';
+import type { World } from './world';
+
+export const HAND = { workMinutesPerDay: 480 } as const;
+
+interface Job {
+  readonly id: number;
+  readonly act: string;
+  readonly args: ActArgs;
+}
+
+export interface Hand {
+  /** Issued and not yet picked up, oldest first. */
+  readonly queue: Job[];
+  /** The act in hand, with the working minutes it still needs. */
+  current: (Job & { left: number }) | null;
+  /** Acts issued so far. */
+  issued: number;
+  /** Acts finished. */
+  done: number;
+  /** The day `spent` counts for. */
+  day: number;
+  /** Working minutes used on `day`. */
+  spent: number;
+  /** The last day an act was issued or worked; -1 before any. */
+  lastActDay: number;
+}
+
+export function newHand(): Hand {
+  return { queue: [], current: null, issued: 0, done: 0, day: 0, spent: 0, lastActDay: -1 };
+}
+
+// Not `emit` from './world': that module imports this one.
+function note(world: World, kind: string, data: Record<string, Datum>): void {
+  world.log.append({ t: world.t, kind, data });
+}
+
+/** Put an act the world has accepted in the queue. The hand starts on it when it is free. */
+export function enqueue(world: World, act: string, args: ActArgs): void {
+  const { hand } = world;
+  const id = ++hand.issued;
+  hand.queue.push({ id, act, args });
+  hand.lastActDay = dayOf(world.t);
+  const data: Record<string, Datum> = { act, id };
+  for (const [key, value] of Object.entries(args)) data[`arg.${key}`] = value;
+  note(world, 'act', data);
+}
+
+/** The next queued act the world still accepts, taken in hand. A refused one is dropped and costs no time. */
+function pickUp(world: World, hand: Hand): NonNullable<Hand['current']> | null {
+  for (let job = hand.queue.shift(); job; job = hand.queue.shift()) {
+    const act = world.rules.acts.get(job.act)!;
+    if (!act.accepts(world, job.args)) {
+      note(world, 'act dropped', { id: job.id, act: job.act });
+      continue;
+    }
+    const minutes = act.minutes(world, job.args);
+    if (!Number.isInteger(minutes) || minutes < 1) {
+      throw new RangeError(`act ${job.act} must take a whole number of minutes, at least 1, got ${minutes}`);
+    }
+    note(world, 'act started', { id: job.id, act: job.act, minutes });
+    return { ...job, left: minutes };
+  }
+  return null;
+}
+
+/** One minute of the hand's day, run before the systems. */
+export function work(world: World): void {
+  const { hand } = world;
+  const today = dayOf(world.t);
+  if (hand.day !== today) {
+    hand.day = today;
+    hand.spent = 0;
+  }
+  if (hand.spent >= HAND.workMinutesPerDay) return;
+  hand.current ??= pickUp(world, hand);
+  const job = hand.current;
+  if (!job) return;
+  job.left -= 1;
+  hand.spent += 1;
+  hand.lastActDay = today;
+  if (job.left > 0) return;
+
+  hand.current = null;
+  const act = world.rules.acts.get(job.act)!;
+  if (!act.accepts(world, job.args)) {
+    note(world, 'act dropped', { id: job.id, act: job.act });
+    return;
+  }
+  hand.done += 1;
+  note(world, 'act done', { id: job.id, act: job.act });
+  act.apply(world, job.args);
+}
+
+/** Working minutes the hand has left today. */
+export function minutesLeft(world: World): number {
+  const { hand } = world;
+  return HAND.workMinutesPerDay - (hand.day === dayOf(world.t) ? hand.spent : 0);
+}
+
+/** Whole days since the last day an act was issued or worked; the day in progress is not counted. */
+export function darkStreak(world: World): number {
+  return Math.max(0, dayOf(world.t) - 1 - world.hand.lastActDay);
+}
+
+export function handReadings(world: World): Reading[] {
+  const { hand } = world;
+  return [
+    { key: 'acts', value: hand.issued },
+    { key: 'acts done', value: hand.done },
+    { key: 'acts waiting', value: hand.queue.length + (hand.current ? 1 : 0) },
+    { key: 'hours left', value: minutesLeft(world) / 60 },
+    { key: 'dark days in a row', value: darkStreak(world) },
+  ];
+}

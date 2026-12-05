@@ -42,6 +42,7 @@ export const wind: System = {
 export const sell: Act = {
   name: 'sell',
   accepts: (_world, args) => typeof args.amount === 'number' && args.amount > 0,
+  minutes: () => 1,
   apply: (world, args) => revenue(world, args.amount as number, 'sell'),
 };
 

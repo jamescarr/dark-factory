@@ -4,6 +4,7 @@
  */
 import type { Station, Wire } from './factory';
 import type { Item } from './item';
+import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import type { Rules } from './rules';
 
@@ -28,6 +29,8 @@ export interface World {
   /** Every item alive: in a queue, in work or at an output. */
   readonly items: Map<number, Item>;
   nextItemId: number;
+  /** The player's hands: the queue of acts and the day's working hours. */
+  readonly hand: Hand;
   readonly log: EventLog;
   /** Running totals of the cost and revenue events. */
   readonly money: { cost: number; revenue: number };
@@ -48,6 +51,7 @@ export function newWorld(rules: Rules, seed: number): World {
     nextWireId: 1,
     items: new Map(),
     nextItemId: 1,
+    hand: newHand(),
     log: new EventLog(),
     money: { cost: 0, revenue: 0 },
     state: rules.systems.map(s => s.init()),
@@ -58,8 +62,9 @@ export function emit(world: World, kind: string, data: EventData): void {
   world.log.append({ t: world.t, kind, data });
 }
 
-/** One game minute: every system in registry order, then the clock. */
+/** One game minute: the hand, every system in registry order, then the clock. */
 export function step(world: World): void {
+  work(world);
   const { systems } = world.rules;
   for (let i = 0; i < systems.length; i++) systems[i]!.tick?.(world, world.state[i]);
   world.t += 1;
