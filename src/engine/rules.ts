@@ -6,7 +6,7 @@
 import type { Act } from './act';
 import { CLOCK } from './clock';
 import { fingerprint } from './draw';
-import type { PartRow } from './part';
+import { checkRow, type PartRow } from './part';
 import type { AnySystem } from './system';
 
 export interface Registries {
@@ -36,6 +36,7 @@ function byName<T>(what: string, items: readonly T[], name: (item: T) => string)
 export function makeRules(registries: Registries): Rules {
   const { parts, systems, acts } = registries;
   byName('system', systems, s => s.name);
+  parts.forEach(checkRow);
   return {
     parts: byName('part', parts, p => p.kind),
     systems,

@@ -2,6 +2,7 @@
  * Inputs are the only way the outside changes the world: layout edits and player acts, each applied
  * at a minute. An input the world refuses changes nothing and is not recorded.
  */
+import { addWire, newStation, removeStation, removeWire, setSetting } from './factory';
 import type { Datum } from './log';
 import { emit, type World } from './world';
 
@@ -10,7 +11,10 @@ export type ActArgs = Readonly<Record<string, Datum>>;
 export type LayoutEdit =
   | { readonly type: 'place'; readonly kind: string; readonly x: number; readonly y: number }
   | { readonly type: 'move'; readonly id: number; readonly x: number; readonly y: number }
-  | { readonly type: 'remove'; readonly id: number };
+  | { readonly type: 'remove'; readonly id: number }
+  | { readonly type: 'wire'; readonly from: number; readonly fromPort: string; readonly to: number; readonly toPort: string }
+  | { readonly type: 'unwire'; readonly id: number }
+  | { readonly type: 'set'; readonly id: number; readonly setting: string; readonly value: number };
 
 export interface ActCall {
   readonly type: 'act';
@@ -31,9 +35,11 @@ export function apply(world: World, command: Command): boolean {
   switch (command.type) {
     case 'place': {
       const { kind, x, y } = command;
-      if (!world.rules.parts.has(kind) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+      const row = world.rules.parts.get(kind);
+      if (!row || !Number.isFinite(x) || !Number.isFinite(y)) return false;
       const id = world.nextPartId++;
       world.parts.set(id, { id, kind, x, y });
+      world.stations.set(id, newStation(row, world.t));
       emit(world, 'edit', { op: 'place', id, kind, x, y });
       return true;
     }
@@ -48,8 +54,15 @@ export function apply(world: World, command: Command): boolean {
     case 'remove': {
       if (!world.parts.delete(command.id)) return false;
       emit(world, 'edit', { op: 'remove', id: command.id });
+      removeStation(world, command.id);
       return true;
     }
+    case 'wire':
+      return addWire(world, command.from, command.fromPort, command.to, command.toPort);
+    case 'unwire':
+      return removeWire(world, command.id);
+    case 'set':
+      return setSetting(world, command.id, command.setting, command.value);
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
@@ -83,6 +96,16 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'remove':
       return isId(value.id) ? { type: 'remove', id: value.id } : null;
+    case 'wire':
+      return isId(value.from) && typeof value.fromPort === 'string' && isId(value.to) && typeof value.toPort === 'string'
+        ? { type: 'wire', from: value.from, fromPort: value.fromPort, to: value.to, toPort: value.toPort }
+        : null;
+    case 'unwire':
+      return isId(value.id) ? { type: 'unwire', id: value.id } : null;
+    case 'set':
+      return isId(value.id) && typeof value.setting === 'string' && isCoordinate(value.value)
+        ? { type: 'set', id: value.id, setting: value.setting, value: value.value }
+        : null;
     case 'act': {
       if (typeof value.act !== 'string' || !isRecord(value.args)) return null;
       const args: Record<string, Datum> = {};

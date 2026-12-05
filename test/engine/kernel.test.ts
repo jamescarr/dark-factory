@@ -6,6 +6,7 @@ import { dayOf, minuteOfDay, monthOf } from '../../src/engine/clock';
 import { draw, drawKey } from '../../src/engine/draw';
 import type { Command } from '../../src/engine/input';
 import { EventLog } from '../../src/engine/log';
+import { partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
@@ -129,7 +130,7 @@ describe('save', () => {
 
   test('revisions follow the rows and the tuning', () => {
     expect(fixtureRules().revision).toBe(fixtureRules().revision);
-    expect(makeRules({ parts: [{ kind: 'crate' }], systems: [noise()], acts: [sell] }).revision).not.toBe(fixtureRules().revision);
+    expect(makeRules({ parts: [partRow({ kind: 'crate', role: 'worker' })], systems: [noise()], acts: [sell] }).revision).not.toBe(fixtureRules().revision);
     expect(() => makeRules({ parts: [box, box], systems: [], acts: [] })).toThrow('duplicate part box');
     expect(() => makeRules({ parts: [], systems: [wind, wind], acts: [] })).toThrow('duplicate system wind');
   });
