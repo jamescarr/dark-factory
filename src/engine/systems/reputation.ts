@@ -1,14 +1,14 @@
 /**
  * Reputation: what the market thinks of the product's uptime, in [0, 1], starting full. It builds
  * slowly while production is up and drops fast with every minute it is down, as `down` reads it:
- * inside a scripted outage or while an incident is not yet mitigated. A day settles at its last
+ * inside a scripted outage or while an incident is not yet mitigated, by the share of the users it harms. A day settles at its last
  * minute and is announced as a `reputation` event whenever it moved. The funnel's retention step
  * hears the event and lets it bite only after a lag; see `systems/market.ts`.
  *
  * Placeholder numbers until the balance bullet.
  */
 import { CLOCK } from '../clock';
-import { down } from '../incident';
+import { outage } from '../incident';
 import type { System } from '../system';
 import { emit } from '../world';
 
@@ -35,10 +35,10 @@ export function reputationOf(tuning: ReputationTuning = REPUTATION): System<Stan
     tuning,
     init: () => ({ value: 1, today: 0, total: 0 }),
     tick(world, state) {
-      if (down(world)) {
-        state.today += 1;
-        state.total += 1;
-      }
+      // A canary that fails harms only the users it reached: a share of a minute.
+      const harm = outage(world);
+      state.today += harm;
+      state.total += harm;
       if ((world.t + 1) % CLOCK.minutesPerDay !== 0) return;
       const { minutesPerDay } = CLOCK;
       const change = (tuning.risePerDay * (minutesPerDay - state.today) - tuning.fallPerDay * state.today) / minutesPerDay;
@@ -51,7 +51,7 @@ export function reputationOf(tuning: ReputationTuning = REPUTATION): System<Stan
     },
     readings: (_world, state) => [
       { key: 'reputation', value: Math.round(state.value * 100) / 100 },
-      { key: 'outage minutes', value: state.total },
+      { key: 'outage minutes', value: Math.round(state.total) },
     ],
   };
 }

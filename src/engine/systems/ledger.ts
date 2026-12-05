@@ -12,9 +12,10 @@
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
+import { STRATEGY, strategyOf } from '../deploy';
 import { cost } from '../money';
 import type { System } from '../system';
-import { end } from '../world';
+import { end, type World } from '../world';
 
 export const LEDGER = {
   cash: 40000,
@@ -92,6 +93,17 @@ function burnByMonth(t: number, state: Ledger): string {
   return Array.from({ length: months }, (_, index) => Math.round(state.months[index] ?? 0)).join(', ');
 }
 
+/** What the placed parts cost per month: each row's rent, and the rent of the deploy strategy a part is set to. */
+function monthlyRent(world: World): number {
+  let rent = 0;
+  for (const part of world.parts.values()) {
+    rent += world.rules.parts.get(part.kind)!.rent;
+    const strategy = world.stations.get(part.id)?.settings[STRATEGY.name];
+    if (strategy !== undefined) rent += strategyOf(strategy).rent;
+  }
+  return rent;
+}
+
 export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
   const creditsEnd = tuning.creditDays * CLOCK.minutesPerDay;
   return {
@@ -114,8 +126,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
         cost(world, 'overhead', tuning.overheadPerMonth, 'ledger');
       }
       if (world.ended !== null) return;
-      let rent = 0;
-      for (const part of world.parts.values()) rent += world.rules.parts.get(part.kind)!.rent;
+      const rent = monthlyRent(world);
       if (rent > 0) cost(world, 'rent', rent / CLOCK.daysPerMonth, 'ledger');
     },
     on(world, state, event) {
@@ -172,6 +183,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       return [
         { key: 'balance', value: state.cash },
         { key: 'burn', value: out },
+        { key: 'rent', value: monthlyRent(world) },
         { key: 'runway', value: state.cash < 0 ? 0 : net <= 0 ? Infinity : Math.round((state.cash / net) * 10) / 10 },
         { key: 'model credits', value: credit('tokens') },
         { key: 'cloud credits', value: credit('cloud') },

@@ -18,8 +18,8 @@ const MITIGATE: Stage = 'mitigate';
 export interface Dora {
   /** The minute each item was first seen, by item id. */
   readonly born: Map<number, number>;
-  /** The minutes the changes of each release that has not gone live yet were first seen, by release id. */
-  readonly releases: Map<number, number[]>;
+  /** The minute each change of a release that has not gone live yet was first seen, by release id and then change id. */
+  readonly releases: Map<number, Map<number, number>>;
   deploys: number;
   changes: number;
   leadMinutes: number;
@@ -68,9 +68,18 @@ export function fold(state: Dora, event: GameEvent): void {
           state.born.delete(id);
           if (first === undefined) return;
           const release = data.release as number;
-          const waiting = state.releases.get(release) ?? [];
-          waiting.push(first);
+          const waiting = state.releases.get(release) ?? new Map<number, number>();
+          waiting.set(id, first);
           state.releases.set(release, waiting);
+          return;
+        }
+        case 'pulled': {
+          // A part took the change back out of a release: it is first-seen again where it began.
+          const waiting = state.releases.get(data.release as number);
+          const first = waiting?.get(id);
+          if (first === undefined) return;
+          waiting!.delete(id);
+          state.born.set(id, first);
           return;
         }
       }
@@ -80,7 +89,7 @@ export function fold(state: Dora, event: GameEvent): void {
       if (data.op !== 'live') return;
       const id = data.id as number;
       state.deploys += 1;
-      for (const first of state.releases.get(id) ?? []) {
+      for (const first of state.releases.get(id)?.values() ?? []) {
         state.changes += 1;
         state.leadMinutes += t - first;
       }

@@ -4,6 +4,7 @@
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
 import { empty, forget, inherit, release } from './budget';
+import { STRATEGY, strategyOf } from './deploy';
 import type { Carries, Change, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
@@ -331,9 +332,10 @@ export function startDeploy(world: World, id: number, by: string): void {
   }
   for (const change of changes) world.items.delete(change.id);
   const release = world.nextItemId++;
-  world.items.set(release, { id: release, type: 'release', changes });
+  const strategy = station.settings[STRATEGY.name] ?? 0;
+  world.items.set(release, { id: release, type: 'release', changes, strategy });
   for (const change of changes) emit(world, 'item', { op: 'released', id: change.id, release, part: id });
-  emit(world, 'deploy', { op: 'started', id: release, part: id, changes: changes.length, by });
+  emit(world, 'deploy', { op: 'started', id: release, part: id, changes: changes.length, by, ...(strategy > 0 ? { strategy: strategyOf(strategy).name } : {}) });
   startWork(world, id, station, release, 1);
 }
 

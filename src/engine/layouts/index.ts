@@ -18,6 +18,9 @@ import { loopStrictSmallTanks } from './loop-strict-small-tanks';
 import { loopUnprotected } from './loop-unprotected';
 import { oneWorker } from './one-worker';
 import { promptDeploy } from './prompt-deploy';
+import { promptDeployBluegreen } from './prompt-deploy-bluegreen';
+import { promptDeployGated } from './prompt-deploy-gated';
+import { promptDeployMonitored } from './prompt-deploy-monitored';
 import { shipFit } from './ship-fit';
 import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
@@ -42,6 +45,9 @@ export const LAYOUTS: readonly Layout[] = [
   loopUnprotected,
   oneWorker,
   promptDeploy,
+  promptDeployBluegreen,
+  promptDeployGated,
+  promptDeployMonitored,
   shipFit,
   shipMisfit,
   tiers,

@@ -6,12 +6,13 @@
  * `live` event is handled, so a system that watches the log can read what it carries. A release can
  * crash the moment it goes live: a draw keyed by the release against a chance that grows with the
  * features already live, its size and the hidden defects it carries, whoever is signed up. It still
- * ships; the crash opens an incident and takes production down (see `incident.ts`).
+ * ships; the crash opens an incident and takes production down (see `incident.ts`). Any release that
+ * goes live first puts right the incidents of the releases before it that were detected and left open.
  */
-import { TRIGGERS, EVERY, FIRES } from '../deploy';
+import { TRIGGERS, EVERY, FIRES, STRATEGY_TUNING } from '../deploy';
 import { draw, drawKey } from '../draw';
 import { canDeploy, startDeploy, type Station } from '../factory';
-import { crashChance, crashDefects, openCrash } from '../incident';
+import { crashChance, crashDefects, openCrash, redeployed } from '../incident';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -35,9 +36,10 @@ function goLive(world: World, id: number, station: Station, state: Deployed): vo
       // The features already live: read before the `live` event adds this release's own.
       const chance = crashChance(world.production.features, size, crashDefects(release.changes));
       emit(world, 'deploy', { op: 'live', id: release.id, part: id, changes: size });
+      redeployed(world);
       if (draw(world.seed, CRASH, release.id) < chance) {
         state.failed += 1;
-        openCrash(world, release.id, size);
+        openCrash(world, release.id, size, release.strategy ?? 0);
       }
       world.items.delete(release.id);
       state.releases += 1;
@@ -54,6 +56,7 @@ function fire(world: World, id: number, station: Station): void {
 
 export const deploy: System<Deployed> = {
   name: 'deploy',
+  tuning: STRATEGY_TUNING,
   init: () => ({ releases: 0, changes: 0, failed: 0 }),
   tick(world, state) {
     for (const [id, station] of world.stations) {

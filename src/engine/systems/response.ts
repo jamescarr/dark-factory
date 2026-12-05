@@ -12,7 +12,7 @@
  * events `advance` emits. Placeholder numbers live in the part rows.
  */
 import { drawReserve } from '../budget';
-import { advance, stageMinutes } from '../incident';
+import { advance, handled, stageMinutes } from '../incident';
 import { cost } from '../money';
 import type { Incident } from '../production';
 import type { System } from '../system';
@@ -27,16 +27,6 @@ interface Response {
   stages: number;
   /** Tokens parts drew from the reserve. */
   tokens: number;
-}
-
-/** Incidents the player has an act queued or in hand for. */
-function handled(world: World): Set<unknown> {
-  const { hand } = world;
-  const named = new Set<unknown>();
-  for (const job of [...(hand.current ? [hand.current] : []), ...hand.queue]) {
-    if (job.act === 'respond') named.add(job.args.incident);
-  }
-  return named;
 }
 
 /** Tells every wire an alerting part feeds how many incidents are detected and open now. */

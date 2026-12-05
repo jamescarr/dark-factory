@@ -2,7 +2,7 @@
  * A part is a row of numbers and names. The engine reads behavior from the row: ports, capacity,
  * time, cost and the rest. No code branches on a part's kind.
  */
-import { EVERY, FIRES } from './deploy';
+import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { PROTECTED } from './check';
@@ -220,6 +220,17 @@ export function checkRow(row: PartRow): void {
         bad(`a part that deploys has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
       }
     }
+  }
+  const strategy = settings.get(STRATEGY.name);
+  if (strategy) {
+    if (!row.deploys) bad(`only a part that deploys has a ${STRATEGY.name} setting`);
+    if (strategy.min !== STRATEGY.min || strategy.max !== STRATEGY.max || strategy.step !== STRATEGY.step) {
+      bad(`${STRATEGY.name} runs from ${STRATEGY.min} to ${STRATEGY.max} in steps of ${STRATEGY.step}`);
+    }
+  }
+  if (row.lens !== null && row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
+    if (outs.get('done')?.carries !== 'release') bad('a part that looks at releases sends releases out of done');
+    if (outs.get('failed')?.carries !== 'change') bad('a part that looks at releases sends the changes it pulls out of failed');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {
