@@ -175,7 +175,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* an optional round: `raise` is an input that adds cash and sets growth targets for a date. Missing them closes the next round. Add a `raiser` bot that raises twice and ships nothing.
   *Done when:* a second round is refused after the first round's targets are missed.
   *Proof:* `bun run play --bot raiser --days 360 --seed 1` → `rounds: 1 raised, 1 refused`.
-- [ ] **S2 — Scores** [lite] (after: 16, 19)
+- [x] **S2 — Scores** [lite] (after: 16, 19)
   *Change:* the run's scores as readings and as the last summary line before `digest:`: longest run of dark days, months of runway, margin, token spend per revenue dollar. There is no win state.
   *Done when:* every `play` summary carries the four scores.
   *Proof:* `bun run play --days 30 --seed 1` → a `score:` line naming all four.

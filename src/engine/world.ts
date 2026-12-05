@@ -36,8 +36,8 @@ export interface World {
   /** The player's hands: the queue of acts and the day's working hours. */
   readonly hand: Hand;
   readonly log: EventLog;
-  /** Running totals of the cost and revenue events. */
-  readonly money: { cost: number; revenue: number };
+  /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
+  readonly money: { cost: number; revenue: number; tokens: number };
   /** What one subscription costs per month; the player's `price` input changes it. */
   price: number;
   /** One entry per system, in registry order. */
@@ -63,7 +63,7 @@ export function newWorld(rules: Rules, seed: number): World {
     nextItemId: 1,
     hand: newHand(),
     log: new EventLog(),
-    money: { cost: 0, revenue: 0 },
+    money: { cost: 0, revenue: 0, tokens: 0 },
     price: PRICE.value,
     state: rules.systems.map(s => s.init()),
     ended: null,

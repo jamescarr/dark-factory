@@ -33,6 +33,8 @@ export interface Hand {
   spent: number;
   /** The last day an act was issued or worked; -1 before any. */
   lastActDay: number;
+  /** The longest run of dark days an act has ended: the gap before the act that closed it. */
+  longestDark: number;
   /** Items on the desk, oldest first: written by hand and not yet given to a part. The player holds them. */
   readonly desk: number[];
   /** The attempt of each change the player last read, by item id. A rerolled change is unread again. */
@@ -40,7 +42,7 @@ export interface Hand {
 }
 
 export function newHand(): Hand {
-  return { queue: [], current: null, issued: 0, done: 0, day: 0, spent: 0, lastActDay: -1, desk: [], read: new Map() };
+  return { queue: [], current: null, issued: 0, done: 0, day: 0, spent: 0, lastActDay: -1, longestDark: 0, desk: [], read: new Map() };
 }
 
 // Not `emit` from './world': that module imports this one.
@@ -48,12 +50,19 @@ function note(world: World, kind: string, data: Record<string, Datum>): void {
   world.log.append({ t: world.t, kind, data });
 }
 
+/** Records that an act was issued or worked on `day`, closing the dark days since the last one. */
+function touch(hand: Hand, day: number): void {
+  if (day === hand.lastActDay) return;
+  hand.longestDark = Math.max(hand.longestDark, day - hand.lastActDay - 1);
+  hand.lastActDay = day;
+}
+
 /** Put an act the world has accepted in the queue. The hand starts on it when it is free. */
 export function enqueue(world: World, act: string, args: ActArgs): void {
   const { hand } = world;
   const id = ++hand.issued;
   hand.queue.push({ id, act, args });
-  hand.lastActDay = dayOf(world.t);
+  touch(hand, dayOf(world.t));
   const data: Record<string, Datum> = { act, id };
   for (const [key, value] of Object.entries(args)) data[`arg.${key}`] = value;
   note(world, 'act', data);
@@ -91,7 +100,7 @@ export function work(world: World): void {
   if (!job) return;
   job.left -= 1;
   hand.spent += 1;
-  hand.lastActDay = today;
+  touch(hand, today);
   if (job.left > 0) return;
 
   hand.current = null;
@@ -114,6 +123,11 @@ export function minutesLeft(world: World): number {
 /** Whole days since the last day an act was issued or worked; the day in progress is not counted. */
 export function darkStreak(world: World): number {
   return Math.max(0, dayOf(world.t) - 1 - world.hand.lastActDay);
+}
+
+/** The longest run of dark days so far, counting the run still open. */
+export function longestDarkRun(world: World): number {
+  return Math.max(world.hand.longestDark, darkStreak(world));
 }
 
 export function handReadings(world: World): Reading[] {
