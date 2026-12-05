@@ -9,6 +9,7 @@ function checked(amount: number): number {
 /** `account` says what was spent on (tokens, cloud, ci, rent); `source` is the part or system. */
 export function cost(world: World, account: string, amount: number, source: string): void {
   world.money.cost += checked(amount);
+  if (account === 'tokens') world.money.tokens += amount;
   emit(world, 'cost', { account, amount, source });
 }
 
