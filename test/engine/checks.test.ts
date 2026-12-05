@@ -45,11 +45,15 @@ const summary = (name: string, days: number, options: { bot?: string; users?: nu
 
 type Spec = Partial<Record<QualityField, number>>;
 
-/** A deploy (part 1) that fires on merge, a production (part 2), a crowd, one fixture per spec that makes one merged change, then `parts`. */
+/**
+ * A deploy (part 1) that fires on merge, a production (part 2), a crowd, one fixture per spec that makes one merged change, then `parts`.
+ * The deck is off: these tests are about the incidents escaped defects open, not the outside's.
+ */
 function shipping(specs: Spec[], parts: string[] = []): Run {
   const run = new Run(RULES, 1);
   send(
     run,
+    { type: 'deck', dealt: false },
     { type: 'place', kind: 'deploy', x: 240, y: 0 },
     { type: 'set', id: 1, setting: 'fires', value: 1 },
     { type: 'place', kind: 'production', x: 480, y: 0 },

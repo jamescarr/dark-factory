@@ -92,7 +92,8 @@ export function fold(state: Dora, event: GameEvent): void {
       switch (data.op) {
         case 'opened':
           state.open.set(id, t);
-          state.failed.add(data.release as number);
+          // An outside event's incident came from no release.
+          if (data.release !== undefined) state.failed.add(data.release as number);
           return;
         case 'stage': {
           const opened = state.open.get(id);

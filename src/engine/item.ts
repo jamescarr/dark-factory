@@ -53,6 +53,8 @@ export interface Change {
    */
   readonly removed?: FailureReport;
   merged: boolean;
+  /** A defect the outside put in this attempt: the field, and the lens that cannot see it. Hidden like the quality fields. */
+  planted?: { readonly field: QualityField; readonly unseenBy: string };
 }
 
 /** The changes merged since the last deploy, shipped together. A release holds them until production takes it live. */

@@ -29,7 +29,7 @@ const send = (run: Run, ...commands: Command[]) => {
 };
 const layoutRun = (name: string, rules = RULES): Run => {
   const run = new Run(rules, 1);
-  send(run, ...LAYOUTS.find(l => l.name === name)!.inputs);
+  send(run, { type: 'deck', dealt: false }, ...LAYOUTS.find(l => l.name === name)!.inputs);
   return run;
 };
 
@@ -46,7 +46,7 @@ function subscribersByDay(run: Run, days: number): number[] {
 /** Production is down for `days` whole days from day `from`, on an empty factory. */
 function outageRun(from: number, days: number): Run {
   const run = new Run(RULES, 1);
-  send(run, { type: 'outage', from: from * DAY, minutes: days * DAY });
+  send(run, { type: 'deck', dealt: false }, { type: 'outage', from: from * DAY, minutes: days * DAY });
   return run;
 }
 
@@ -246,7 +246,7 @@ describe('churn follows reputation after a lag', () => {
 
 describe('play', () => {
   const lines = (name: string, days: number) =>
-    play(RULES, { layout: LAYOUTS.find(l => l.name === name)!, bot: BOTS.find(b => b.name === 'idle')!, days, seed: 1 });
+    play(RULES, { layout: LAYOUTS.find(l => l.name === name)!, bot: BOTS.find(b => b.name === 'idle')!, days, seed: 1, deck: false });
   const byMonth = (out: string[]) =>
     out
       .find(l => l.startsWith('subscribers by month: '))!

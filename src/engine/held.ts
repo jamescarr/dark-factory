@@ -3,6 +3,7 @@
  * at an output port nothing is wired to; only a held item can be the subject of an act. Nothing
  * here knows a part's kind: a worker is any part whose row has a model.
  */
+import { halted } from './effect';
 import { startWork, type Station } from './factory';
 import type { ActArgs } from './input';
 import type { Item, ItemType } from './item';
@@ -43,7 +44,7 @@ export function take(world: World, id: number): void {
 /** The part `args.part` names when it has a model that takes `type` and a free place in work now. */
 export function freeWorker(world: World, args: ActArgs, type: ItemType): Station | null {
   const station = typeof args.part === 'number' ? world.stations.get(args.part) : undefined;
-  if (!station?.row.model || station.work.length >= station.row.capacity) return null;
+  if (!station?.row.model || station.work.length >= station.row.capacity || halted(world, station)) return null;
   return station.row.ports.some(p => p.dir === 'in' && p.carries === type) ? station : null;
 }
 

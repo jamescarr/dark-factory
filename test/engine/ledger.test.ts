@@ -149,11 +149,16 @@ describe('ledger', () => {
   test('the shipped rules end an idle run out of cash well inside two years, and replay it', () => {
     const layout = LAYOUTS.find(l => l.name === 'empty')!;
     const bot = BOTS.find(b => b.name === 'idle')!;
-    const { lines, replayMatches } = play(RULES, { layout, bot, days: 720, seed: 1 });
-    expect(lines).toContain('ended: out of cash');
-    const day = Number(lines.find(l => l.startsWith('day: '))!.slice(5));
-    // Placeholder tuning: the starting cash over the monthly overhead, in whole months.
-    expect(day).toBe(Math.floor(LEDGER.cash / LEDGER.overheadPerMonth) * 30);
-    expect(replayMatches).toBe(true);
+    const dayOf = (lines: string[]) => Number(lines.find(l => l.startsWith('day: '))!.slice(5));
+    // With the deck off nothing but overhead bills: the starting cash over the monthly overhead, in whole months.
+    const alone = play(RULES, { layout, bot, days: 720, seed: 1, deck: false });
+    expect(alone.lines).toContain('ended: out of cash');
+    expect(dayOf(alone.lines)).toBe(Math.floor(LEDGER.cash / LEDGER.overheadPerMonth) * 30);
+    expect(alone.replayMatches).toBe(true);
+    // With the deck on, a cost spike nobody answers keeps billing, so the money goes sooner.
+    const dealt = play(RULES, { layout, bot, days: 720, seed: 1 });
+    expect(dealt.lines).toContain('ended: out of cash');
+    expect(dayOf(dealt.lines)).toBeLessThan(dayOf(alone.lines));
+    expect(dealt.replayMatches).toBe(true);
   });
 });

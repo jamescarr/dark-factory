@@ -102,7 +102,7 @@ function ship(run: Run, { need, merged = true, ...quality }: Shipped = {}) {
 
 function layoutRun(name: string, rules = RULES, seed = 1): Run {
   const run = new Run(rules, seed);
-  send(run, ...LAYOUTS.find(l => l.name === name)!.inputs);
+  send(run, { type: 'deck', dealt: false }, ...LAYOUTS.find(l => l.name === name)!.inputs);
   return run;
 }
 
@@ -113,6 +113,7 @@ describe('the product and the funnel', () => {
       bot: BOTS.find(b => b.name === 'idle')!,
       days: 120,
       seed: 1,
+      deck: false,
     });
     expect(lines).toContain('features: 1');
     expect(lines).toContain('subscribers: 0');
@@ -402,7 +403,7 @@ describe('segments', () => {
 describe('play', () => {
   test('a fitting product earns and a misfit does not, and both replay', () => {
     const run = (name: string) =>
-      play(RULES, { layout: LAYOUTS.find(l => l.name === name)!, bot: BOTS.find(b => b.name === 'idle')!, days: 120, seed: 1 });
+      play(RULES, { layout: LAYOUTS.find(l => l.name === name)!, bot: BOTS.find(b => b.name === 'idle')!, days: 120, seed: 1, deck: false });
     const fit = run('ship-fit');
     const value = (key: string) => Number(fit.lines.find(l => l.startsWith(`${key}: `))!.slice(key.length + 2));
     expect(value('subscribers')).toBeGreaterThan(0);
