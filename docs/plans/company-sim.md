@@ -68,7 +68,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* items drawn where they are: moving on wires, queued at inputs, in work, and held at an unwired output. Hover or focus shows what a player may know of an item. A full queue reads as full. `?layout=<name>` opens a headless layout by name.
   *Done when:* `?layout=unwired` shows items piling up at the unwired output after one game day.
   *Proof:* PR body shows that board.
-- [ ] **U6 — The player's queue and the acts** (after: 5, 17)
+- [x] **U6 — The player's queue and the acts** (after: 5, 17)
   *Change:* a queue panel listing everything that waits for a hand and where; acts as verbs on items and parts, with Prompt the first verb on screen; the act in progress with its time left; hours left today; the dark-day streak.
   *Done when:* starting from the empty board, a player ships one change with the UI alone: place a `worker`, write a ticket, prompt, read the result, merge.
   *Proof:* PR body shows those five steps, one screenshot each.
