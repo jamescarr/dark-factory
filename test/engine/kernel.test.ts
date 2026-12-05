@@ -118,6 +118,15 @@ describe('save', () => {
     expect(restore(fixtureRules(), parseSave(JSON.stringify(refused))!)).toBeNull();
   });
 
+  test('a save is a snapshot: later inputs do not reach it', () => {
+    const run = new Run(fixtureRules(), 1);
+    run.submit(place(1));
+    const save = run.save();
+    run.submit(place(2));
+    expect(save.inputs.length).toBe(1);
+    expect(run.save().inputs.length).toBe(2);
+  });
+
   test('revisions follow the rows and the tuning', () => {
     expect(fixtureRules().revision).toBe(fixtureRules().revision);
     expect(makeRules({ parts: [{ kind: 'crate' }], systems: [noise()], acts: [sell] }).revision).not.toBe(fixtureRules().revision);

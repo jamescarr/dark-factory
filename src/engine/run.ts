@@ -47,7 +47,7 @@ export class Run {
   }
 
   save(): Save {
-    return { v: 1, revision: this.world.rules.revision, seed: this.world.seed, t: this.world.t, inputs: this.applied };
+    return { v: 1, revision: this.world.rules.revision, seed: this.world.seed, t: this.world.t, inputs: [...this.applied] };
   }
 }
 
