@@ -80,7 +80,7 @@ export interface PartRow {
   readonly merges: boolean;
   /** Discards the items it finishes: work taken off the board, for good. */
   readonly drops: boolean;
-  /** Ships the merged changes that wait in its queue as one release; see `deploy.ts`. */
+  /** Merges the unmerged changes that reach it and ships the changes that wait in its queue as one release; see `deploy.ts`. */
   readonly deploys: boolean;
   /** Takes the releases that reach it live: what it receives is what runs for the users. */
   readonly serves: boolean;

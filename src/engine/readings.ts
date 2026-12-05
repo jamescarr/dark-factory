@@ -291,11 +291,12 @@ export interface OfferReading {
 
 /**
  * For each act, the first way it could be issued now, or nothing when there is none. The ways are
- * tried in this order: no arguments; a part; then, for each of `waiting` in order, its first thing
+ * tried in this order: no arguments; then, for each of `waiting` in order, its first thing
  * that no act of the same name already in the hand names, alone, with a part, and with a part's
- * input port. `part` is the part the player has chosen: it is tried first, and only with it is a
- * port tried. One offer per act, in the order of the act registry. Nothing is offered once the run
- * has ended.
+ * input port; and a part alone, which for an act without `prefersWaiting` comes before the
+ * waiting things. `part` is the part the player has chosen: it is tried first, and only with it
+ * is a port tried. One offer per act, in the order of the act registry. Nothing is offered once
+ * the run has ended.
  */
 export function offerReadings(world: World, waiting: readonly WaitingReading[], part: number | null): OfferReading[] {
   if (world.ended !== null) return [];
@@ -305,16 +306,19 @@ export function offerReadings(world: World, waiting: readonly WaitingReading[], 
   const jobs = [...(world.hand.current ? [world.hand.current] : []), ...world.hand.queue];
   const out: OfferReading[] = [];
   for (const act of world.rules.acts.values()) {
-    const tries: ActArgs[] = [{}, ...parts.map(p => ({ part: p }))];
+    const own: ActArgs[] = [];
     for (const row of waiting) {
       const named = new Set(jobs.filter(j => j.act === act.name).map(j => j.args[row.arg]));
       const id = row.ids.find(i => !named.has(i));
       if (id === undefined) continue;
-      tries.push({ [row.arg]: id }, ...parts.map(p => ({ [row.arg]: id, part: p })));
+      own.push({ [row.arg]: id }, ...parts.map(p => ({ [row.arg]: id, part: p })));
       if (chosen && part !== null) {
-        for (const port of chosen.row.ports) if (port.dir === 'in') tries.push({ [row.arg]: id, part, port: port.name });
+        for (const port of chosen.row.ports) if (port.dir === 'in') own.push({ [row.arg]: id, part, port: port.name });
       }
     }
+    // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written.
+    const bare = parts.map(p => ({ part: p }));
+    const tries: ActArgs[] = [{}, ...(act.prefersWaiting ? [...own, ...bare] : [...bare, ...own])];
     const args = tries.find(t => act.accepts(world, t));
     if (args) out.push({ act: act.name, args, minutes: act.minutes(world, args) });
   }

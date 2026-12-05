@@ -3,7 +3,7 @@
  * the items in queues, in work and at outputs. Everything here changes the world only by emitting
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
-import { empty, forget, inherit } from './budget';
+import { empty, forget, inherit, release } from './budget';
 import type { Carries, Change, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
@@ -282,34 +282,49 @@ export function startWork(world: World, id: number, station: Station, item: numb
   return tokens;
 }
 
-/** The merged changes waiting in a part's queues, oldest first. A change nobody merged waits where it is. */
-function mergedWaiting(world: World, station: Station): Change[] {
+/**
+ * A part that deploys merges any unmerged change that reaches it, over a wire or by hand, in the
+ * minute it arrives: a change wired from a worker straight to a deploy ships, and a `merge` part in
+ * front of it stays an optional gate. Any other item, and any other part, is left as it is.
+ * Whatever is left of the change's tank goes back to the root, as it does when a `merge` part
+ * finishes it.
+ */
+export function arrive(world: World, id: number, station: Station, item: number): void {
+  const change = world.items.get(item);
+  if (!station.row.deploys || change?.type !== 'change' || change.merged) return;
+  change.merged = true;
+  emit(world, 'item', { op: 'merged', id: item, part: id });
+  release(world, item);
+}
+
+/** The changes waiting in a part's queues, oldest first. Every one was merged when it arrived. */
+function changesWaiting(world: World, station: Station): Change[] {
   const waiting: Change[] = [];
   for (const queue of station.queues.values()) {
     for (const id of queue.items) {
       const item = world.items.get(id);
-      if (item?.type === 'change' && item.merged) waiting.push(item);
+      if (item?.type === 'change') waiting.push(item);
     }
   }
   return waiting;
 }
 
-/** True when the part deploys, has a free slot and a merged change waits in its queue. */
+/** True when the part deploys, has a free slot and a change waits in its queue. */
 export function canDeploy(world: World, id: number): boolean {
   const station = world.stations.get(id);
   if (!station?.row.deploys || station.work.length >= station.row.capacity) return false;
-  return mergedWaiting(world, station).length > 0;
+  return changesWaiting(world, station).length > 0;
 }
 
 /**
- * Takes every merged change waiting at a deploying part into one release and puts the release in
+ * Takes every change waiting at a deploying part into one release and puts the release in
  * work. The changes now live inside the release; they are no longer items of their own. `by` says
  * what fired it. The release is the part's to send on when the work is done, and it goes live only
  * when it reaches production.
  */
 export function startDeploy(world: World, id: number, by: string): void {
   const station = world.stations.get(id)!;
-  const changes = mergedWaiting(world, station);
+  const changes = changesWaiting(world, station);
   const taken = new Set(changes.map(change => change.id));
   for (const queue of station.queues.values()) {
     queue.items.splice(0, queue.items.length, ...queue.items.filter(item => !taken.has(item)));

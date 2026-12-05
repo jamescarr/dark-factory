@@ -1,7 +1,7 @@
 /**
  * Deploy: what turns merged changes into what the users have. A part that deploys fires by the
  * `fires` setting it was given: never on its own (the player does the `deploy` act), as soon as a
- * merged change waits, or every `every` minutes. A part that serves takes each release that
+ * change waits, or every `every` minutes. A part that serves takes each release that
  * reaches it live; that is the only way a change ships. The release is still in the world when the
  * `live` event is handled, so a system that watches the log can read what it carries.
  */

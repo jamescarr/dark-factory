@@ -122,9 +122,11 @@ describe('the product and the funnel', () => {
     expect(replayMatches).toBe(true);
   });
 
-  test('a change nobody merged is no feature, and a change in two releases counts once', () => {
+  test('a change nobody deployed is no feature, and a change in two releases counts once', () => {
     const run = new Run(rulesOf([small], quick), 1);
-    ship(run, { need: 0, merged: false });
+    const id = run.world.nextPartId;
+    const set = (setting: string, value: number): Command => ({ type: 'set', id, setting, value });
+    send(run, { type: 'place', kind: 'fixture', x: 0, y: 0 }, set('item', 1), set('count', 1), set('need', 0));
     runTo(run, 2 * DAY);
     expect(read(run).features).toBe(0);
     expect(read(run).deploys).toBe(0);

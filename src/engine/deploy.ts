@@ -1,6 +1,6 @@
 /**
- * What a part that deploys is set with. `fires` picks when it ships what has merged: only when the
- * player does the `deploy` act, as soon as a merged change waits, or every `every` minutes.
+ * What a part that deploys is set with. `fires` picks when it ships what waits in its queue: only when the
+ * player does the `deploy` act, as soon as a change waits, or every `every` minutes.
  */
 import type { SettingRow } from './part';
 

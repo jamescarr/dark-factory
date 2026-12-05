@@ -1,7 +1,7 @@
 import type { Act } from '../act';
 import { heldItem, take } from '../held';
 import type { ActArgs } from '../input';
-import type { Station } from '../factory';
+import { arrive, type Station } from '../factory';
 import type { World } from '../world';
 import { emit } from '../world';
 
@@ -34,5 +34,6 @@ export const moveItem: Act = {
     found.station.queues.get(found.port)!.items.push(id);
     found.station.received += 1;
     emit(world, 'item', { op: 'moved', id, part: args.part as number, port: found.port, by: 'hand' });
+    arrive(world, args.part as number, found.station, id);
   },
 };

@@ -90,13 +90,16 @@ describe('a deploy', () => {
     expect(read(run)).toMatchObject({ deploys: 1, 'changes deployed': 3 });
   });
 
-  test('never ships a change nobody merged, and the act is refused while only those wait', () => {
-    const run = build(1, { merged: false });
+  test('merges a change that reaches it unmerged, and ships it only on a deploy', () => {
+    const run = build(0, { merged: false });
     runTo(run, DAY);
     expect(waiting(run)).toBe(2);
+    expect(events(run, 'item', 'merged').map(e => e.data.part)).toEqual([1, 1]);
     expect(events(run, 'deploy')).toEqual([]);
-    expect(run.submit(deployAct(1))).toBe(false);
-    expect(read(run)).toMatchObject({ deploys: 0, features: 0 });
+    expect(read(run)).toMatchObject({ deploys: 0, features: 0, merged: 2 });
+    send(run, deployAct(1));
+    runTo(run, 2 * DAY);
+    expect(read(run)).toMatchObject({ deploys: 1, 'changes deployed': 2, features: 2 });
   });
 
   test('is not live until it reaches production: a release nothing takes is held for the player', () => {

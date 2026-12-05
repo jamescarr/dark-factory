@@ -4,8 +4,8 @@ import { canDeploy, startDeploy } from '../factory';
 const TUNING = { minutes: 15 };
 
 /**
- * The player deploys by hand: every merged change waiting at the part `part` goes into one release.
- * It needs a part that deploys, with a free slot and a merged change waiting. It works whatever
+ * The player deploys by hand: every change waiting at the part `part` goes into one release.
+ * It needs a part that deploys, with a free slot and a change waiting. It works whatever
  * the part's `fires` setting says.
  */
 export const deploy: Act = {

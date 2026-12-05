@@ -1,5 +1,6 @@
 /** Bots, one line per entry, sorted by name. */
 import type { Bot } from '../bot';
+import { clicker } from './clicker';
 import { hand } from './hand';
 import { idle } from './idle';
 import { neverShips } from './never-ships';
@@ -10,6 +11,7 @@ import { shipsFit } from './ships-fit';
 import { shipsMisfit } from './ships-misfit';
 
 export const BOTS: readonly Bot[] = [
+  clicker,
   hand,
   idle,
   neverShips,

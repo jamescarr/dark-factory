@@ -199,7 +199,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### The simple path: prompt, worker, deploy
 
-- [ ] **C1 — One click from prompt to deploy** (after: 17, 22)
+- [x] **C1 — One click from prompt to deploy** (after: 17, 22)
   *Change:* the simplest factory is a `worker`, a `deploy` and a `production` part wired in a line, and one click on Prompt runs one unit of work through it. `prompt` with no ticket chosen writes one itself (a ticket record of numbers at the player's own clarity, never text) and starts the run in a single act that takes the time of both. A part that deploys merges any unmerged change it receives, so a change wired from a worker straight to `deploy` ships; the `merge` part and act stay as an optional gate in front of it. Add the layout `prompt-deploy` (one worker, one deploy, one production, wired) and the bot `clicker`, which uses only `prompt` and `deploy`.
   *Done when:* on `prompt-deploy` the `clicker` bot ships features with no other act, and a factory with a `merge` part in front of `deploy` still behaves as before.
   *Proof:* `bun run play --layout prompt-deploy --bot clicker --days 10 --seed 1` → `features:` above 0 and `acts:` equal to its prompts plus its deploys.
