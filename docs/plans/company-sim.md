@@ -48,7 +48,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### UI track: one bullet at a time
 
-- [ ] **U1 — App shell on a blank canvas**
+- [x] **U1 — App shell on a blank canvas**
   *Change:* a new app in `src/app/`: the page, the theme carried over from `src/web/style.css`, an empty board that pans and zooms, and one line of hint naming the first move. Add `src/app` and `src/engine` to `tsconfig.web.json`. `bun run build` also builds the app to `dist/next/`.
   *Done when:* `bun src/app/index.html` serves a board with no parts and no wires that pans and zooms.
   *Proof:* PR body has the empty board at 1440 px and 390 px; `bun run build && ls dist/next/index.html` → `dist/next/index.html`.

@@ -10,7 +10,7 @@
     "sweep": "bun src/cli/sweep.ts",
     "economy": "bun src/cli/economy.ts",
     "dev": "bun src/web/index.html",
-    "build": "bun build src/web/index.html --outdir dist --minify"
+    "build": "bun build src/web/index.html --outdir dist --minify && bun build src/app/index.html --outdir dist/next --minify"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

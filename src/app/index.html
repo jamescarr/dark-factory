@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dark Factory</title>
+    <meta name="description" content="A game about building a software factory from a blank canvas." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Dark Factory</h1>
+      <div class="stage">
+        <canvas
+          id="board"
+          tabindex="0"
+          role="application"
+          aria-label="Factory board. Arrow keys pan, plus and minus zoom, F centres the view."
+          aria-describedby="hint"
+        ></canvas>
+        <p id="hint" class="hint">First move: place a worker.</p>
+      </div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
