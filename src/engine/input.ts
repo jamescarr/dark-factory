@@ -2,9 +2,10 @@
  * Inputs are the only way the outside changes the world: layout edits and player acts, each applied
  * at a minute. An input the world refuses changes nothing and is not recorded.
  */
-import { addWire, newStation, removeStation, removeWire, setSetting } from './factory';
+import { addTap, addWire, newStation, removeStation, removeTap, removeWire, setCondition, setRule, setSetting } from './factory';
 import { enqueue } from './hand';
 import type { Datum } from './log';
+import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -15,6 +16,10 @@ export type LayoutEdit =
   | { readonly type: 'remove'; readonly id: number }
   | { readonly type: 'wire'; readonly from: number; readonly fromPort: string; readonly to: number; readonly toPort: string }
   | { readonly type: 'unwire'; readonly id: number }
+  | { readonly type: 'rule'; readonly id: number; readonly port: string; readonly rule: RouteRule }
+  | { readonly type: 'condition'; readonly id: number; readonly condition: Condition | null }
+  | { readonly type: 'tap'; readonly on: 'part' | 'wire'; readonly target: number; readonly to: number; readonly toPort: string }
+  | { readonly type: 'untap'; readonly id: number }
   | { readonly type: 'set'; readonly id: number; readonly setting: string; readonly value: number };
 
 export interface ActCall {
@@ -63,6 +68,14 @@ export function apply(world: World, command: Command): boolean {
       return addWire(world, command.from, command.fromPort, command.to, command.toPort);
     case 'unwire':
       return removeWire(world, command.id);
+    case 'rule':
+      return setRule(world, command.id, command.port, command.rule);
+    case 'condition':
+      return setCondition(world, command.id, command.condition);
+    case 'tap':
+      return addTap(world, command.on, command.target, command.to, command.toPort);
+    case 'untap':
+      return removeTap(world, command.id);
     case 'set':
       return setSetting(world, command.id, command.setting, command.value);
     case 'act': {
@@ -101,6 +114,24 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'unwire':
       return isId(value.id) ? { type: 'unwire', id: value.id } : null;
+    case 'rule':
+      return isId(value.id) && typeof value.port === 'string' && isRule(value.rule)
+        ? { type: 'rule', id: value.id, port: value.port, rule: value.rule }
+        : null;
+    case 'condition': {
+      if (!isId(value.id)) return null;
+      if (value.condition === null) return { type: 'condition', id: value.id, condition: null };
+      const c = value.condition;
+      return isRecord(c) && typeof c.fact === 'string' && isTest(c.test) && isCoordinate(c.value)
+        ? { type: 'condition', id: value.id, condition: { fact: c.fact, test: c.test, value: c.value } }
+        : null;
+    }
+    case 'tap':
+      return (value.on === 'part' || value.on === 'wire') && isId(value.target) && isId(value.to) && typeof value.toPort === 'string'
+        ? { type: 'tap', on: value.on, target: value.target, to: value.to, toPort: value.toPort }
+        : null;
+    case 'untap':
+      return isId(value.id) ? { type: 'untap', id: value.id } : null;
     case 'set':
       return isId(value.id) && typeof value.setting === 'string' && isCoordinate(value.value)
         ? { type: 'set', id: value.id, setting: value.setting, value: value.value }
