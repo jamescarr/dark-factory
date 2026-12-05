@@ -2,14 +2,20 @@
 import type { Bot } from '../bot';
 import { hand } from './hand';
 import { idle } from './idle';
+import { neverShips } from './never-ships';
 import { onCall } from './on-call';
 import { raiser } from './raiser';
 import { scribe } from './scribe';
+import { shipsFit } from './ships-fit';
+import { shipsMisfit } from './ships-misfit';
 
 export const BOTS: readonly Bot[] = [
   hand,
   idle,
+  neverShips,
   onCall,
   raiser,
   scribe,
+  shipsFit,
+  shipsMisfit,
 ];

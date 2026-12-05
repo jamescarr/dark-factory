@@ -5,7 +5,9 @@
  * what was paid before they touch cash. Rent bills daily for
  * each placed part and fixed overhead bills every month, whatever the player does. Revenue lands in
  * cash. A funding round's cash lands in cash too, but it is not revenue. The run ends when cash goes below zero. Runway is cash over net monthly burn.
- * Cash out also adds up for each calendar month, shown as `burn by month`.
+ * Cash out also adds up for each calendar month, shown as `burn by month`: bills paid and tank
+ * funding, which is cash out when it is funded. Revenue adds up the same way, and `first month in
+ * profit` names the first whole month whose revenue was above nothing and covered that month's cash out.
  *
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
@@ -46,6 +48,8 @@ interface Ledger {
   stamp: number[];
   /** Cash out by calendar month, indexed by how many whole months have passed. */
   months: number[];
+  /** Revenue by calendar month, indexed like `months`. */
+  earned: number[];
 }
 
 function slot(state: Ledger, day: number): number {
@@ -71,6 +75,16 @@ function month(state: Ledger, day: number): { out: number; inn: number } {
   return { out, inn };
 }
 
+/** The first whole month, counted from 1, whose revenue covered its cash out; `none` before there is one. */
+function firstInProfit(t: number, state: Ledger): number | string {
+  const whole = Math.floor(dayOf(t) / CLOCK.daysPerMonth);
+  for (let index = 0; index < whole; index++) {
+    const earned = state.earned[index] ?? 0;
+    if (earned > 0 && earned >= (state.months[index] ?? 0)) return index + 1;
+  }
+  return 'none';
+}
+
 /** Cash out for each calendar month the run has reached, as the reading shows it. */
 function burnByMonth(t: number, state: Ledger): string {
   const months = t === 0 ? 0 : Math.floor(dayOf(t) / CLOCK.daysPerMonth) + 1;
@@ -91,6 +105,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       inn: new Array<number>(WINDOW).fill(0),
       stamp: new Array<number>(WINDOW).fill(-WINDOW),
       months: [],
+      earned: [],
     }),
     tick(world, state) {
       if (minuteOfDay(world.t) !== 0) return;
@@ -109,6 +124,8 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
           const amount = event.data.amount as number;
           state.cash += amount;
           state.inn[slot(state, dayOf(event.t))]! += amount;
+          const month = Math.floor(dayOf(event.t) / CLOCK.daysPerMonth);
+          state.earned[month] = (state.earned[month] ?? 0) + amount;
           break;
         }
         case 'investment':
@@ -141,6 +158,8 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
           state.cash -= amount;
           state.prepaid += amount;
           state.out[slot(state, dayOf(event.t))]! += amount;
+          const month = Math.floor(dayOf(event.t) / CLOCK.daysPerMonth);
+          state.months[month] = (state.months[month] ?? 0) + amount;
           if (state.cash < 0) end(world, 'out of cash');
           break;
         }
@@ -159,6 +178,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
         { key: 'ci credits', value: credit('ci') },
         { key: 'prepaid tokens', value: state.prepaid },
         { key: 'burn by month', value: burnByMonth(world.t, state) },
+        { key: 'first month in profit', value: firstInProfit(world.t, state) },
       ];
     },
   };
