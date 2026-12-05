@@ -163,7 +163,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a `postmortem` part turns a closed incident into a permanent check: that defect class stops escaping, and the integration suite takes longer and costs more from then on. A false positive bounces a good change and burns its tokens. A simulated run can get past a gate by removing the failing check instead of the fault, which is a hidden flag on the change; a gate's `protected paths` setting prevents it. Add the layouts `live-postmortem`, `loop-unprotected` and `loop-protected`.
   *Done when:* after a postmortem the same defect class stops reaching production and each change costs more to check; with protected paths off some changes pass a gate with the fault still in them, and with it on none do.
   *Proof:* `bun run play --layout loop-unprotected --days 30 --seed 1` → `checks removed:` above 0; `--layout loop-protected` → `checks removed: 0`.
-- [ ] **P5 — DORA from the event log** [lite] (after: 23)
+- [x] **P5 — DORA from the event log** [lite] (after: 23)
   *Change:* lead time, deploy frequency, change failure rate and time to restore, computed from the event log alone, as readings and summary lines. Add the layout `deploy-every-2-days`.
   *Done when:* halving deploy frequency on the same factory and seed raises time to restore.
   *Proof:* `bun run play --layout deploy-every-2-days --days 90 --seed 1` prints a larger `time to restore:` than `--layout deploy-nightly`.
