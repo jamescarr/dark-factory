@@ -113,5 +113,4 @@ A separate agent plays the game through its UI after every fifth merged plan bul
 <img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s3.png?raw=true" width="480" alt="playtest screenshot 3">
 <img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s4.png?raw=true" width="480" alt="playtest screenshot 4">
 <img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s5.png?raw=true" width="480" alt="playtest screenshot 5">
-<img src="https://github.com/jamescarr/dark-factory/blob/playtest-screenshots/latest/s6.png?raw=true" width="480" alt="playtest screenshot 6">
 <!-- playtest:end -->
