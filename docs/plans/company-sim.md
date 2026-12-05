@@ -60,11 +60,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the palette lists every catalog row by role; parts can be placed, moved, selected and deleted with pointer or keyboard; the inspector builds its controls from the row's settings; one routine draws every part body. No code in `src/app/` names a part kind.
   *Done when:* every catalog part can be placed any number of times and its settings changed, and a part added to the catalog later shows up with no UI change.
   *Proof:* PR body shows three different parts placed, one selected; `rg -n "kind ===" src/app` prints nothing.
-- [ ] **U4 — Ports and wires** (after: 3, 13)
+- [x] **U4 — Ports and wires** (after: 3, 13)
   *Change:* each part shows the ports its row lists. Dragging from an output port to an input port of the same type wires them; a port takes many wires in both directions. Work wires and signal wires look different, and a wire that loops back routes around parts. The inspector sets each output port's rule and offers a keyboard path for wiring. An unwired output is not an error.
   *Done when:* a loop and a three-way fan-out can each be wired with the pointer alone and with the keyboard alone while the clock runs.
   *Proof:* PR body shows the fan-out and the loop.
-- [ ] **U5 — Items on the board** (after: 4)
+- [x] **U5 — Items on the board** (after: 4)
   *Change:* items drawn where they are: moving on wires, queued at inputs, in work, and held at an unwired output. Hover or focus shows what a player may know of an item. A full queue reads as full. `?layout=<name>` opens a headless layout by name.
   *Done when:* `?layout=unwired` shows items piling up at the unwired output after one game day.
   *Proof:* PR body shows that board.
@@ -115,7 +115,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the player is one worker with one pair of hands. An act is an input that takes game time; acts queue and run only inside the player's working hours, which are the day's attention budget. Acts are one file each; the first is `write ticket`. A day with no act is a dark day. Hours left and the dark-day streak are readings. Add a `scribe` bot that writes tickets all day.
   *Done when:* more acts than a day holds finish across several days, and a run with no acts counts every day dark.
   *Proof:* `bun run play --days 5 --seed 1` → `dark days in a row: 5`; with `--bot scribe` → `dark days in a row: 0`.
-- [ ] **H2 — Building by hand** (after: 14, 15, 16)
+- [x] **H2 — Building by hand** (after: 14, 15, 16)
   *Change:* the acts that move work: `prompt` (pick a ticket and a worker; the run gets full spec clarity), `read result` (the player's lens: it catches the most and takes the longest), `re-prompt` after a failure, `merge`, `move item`. Lead time splits into time in work and time waiting for the player. Add the layout `one-worker` and a `hand` bot that uses only these acts.
   *Done when:* the `hand` bot ships changes, runs out of hours every day, and spends most of its lead time waiting on itself; its save replays.
   *Proof:* `bun run play --layout one-worker --bot hand --days 10 --seed 1` → `merged:` above 0, `lead time waiting for player:` above 50%, `replay: match`.
@@ -135,11 +135,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* token tanks. The root tank is the month's token budget; the player funds it from cash and revenue never refills it by itself. Parts and items hold tanks under it. Every automated pass drains the item's tank; an empty tank sends the item out of `gave up`, to the player when unwired, to a stronger `worker` or a drop when wired. Tokens spent on abandoned work stay spent. A reserve tank is held back for incident response.
   *Done when:* no layout loops forever; strict gates on a cheap `worker` with large tanks spend the month's budget on a few items, and the same layout with small tanks hands those items to the player and keeps shipping.
   *Proof:* `bun run play --layout loop-strict-large-tanks --days 30 --seed 1` → `root tank: 0`; `--layout loop-strict-small-tanks` → `held for player:` above 0 and a larger `merged:`.
-- [ ] **P1 — Deploy and production** (after: 15, 16, 19)
+- [x] **P1 — Deploy and production** (after: 15, 16, 19)
   *Change:* `deploy` and `production` parts after `merge`. A deploy ships every change merged since the last one as one release. `deploy` is an act, and the part can fire on merge or on a schedule. A feature counts as shipped once deployed. Add the layout `deploy-nightly`.
   *Done when:* merged changes reach production only through a deploy, in batches, and subscribers follow what is deployed, not what is merged.
   *Proof:* `bun run play --layout deploy-nightly --days 10 --seed 1` → `deploys:` above 0 and `changes per deploy:` above 1.
-- [ ] **P2 — Latent defects and the incident lifecycle** (after: 19, 22)
+- [x] **P2 — Latent defects and the incident lifecycle** (after: 19, 22)
   *Change:* defects that escape sit latent in production. Each may fire, with a chance that scales with traffic and a baseline that grows with the number of features. A firing defect opens an incident with five stages (detect, diagnose, mitigate, fix, learn), each with a duration that a part can cut: `monitoring` cuts detect, `rollback` and `feature flags` cut mitigate. Without monitoring an incident is detected through churn. Bigger releases fail more and take longer to diagnose. `respond` is an act, and an open incident waits for it. Add the layout `live` and a `--users <n>` option that pins traffic.
   *Done when:* the same factory and seed with ten times the users has more incidents, and an incident nobody responds to stays open.
   *Proof:* `bun run play --layout live --users 10000 --days 60 --seed 1` prints a larger `incidents:` than `--users 1000`.
@@ -167,15 +167,15 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* lead time, deploy frequency, change failure rate and time to restore, computed from the event log alone, as readings and summary lines. Add the layout `deploy-every-2-days`.
   *Done when:* halving deploy frequency on the same factory and seed raises time to restore.
   *Proof:* `bun run play --layout deploy-every-2-days --days 90 --seed 1` prints a larger `time to restore:` than `--layout deploy-nightly`.
-- [ ] **S1 — Costs that arrive with scale** [lite] (after: 19)
+- [x] **S1 — Costs that arrive with scale** [lite] (after: 19)
   *Change:* one table of thresholds: infrastructure cost steps up with users, and support, compliance and marketing bills start at set user counts. The ledger bills them.
   *Done when:* monthly burn rises in steps as subscribers cross each threshold.
   *Proof:* `bun run play --layout ship-fit --days 360 --seed 1` → `burn by month:` with at least one jump between neighboring months.
-- [ ] **F1 — Funding rounds** [lite] (after: 19)
+- [x] **F1 — Funding rounds** [lite] (after: 19)
   *Change:* an optional round: `raise` is an input that adds cash and sets growth targets for a date. Missing them closes the next round. Add a `raiser` bot that raises twice and ships nothing.
   *Done when:* a second round is refused after the first round's targets are missed.
   *Proof:* `bun run play --bot raiser --days 360 --seed 1` → `rounds: 1 raised, 1 refused`.
-- [ ] **S2 — Scores** [lite] (after: 16, 19)
+- [x] **S2 — Scores** [lite] (after: 16, 19)
   *Change:* the run's scores as readings and as the last summary line before `digest:`: longest run of dark days, months of runway, margin, token spend per revenue dollar. There is no win state.
   *Done when:* every `play` summary carries the four scores.
   *Proof:* `bun run play --days 30 --seed 1` → a `score:` line naming all four.

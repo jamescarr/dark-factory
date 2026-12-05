@@ -3,7 +3,7 @@
  * else, so a part added to the catalog is drawn with no change here.
  */
 import type { PartRow } from '../engine/part';
-import { PART } from './geometry';
+import { PART, portPoints, type Point } from './geometry';
 
 export interface Theme {
   fill: string;
@@ -11,6 +11,9 @@ export interface Theme {
   focus: string;
   bright: string;
   muted: string;
+  magenta: string;
+  yellow: string;
+  amber: string;
   mono: string;
 }
 
@@ -24,6 +27,9 @@ export function readTheme(el: Element): Theme {
     focus: get('--cyan'),
     bright: get('--bright'),
     muted: get('--muted'),
+    magenta: get('--magenta'),
+    yellow: get('--yellow'),
+    amber: get('--amber'),
     mono: get('--mono'),
   };
 }
@@ -39,7 +45,7 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
 }
 
 /** Draws a body with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel. A selected body has a thick border and an outline around it. */
-export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, row: PartRow, selected: boolean, theme: Theme, k: number): void {
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number, row: PartRow, selected: boolean, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
   ctx.fillRect(x, y, PART.w, PART.h);
   ctx.strokeStyle = selected ? theme.focus : theme.border;
@@ -57,4 +63,48 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, ro
   ctx.fillStyle = theme.bright;
   ctx.font = `14px ${theme.mono}`;
   ctx.fillText(fit(ctx, row.kind, PART.w - 2 * PAD), x + PAD, y + 48);
+  ctx.fillStyle = theme.muted;
+  ctx.font = `11px ${theme.mono}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(`#${id}`, x + PART.w - PAD, y + 24);
+  ctx.textAlign = 'left';
+}
+
+/** How a port looks: at rest, reachable by the wire being drawn, or the one that wire would join. */
+export type PortState = 'idle' | 'open' | 'aim';
+
+/** Port marks are this many world pixels across. A work port is a square and a signal port a circle. */
+const MARK = 8;
+const LABEL_GAP = 6;
+
+/**
+ * Draws a part's ports where `portPoints` puts them. `state` says how each looks, by port name;
+ * `labels` writes the names outside the body, inputs to its left and outputs to its right.
+ */
+export function drawPorts(
+  ctx: CanvasRenderingContext2D,
+  at: Point,
+  row: PartRow,
+  state: ReadonlyMap<string, PortState>,
+  labels: boolean,
+  theme: Theme,
+  k: number,
+): void {
+  ctx.lineWidth = 1 / k;
+  ctx.font = `10px ${theme.mono}`;
+  for (const port of portPoints(at, row.ports)) {
+    const mode = state.get(port.name) ?? 'idle';
+    ctx.beginPath();
+    if (port.carries === 'signal') ctx.arc(port.x, port.y, MARK / 2, 0, Math.PI * 2);
+    else ctx.rect(port.x - MARK / 2, port.y - MARK / 2, MARK, MARK);
+    ctx.fillStyle = mode === 'aim' ? theme.focus : theme.fill;
+    ctx.fill();
+    ctx.strokeStyle = mode === 'idle' ? theme.muted : theme.focus;
+    ctx.stroke();
+    if (!labels) continue;
+    ctx.fillStyle = mode === 'idle' ? theme.muted : theme.bright;
+    ctx.textAlign = port.dir === 'out' ? 'left' : 'right';
+    ctx.fillText(port.name, port.x + (port.dir === 'out' ? LABEL_GAP : -LABEL_GAP), port.y - 4);
+  }
+  ctx.textAlign = 'left';
 }

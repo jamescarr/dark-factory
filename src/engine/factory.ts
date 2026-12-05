@@ -4,7 +4,7 @@
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
 import { empty, forget, inherit } from './budget';
-import type { Carries, NewItem } from './item';
+import type { Carries, Change, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
@@ -255,6 +255,8 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
   if (spec.type === 'change') {
     world.items.set(id, newChange(id, spec.quality, spec.difficulty, 1, spec.need));
     for (const field of QUALITY) data[field] = spec.quality[field];
+  } else if (spec.type === 'release') {
+    world.items.set(id, { id, type: 'release', changes: [] });
   } else {
     world.items.set(id, { id, ...spec });
   }
@@ -278,6 +280,46 @@ export function startWork(world: World, id: number, station: Station, item: numb
   return tokens;
 }
 
+/** The merged changes waiting in a part's queues, oldest first. A change nobody merged waits where it is. */
+function mergedWaiting(world: World, station: Station): Change[] {
+  const waiting: Change[] = [];
+  for (const queue of station.queues.values()) {
+    for (const id of queue.items) {
+      const item = world.items.get(id);
+      if (item?.type === 'change' && item.merged) waiting.push(item);
+    }
+  }
+  return waiting;
+}
+
+/** True when the part deploys, has a free slot and a merged change waits in its queue. */
+export function canDeploy(world: World, id: number): boolean {
+  const station = world.stations.get(id);
+  if (!station?.row.deploys || station.work.length >= station.row.capacity) return false;
+  return mergedWaiting(world, station).length > 0;
+}
+
+/**
+ * Takes every merged change waiting at a deploying part into one release and puts the release in
+ * work. The changes now live inside the release; they are no longer items of their own. `by` says
+ * what fired it. The release is the part's to send on when the work is done, and it goes live only
+ * when it reaches production.
+ */
+export function startDeploy(world: World, id: number, by: string): void {
+  const station = world.stations.get(id)!;
+  const changes = mergedWaiting(world, station);
+  const taken = new Set(changes.map(change => change.id));
+  for (const queue of station.queues.values()) {
+    queue.items.splice(0, queue.items.length, ...queue.items.filter(item => !taken.has(item)));
+  }
+  for (const change of changes) world.items.delete(change.id);
+  const release = world.nextItemId++;
+  world.items.set(release, { id: release, type: 'release', changes });
+  for (const change of changes) emit(world, 'item', { op: 'released', id: change.id, release, part: id });
+  emit(world, 'deploy', { op: 'started', id: release, part: id, changes: changes.length, by });
+  startWork(world, id, station, release, 1);
+}
+
 /** A new item like `of`, with the same type, quality and history, in no line yet. A copy of a change is not merged until it is merged itself. */
 export function copyItem(world: World, of: number, part: number, port: string): number {
   const original = world.items.get(of)!;
@@ -288,9 +330,9 @@ export function copyItem(world: World, of: number, part: number, port: string): 
   return id;
 }
 
-/** Items sitting at an output port nothing is wired to: the player's to move. */
+/** Items the player holds: on the desk, and sitting at an output port nothing is wired to. */
 export function heldForPlayer(world: World): number {
-  let held = 0;
+  let held = world.hand.desk.length;
   for (const station of world.stations.values()) {
     for (const outlet of station.outlets.values()) if (outlet.wires.length === 0) held += outlet.items.length;
   }

@@ -7,6 +7,7 @@ import type { Item } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import { PRICE } from './market';
+import { newProduction, type Production } from './production';
 import type { Rules } from './rules';
 import { newTanks, type Tanks } from './tank';
 
@@ -31,14 +32,16 @@ export interface World {
   /** Taps by id: each reads a part or a wire onto a signal input port. */
   readonly taps: Map<number, Tap>;
   nextTapId: number;
-  /** Every item alive: in a queue, in work or at an output. */
+  /** Every item alive: on the desk, in a queue, in work or at an output. */
   readonly items: Map<number, Item>;
   nextItemId: number;
   /** The player's hands: the queue of acts and the day's working hours. */
   readonly hand: Hand;
   readonly log: EventLog;
-  /** Running totals of the cost and revenue events. */
-  readonly money: { cost: number; revenue: number };
+  /** What runs for the users: latent defects and open incidents. */
+  readonly production: Production;
+  /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
+  readonly money: { cost: number; revenue: number; tokens: number };
   /** The token tanks: the root and the reserve, the parts' and the items' beneath them. */
   readonly tanks: Tanks;
   /** What one subscription costs per month; the player's `price` input changes it. */
@@ -66,7 +69,8 @@ export function newWorld(rules: Rules, seed: number): World {
     nextItemId: 1,
     hand: newHand(),
     log: new EventLog(),
-    money: { cost: 0, revenue: 0 },
+    production: newProduction(),
+    money: { cost: 0, revenue: 0, tokens: 0 },
     tanks: newTanks(),
     price: PRICE.value,
     state: rules.systems.map(s => s.init()),

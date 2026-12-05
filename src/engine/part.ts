@@ -2,7 +2,9 @@
  * A part is a row of numbers and names. The engine reads behavior from the row: ports, capacity,
  * time, cost and the rest. No code branches on a part's kind.
  */
+import { EVERY, FIRES } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
+import { STAGES } from './production';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
 
@@ -75,6 +77,12 @@ export interface PartRow {
   readonly merges: boolean;
   /** Discards the items it finishes: work taken off the board, for good. */
   readonly drops: boolean;
+  /** Ships the merged changes that wait in its queue as one release; see `deploy.ts`. */
+  readonly deploys: boolean;
+  /** Takes the releases that reach it live: what it receives is what runs for the users. */
+  readonly serves: boolean;
+  /** While the part is placed, the share of an incident stage's time left, by stage name. A part of the same kind placed twice cuts no more. */
+  readonly cuts: Readonly<Record<string, number>>;
   readonly settings: readonly SettingRow[];
   /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
   readonly scripted: boolean;
@@ -99,6 +107,9 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     precision: 0,
     merges: false,
     drops: false,
+    deploys: false,
+    serves: false,
+    cuts: {},
     settings: [],
     scripted: false,
     model: null,
@@ -140,12 +151,16 @@ export function checkRow(row: PartRow): void {
   if (outs.has('failed') && !OUTCOMES.every(name => outs.has(name))) {
     bad('a part that can fail has done, failed and gave up ports');
   }
-  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !outs.has('done') && !row.drops) {
+  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !row.serves && !outs.has('done') && !row.drops) {
     bad('a part that takes work has a done port');
   }
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
   for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const)] as const) {
     if (!(value >= 0 && value <= 1)) bad(`${name} is between 0 and 1`);
+  }
+  for (const [stage, share] of Object.entries(row.cuts)) {
+    if (!(STAGES as readonly string[]).includes(stage)) bad(`a cut names a stage of an incident, not ${stage}`);
+    if (!(share > 0 && share <= 1)) bad(`a cut on ${stage} leaves a share above 0 and up to 1`);
   }
   const settings = new Map<string, SettingRow>();
   for (const setting of row.settings) {
@@ -162,6 +177,21 @@ export function checkRow(row: PartRow): void {
     for (const type of ITEM_TYPES) {
       if (![...outs.values()].some(p => p.carries === type)) bad(`a scripted part has an output that carries ${type}`);
     }
+  }
+  if (row.deploys) {
+    if (!row.ports.some(p => p.dir === 'in' && p.carries === 'change')) bad('a part that deploys takes changes');
+    if (outs.get('done')?.carries !== 'release') bad('a part that deploys sends releases out of done');
+    if (!(row.capacity >= 1)) bad('a part that deploys works at least one release at a time');
+    for (const wanted of [FIRES, EVERY]) {
+      const own = settings.get(wanted.name);
+      if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
+        bad(`a part that deploys has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
+      }
+    }
+  }
+  if (row.serves) {
+    if (row.deploys) bad('a part that serves does not also deploy');
+    if (!row.ports.some(p => p.dir === 'in' && p.carries === 'release')) bad('a part that serves takes releases');
   }
   if (row.model) {
     const { reach } = row.model;

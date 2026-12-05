@@ -1,4 +1,6 @@
 /** Where the view sits on the board, in world pixels. Pure functions, no DOM. */
+import type { Carries } from '../engine/item';
+import type { PortRow } from '../engine/part';
 
 export const CELL = 24;
 export const MIN_ZOOM = 0.4;
@@ -71,6 +73,9 @@ export function partAt(parts: Iterable<{ id: number; x: number; y: number }>, p:
   return hit;
 }
 
+/** Room kept between parts placed one after another: wires and port names need it. */
+export const GAP = { x: 6 * CELL, y: CELL } as const;
+
 /** Rings of slots searched around the middle before placing on top of another part. */
 const RINGS = 8;
 
@@ -91,7 +96,7 @@ export function freeSpot(parts: Iterable<{ x: number; y: number }>, centre: Poin
     for (const dy of steps) {
       for (const dx of steps) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const spot = { x: base.x + dx * (PART.w + CELL), y: base.y + dy * (PART.h + CELL) };
+        const spot = { x: base.x + dx * (PART.w + GAP.x), y: base.y + dy * (PART.h + GAP.y) };
         if (free(spot)) return spot;
       }
     }
@@ -112,4 +117,126 @@ export function reveal(view: View, rect: Rect, width: number, height: number, co
     y: view.y + shift(top, bottom, rect.y, rect.y + rect.h),
     k: view.k,
   };
+}
+
+/** Wires. `stub` is how far a wire runs straight out of an output and into an input; `clear` is the room a loop-back lane keeps from a body; a wire whose ends are at least `forward` apart goes straight across; `corner` rounds its bends. */
+export const WIRE = { stub: 24, clear: 12, forward: 48, corner: 8 } as const;
+
+/** A port on the board: where its wire meets the body. Inputs sit on the left edge and outputs on the right, each side spread evenly in row order. */
+export interface PortPoint extends Point {
+  readonly name: string;
+  readonly dir: 'in' | 'out';
+  readonly carries: Carries;
+}
+
+export function portPoints(at: Point, ports: readonly PortRow[]): PortPoint[] {
+  const total = { in: 0, out: 0 };
+  for (const port of ports) total[port.dir]++;
+  const seen = { in: 0, out: 0 };
+  return ports.map(port => {
+    const n = seen[port.dir]++;
+    return {
+      name: port.name,
+      dir: port.dir,
+      carries: port.carries,
+      x: at.x + (port.dir === 'out' ? PART.w : 0),
+      y: at.y + (PART.h * (n + 1)) / (total[port.dir] + 1),
+    };
+  });
+}
+
+/** The port nearest `p` within `radius`; the first of equals. */
+export function nearestPort<T extends Point>(ports: Iterable<T>, p: Point, radius: number): T | null {
+  let best: T | null = null;
+  let far = radius;
+  for (const port of ports) {
+    const d = Math.hypot(port.x - p.x, port.y - p.y);
+    if (d <= far) {
+      best = port;
+      far = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * The corners of a wire from an output at `from` to an input at `to`, avoiding `bodies` where it
+ * can. With the input well to the right the wire goes straight across, or through one elbow.
+ * Otherwise it loops back: out of the output, along a horizontal lane clear of every body in its
+ * span, and into the input from the left. The lane is the clear one that costs the least travel,
+ * and a vertical leg through a body costs more than any lane; of equal lanes the lower wins.
+ */
+export function route(from: Point, to: Point, bodies: readonly Rect[]): Point[] {
+  if (to.x - from.x >= WIRE.forward) {
+    if (from.y === to.y) return [from, to];
+    const mid = (from.x + to.x) / 2;
+    return [from, { x: mid, y: from.y }, { x: mid, y: to.y }, to];
+  }
+  const out = from.x + WIRE.stub;
+  const into = to.x - WIRE.stub;
+  const low = Math.min(out, into);
+  const high = Math.max(out, into);
+  const near = bodies.filter(b => b.x < high && b.x + b.w > low);
+  const blocked = (lane: number) => near.some(b => lane > b.y - WIRE.clear && lane < b.y + b.h + WIRE.clear);
+  const through = (x: number, a: number, b: number) =>
+    bodies.filter(body => body.x < x && x < body.x + body.w && body.y < Math.max(a, b) && body.y + body.h > Math.min(a, b)).length;
+  const lanes = [(from.y + to.y) / 2];
+  for (const b of near) lanes.push(b.y - WIRE.clear, b.y + b.h + WIRE.clear);
+  let lane = lanes[0]!;
+  let best = Infinity;
+  for (const candidate of lanes) {
+    if (blocked(candidate)) continue;
+    const cost =
+      Math.abs(candidate - from.y) + Math.abs(candidate - to.y) + 1e5 * (through(out, from.y, candidate) + through(into, candidate, to.y));
+    if (cost < best || (cost === best && candidate > lane)) {
+      best = cost;
+      lane = candidate;
+    }
+  }
+  const corners = [from, { x: out, y: from.y }, { x: out, y: lane }, { x: into, y: lane }, { x: into, y: to.y }, to];
+  return corners.filter((p, i) => i === 0 || p.x !== corners[i - 1]!.x || p.y !== corners[i - 1]!.y);
+}
+
+/** The distance from `p` to the nearest point on a path of axis-aligned or straight segments. */
+export function distanceToPath(path: readonly Point[], p: Point): number {
+  let best = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = dx * dx + dy * dy;
+    const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len));
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
+/** The point a fraction (0 to 1) of the way along a path, measured by its length. */
+export function pointAlong(path: readonly Point[], fraction: number): Point {
+  const first = path[0];
+  if (!first) return { x: 0, y: 0 };
+  let total = 0;
+  for (let i = 1; i < path.length; i++) total += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.y - path[i - 1]!.y);
+  let left = Math.max(0, Math.min(1, fraction)) * total;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= length && length > 0) return { x: a.x + ((b.x - a.x) * left) / length, y: a.y + ((b.y - a.y) * left) / length };
+    left -= length;
+  }
+  return path[path.length - 1]!;
+}
+
+/** The view that shows every rect with `margin` screen pixels around, as large as 1:1 and no smaller than the zoom limit, centred. The home view when there are none. */
+export function fitView(rects: readonly Rect[], width: number, height: number, margin: number): View {
+  if (rects.length === 0) return homeView(width, height);
+  const left = Math.min(...rects.map(r => r.x));
+  const top = Math.min(...rects.map(r => r.y));
+  const right = Math.max(...rects.map(r => r.x + r.w));
+  const bottom = Math.max(...rects.map(r => r.y + r.h));
+  const room = { w: Math.max(1, width - 2 * margin), h: Math.max(1, height - 2 * margin) };
+  const k = Math.max(MIN_ZOOM, Math.min(1, room.w / (right - left), room.h / (bottom - top)));
+  return { x: (left + right) / 2 - width / (2 * k), y: (top + bottom) / 2 - height / (2 * k), k };
 }

@@ -277,6 +277,59 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+.inspector section.port {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.inspector h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--bright);
+}
+
+.inspector section.port p,
+.inspector > p:not(.role) {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.inspector section.port p.role {
+  margin: 0;
+}
+
+.inspector ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inspector li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.inspector li > div {
+  grid-column: 1 / -1;
+}
+
+.inspector button:focus-visible,
+.inspector:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
 @media (max-width: 720px) {
   .work {
     flex-direction: column;
@@ -354,6 +407,18 @@ button:focus-visible {
   cursor: move;
 }
 
+#board.over-port {
+  cursor: crosshair;
+}
+
+#board.over-wire {
+  cursor: pointer;
+}
+
+#board.over-item {
+  cursor: help;
+}
+
 #board:focus-visible {
   outline: 2px solid var(--yellow);
   outline-offset: 2px;
@@ -370,4 +435,43 @@ button:focus-visible {
   color: var(--text);
   pointer-events: none;
   user-select: none;
+}
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  min-width: 128px;
+  max-width: 220px;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.tip p {
+  margin: 0;
+}
+
+.tip .title {
+  color: var(--bright);
+}
+
+.tip dl {
+  margin: 4px 0 0;
+}
+
+.tip dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tip dt {
+  color: var(--muted);
+}
+
+.tip dd {
+  margin: 0;
+  color: var(--bright);
 }

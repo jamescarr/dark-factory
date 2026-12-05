@@ -10,6 +10,7 @@ import { PRICE } from './market';
 import { fits } from './part';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { isTank, type TankName } from './tank';
+import { raiseRound } from './systems/funding';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -45,7 +46,18 @@ export interface Fund {
   readonly amount: number;
 }
 
-export type Command = LayoutEdit | PriceChange | Fund | ActCall;
+/** Pins the users production serves, for headless runs; without it traffic follows the subscribers. */
+export interface TrafficPin {
+  readonly type: 'traffic';
+  readonly users: number;
+}
+
+/** The player asks investors for a funding round. A raise while a round is open does nothing; one after a missed round is refused and counted. */
+export interface RaiseAsk {
+  readonly type: 'raise';
+}
+
+export type Command = LayoutEdit | PriceChange | TrafficPin | Fund | ActCall | RaiseAsk;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -100,6 +112,11 @@ export function apply(world: World, command: Command): boolean {
       world.price = command.value;
       emit(world, 'price', { value: command.value });
       return true;
+    case 'traffic':
+      if (!isCount(command.users) || world.production.pinned === command.users) return false;
+      world.production.pinned = command.users;
+      emit(world, 'traffic', { users: command.users });
+      return true;
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
@@ -108,6 +125,8 @@ export function apply(world: World, command: Command): boolean {
     }
     case 'fund':
       return fund(world, command.tank, command.amount);
+    case 'raise':
+      return raiseRound(world);
   }
 }
 
@@ -117,6 +136,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isCoordinate = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
+const isCount = (value: unknown): value is number => isId(value) && value >= 0;
 
 /** A command from storage, or null when it is not one. Anything beyond a command's own fields is dropped. */
 export function parseCommand(value: unknown): Command | null {
@@ -166,6 +186,8 @@ export function parseCommand(value: unknown): Command | null {
       return isTank(value.tank) && isCoordinate(value.amount) && value.amount > 0
         ? { type: 'fund', tank: value.tank, amount: value.amount }
         : null;
+    case 'traffic':
+      return isCount(value.users) ? { type: 'traffic', users: value.users } : null;
     case 'act': {
       if (typeof value.act !== 'string' || !isRecord(value.args)) return null;
       const args: Record<string, Datum> = {};
@@ -175,6 +197,8 @@ export function parseCommand(value: unknown): Command | null {
       }
       return { type: 'act', act: value.act, args };
     }
+    case 'raise':
+      return { type: 'raise' };
     default:
       return null;
   }

@@ -1,0 +1,53 @@
+/**
+ * Deploy: what turns merged changes into what the users have. A part that deploys fires by the
+ * `fires` setting it was given: never on its own (the player does the `deploy` act), as soon as a
+ * merged change waits, or every `every` minutes. A part that serves takes each release that
+ * reaches it live; that is the only way a change ships. The release is still in the world when the
+ * `live` event is handled, so a system that watches the log can read what it carries.
+ */
+import { TRIGGERS, EVERY, FIRES } from '../deploy';
+import { canDeploy, startDeploy, type Station } from '../factory';
+import type { System } from '../system';
+import { emit, type World } from '../world';
+
+interface Deployed {
+  /** Releases that went live. */
+  releases: number;
+  /** Changes in them. */
+  changes: number;
+}
+
+function goLive(world: World, id: number, station: Station, state: Deployed): void {
+  for (const queue of station.queues.values()) {
+    for (const item of queue.items.splice(0)) {
+      const release = world.items.get(item);
+      if (release?.type !== 'release') continue;
+      emit(world, 'deploy', { op: 'live', id: release.id, part: id, changes: release.changes.length });
+      world.items.delete(release.id);
+      state.releases += 1;
+      state.changes += release.changes.length;
+    }
+  }
+}
+
+function fire(world: World, id: number, station: Station): void {
+  const trigger = TRIGGERS[station.settings[FIRES.name]!];
+  const due = trigger === 'on merge' || (trigger === 'on a schedule' && world.t % station.settings[EVERY.name]! === 0);
+  if (due && canDeploy(world, id)) startDeploy(world, id, trigger!);
+}
+
+export const deploy: System<Deployed> = {
+  name: 'deploy',
+  init: () => ({ releases: 0, changes: 0 }),
+  tick(world, state) {
+    for (const [id, station] of world.stations) {
+      if (station.row.serves) goLive(world, id, station, state);
+      else if (station.row.deploys) fire(world, id, station);
+    }
+  },
+  readings: (_world, state) => [
+    { key: 'deploys', value: state.releases },
+    { key: 'changes deployed', value: state.changes },
+    { key: 'changes per deploy', value: state.releases === 0 ? 0 : Math.round((state.changes / state.releases) * 10) / 10 },
+  ],
+};

@@ -48,7 +48,14 @@ export interface Change {
   merged: boolean;
 }
 
-export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | { readonly id: number; readonly type: 'release' };
+/** The changes merged since the last deploy, shipped together. A release holds them until production takes it live. */
+export interface Release {
+  readonly id: number;
+  readonly type: 'release';
+  readonly changes: readonly Change[];
+}
+
+export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | Release;
 
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
