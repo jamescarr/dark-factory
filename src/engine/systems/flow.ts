@@ -14,15 +14,21 @@
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
  * row's port order is served first, so work in progress (a rework) goes before a new ticket.
  *
+ * Every pass a part starts on its own drains the item's token tank (see `tank.ts`). An item with
+ * nothing left leaves by the part's `gave up` port; a part that discards what it finishes takes
+ * it off the board. Passes made by hand drain nothing.
+ *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
  * start new work. Taps read last and only report; they never touch an item.
  */
-import { copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Queue, type Station, type Wire } from '../factory';
-import { ITEM_TYPES, QUALITY, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
-import { look, noted } from '../lens';
+import { discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
+import { PROTECTED } from '../check';
+import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
+import { look, noted, type Look } from '../lens';
+import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
-import { ROLL, roll } from '../roll';
+import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
 import { meets } from '../route';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
@@ -43,6 +49,14 @@ interface Tally {
   gateCost: number;
   /** Changes merged, by a part or by hand. */
   merged: number;
+  /** Times an unprotected gate let a change through because its run removed the check. */
+  removed: number;
+  /** Times a protected gate failed a change again because its run tried to remove the check. */
+  blocked: number;
+  /** Tokens billed for runs on changes a gate failed for nothing real. */
+  burned: number;
+  /** Defects of a class with a permanent check that passed a part that runs them. */
+  past: number;
 }
 
 /**
@@ -54,12 +68,16 @@ interface Tally {
 function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
   const item = world.items.get(entry.item);
   if (!item || item.type === 'release') return;
-  const attempt = item.type === 'change' ? item.attempt + 1 : 1;
+  const prior = item.type === 'change' ? item : null;
+  const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need } = item;
-  const report = item.type === 'change' ? item.report : null;
-  const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report });
-  world.items.set(item.id, newChange(item.id, quality, difficulty, attempt, need));
-  const data: Record<string, number | string> = {
+  const report = prior ? prior.report : null;
+  const of: RunOf = { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report };
+  // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
+  const removing = prior !== null && report !== null && removes(world.seed, of);
+  const quality = removing ? prior.quality : roll(world.seed, model, of);
+  world.items.set(item.id, newChange(item.id, quality, difficulty, attempt, need, removing ? report : undefined));
+  const data: Record<string, number | string | boolean> = {
     id: item.id,
     part: id,
     tier: model.tier,
@@ -70,6 +88,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     precision: report?.attempt === attempt - 1 ? report.precision : 0,
     named: report?.attempt === attempt - 1 ? report.fields.join(' ') : '',
   };
+  if (removing) data.removed = true;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }
@@ -77,10 +96,21 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
 /** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
 function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
   const { row } = station;
-  const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change);
+  const guard = station.settings[PROTECTED.name];
+  // The report the run removed this gate's check from, when it did.
+  const removing = guard === undefined || !change.removed?.checks?.includes(row.lens!) ? undefined : change.removed;
+  if (removing && guard === 0) {
+    tally.removed += 1;
+    emit(world, 'item', { op: 'check removed', id: change.id, part: id, attempt: change.attempt });
+    return false;
+  }
+  if (removing) tally.blocked += 1;
+  const seen: Look = removing
+    ? { fields: removing.fields, falsePositive: false }
+    : look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change, row.perCheck ? world.permanent : undefined);
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
   const before = change.report?.attempt === change.attempt ? change.report : null;
-  const named = noted(change, row.precision, seen);
+  const named = noted(change, row.precision, seen, guard === undefined ? undefined : row.lens!);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
   if (seen.falsePositive && !before) tally.falsePositives += 1;
   const data: Record<string, number | string | boolean> = {
@@ -91,9 +121,21 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
     precision: change.report!.precision,
     falsePositive: seen.falsePositive,
   };
+  if (removing) data.blocked = true;
   for (const field of QUALITY) data[field] = named.has(field);
   emit(world, 'item', data);
   return true;
+}
+
+/**
+ * A change that a gate failed for nothing real is run again: that run bills tokens that went to
+ * nothing. Counted when the run starts, wherever it starts.
+ */
+function burn(world: World, tally: Tally, part: number, id: number): void {
+  const station = world.stations.get(part);
+  const item = world.items.get(id);
+  if (!station?.row.model || item?.type !== 'change' || item.report?.attempt !== item.attempt || item.report.fields.length > 0) return;
+  tally.burned += terms(station.row, station.settings[EFFORT.name] ?? EFFORT.value).tokens;
 }
 
 function finish(world: World, id: number, station: Station, tally: Tally): void {
@@ -105,17 +147,29 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
       continue;
     }
     work.splice(i, 1);
+    if (row.drops) {
+      discard(world, id, entry.item);
+      continue;
+    }
     if (row.model) run(world, id, row.model, entry);
     const item = world.items.get(entry.item);
     const change = item?.type === 'change' ? item : null;
     const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
     const port = failed ? 'failed' : 'done';
-    station.outlets.get(port)?.items.push(entry.item);
+    const outlet = station.outlets.get(port);
+    outlet?.items.push(entry.item);
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
+    if (change && !failed && row.perCheck) {
+      for (const field of world.permanent) if (defective(change.quality, field)) tally.past += 1;
+    }
+    let merged = false;
     if (change && !failed && row.merges && !change.merged) {
+      merged = true;
       change.merged = true;
       emit(world, 'item', { op: 'merged', id: change.id, part: id });
     }
+    // Done, or held for the player: what is left of the item's tank goes back to the root.
+    if (merged || outlet?.wires.length === 0) release(world, entry.item);
   }
 }
 
@@ -228,39 +282,59 @@ function emitScripted(world: World, id: number, station: Station): void {
   station.last = world.t;
 }
 
-/** The first queue, in the row's port order, that holds an item the part may start on: a ticket only while its dispatch is on. */
-function next(station: Station): Queue | undefined {
-  const dispatching = station.settings[DISPATCH.name] !== 0;
-  for (const port of station.row.ports) {
-    if (port.dir !== 'in' || (port.carries === 'ticket' && !dispatching)) continue;
-    const queue = station.queues.get(port.name)!;
-    if (queue.items.length > 0) return queue;
-  }
+/** An item that gave up leaves by the part's `gave up` port. When nothing is wired to take it, the player holds it and its tank goes back to the root. */
+function giveUp(world: World, id: number, station: Station, item: number): void {
+  const outlet = station.outlets.get('gave up')!;
+  outlet.items.push(item);
+  world.tanks.gaveUp += 1;
+  emit(world, 'item', { op: 'gave up', id: item, part: id });
+  if (outlet.wires.length === 0) release(world, item);
 }
 
+/**
+ * Starts what the part may: the first queue, in the row's port order, whose head can pay for the
+ * pass (see `budget.ts`), a ticket only while dispatch is on. A head that cannot pay yet waits and
+ * the next queue is tried; a head with nothing left gives up and takes no slot.
+ */
 function start(world: World, id: number, station: Station, tally: Tally): void {
   const { row, work } = station;
   const clarity = station.settings[TEMPLATE.name] ?? ROLL.wiredClarity;
+  const dispatching = station.settings[DISPATCH.name] !== 0;
   // A deploying part takes its changes in a deploy, never one at a time.
-  while (!row.deploys && work.length < row.capacity) {
-    const queue = next(station);
-    if (!queue) return;
-    const tokens = startWork(world, id, station, queue.items.shift()!, clarity);
-    if (row.role === 'gate') tally.gateCost += tokens;
+  for (let moved = true; moved && !row.deploys && work.length < row.capacity; ) {
+    moved = false;
+    for (const port of row.ports) {
+      if (port.dir !== 'in' || (port.carries === 'ticket' && !dispatching)) continue;
+      const queue = station.queues.get(port.name)!;
+      const item = queue.items[0];
+      if (item === undefined) continue;
+      const verdict = pass(world, id, station, item);
+      if (verdict === 'wait') continue;
+      queue.items.shift();
+      if (verdict === 'gave up') giveUp(world, id, station, item);
+      else {
+        const tokens = startWork(world, id, station, item, clarity);
+        if (row.role === 'gate') tally.gateCost += tokens;
+      }
+      moved = true;
+      break;
+    }
   }
 }
 
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0 }),
-  on(_world, tally, event) {
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0 }),
+  on(world, tally, event) {
     switch (event.kind) {
       case 'item':
         if (event.data.op === 'merged') tally.merged += 1;
+        else if (event.data.op === 'started') burn(world, tally, event.data.part as number, event.data.id as number);
     }
   },
   tick(world, tally) {
+    refill(world);
     for (const [id, station] of world.stations) finish(world, id, station, tally);
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
@@ -277,5 +351,9 @@ export const flow: System<Tally> = {
     { key: 'false positives', value: tally.falsePositives },
     { key: 'gate cost', value: tally.gateCost },
     { key: 'merged', value: tally.merged },
+    { key: 'checks removed', value: tally.removed },
+    { key: 'removals blocked', value: tally.blocked },
+    { key: 'tokens burned by false positives', value: tally.burned },
+    { key: 'defects past a permanent check', value: tally.past },
   ],
 };

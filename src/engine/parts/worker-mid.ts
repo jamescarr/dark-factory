@@ -1,5 +1,6 @@
 import { partRow } from '../part';
 import { EFFORT } from '../roll';
+import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
 
 /** The middle model tier. */
@@ -10,10 +11,11 @@ export const workerMid = partRow({
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
     { name: 'done', dir: 'out', carries: 'change' },
+    { name: 'gave up', dir: 'out', carries: 'change' },
   ],
   capacity: 1,
   time: 45,
   cost: 4,
   model: { tier: 'mid', reach: 0.6 },
-  settings: [EFFORT, DISPATCH, TEMPLATE],
+  settings: [EFFORT, DISPATCH, TEMPLATE, TANK],
 });

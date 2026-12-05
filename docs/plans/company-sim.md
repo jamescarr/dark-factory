@@ -131,7 +131,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* wiring that replaces acts. A dispatch trigger on a `worker` pulls a ticket when a slot is free and runs it from the worker's prompt template, a clarity number below a hand prompt's; `improve template` is an act that raises it. A gate's `failed` port wired back to a `worker` rerolls the change, helped by the precision of the failure report. `merge` takes changes straight from a gate's `done`. Add the layout `loop`.
   *Done when:* a wired dispatch, verify, rework and merge loop ships tickets with no acts, at lower quality than the same tickets prompted by hand.
   *Proof:* `bun run play --layout loop --days 5 --seed 1` → `merged:` above 0 and `acts: 0`.
-- [ ] **T2 — Tanks** (after: 18, 20)
+- [x] **T2 — Tanks** (after: 18, 20)
   *Change:* token tanks. The root tank is the month's token budget; the player funds it from cash and revenue never refills it by itself. Parts and items hold tanks under it. Every automated pass drains the item's tank; an empty tank sends the item out of `gave up`, to the player when unwired, to a stronger `worker` or a drop when wired. Tokens spent on abandoned work stay spent. A reserve tank is held back for incident response.
   *Done when:* no layout loops forever; strict gates on a cheap `worker` with large tanks spend the month's budget on a few items, and the same layout with small tanks hands those items to the player and keeps shipping.
   *Proof:* `bun run play --layout loop-strict-large-tanks --days 30 --seed 1` → `root tank: 0`; `--layout loop-strict-small-tanks` → `held for player:` above 0 and a larger `merged:`.
@@ -151,7 +151,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each deck event gets its effect and enters the incident lifecycle. A provider outage stops runs on that provider's `worker` rows until it ends. A bad dependency plants a defect that review on the same model's lens cannot see. A traffic spike multiplies traffic and becomes an outage past production's headroom. An expired certificate takes production down until someone responds. A cost spike bills the ledger. Flaky CI raises the integration suite's false positive rate for a while. Add a `--no-deck` option.
   *Done when:* a run with the deck has more incidents than the same run with `--no-deck`, every kind moves at least one summary line, and an event nobody responds to keeps costing.
   *Proof:* `bun run play --layout live --days 90 --seed 1` prints a larger `incidents:` than the same command with `--no-deck`.
-- [ ] **P3 — Reputation and churn** (after: 23)
+- [x] **P3 — Reputation and churn** (after: 23)
   *Change:* reputation rises slowly with uptime and falls fast with outage minutes. Churn follows reputation after a lag, through the funnel's retention step. Add the layout `live-outage`.
   *Done when:* a long outage costs subscribers weeks later and not the same day, and the recovery takes longer than the fall.
   *Proof:* `bun run play --layout live-outage --days 120 --seed 1` → `subscribers by month:` falling in the month after the outage and not back two months later.
@@ -159,11 +159,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a `responder` part. An alert from `monitoring`, arriving on a signal wire, triggers it; it works an incident's stages in the player's place and draws tokens from the reserve tank. With the reserve empty nobody responds and the incident waits for the player. Add the layout `live-responder`.
   *Done when:* with `monitoring` wired to a `responder` and a funded reserve, incidents close with no acts; with the reserve empty they wait for the player.
   *Proof:* `bun run play --layout live-responder --days 90 --seed 1` → `incidents closed:` above 0 and `acts: 0`.
-- [ ] **P4 — Postmortems, flaky checks and protected paths** (after: 23)
+- [x] **P4 — Postmortems, flaky checks and protected paths** (after: 23)
   *Change:* a `postmortem` part turns a closed incident into a permanent check: that defect class stops escaping, and the integration suite takes longer and costs more from then on. A false positive bounces a good change and burns its tokens. A simulated run can get past a gate by removing the failing check instead of the fault, which is a hidden flag on the change; a gate's `protected paths` setting prevents it. Add the layouts `live-postmortem`, `loop-unprotected` and `loop-protected`.
   *Done when:* after a postmortem the same defect class stops reaching production and each change costs more to check; with protected paths off some changes pass a gate with the fault still in them, and with it on none do.
   *Proof:* `bun run play --layout loop-unprotected --days 30 --seed 1` → `checks removed:` above 0; `--layout loop-protected` → `checks removed: 0`.
-- [ ] **P5 — DORA from the event log** [lite] (after: 23)
+- [x] **P5 — DORA from the event log** [lite] (after: 23)
   *Change:* lead time, deploy frequency, change failure rate and time to restore, computed from the event log alone, as readings and summary lines. Add the layout `deploy-every-2-days`.
   *Done when:* halving deploy frequency on the same factory and seed raises time to restore.
   *Proof:* `bun run play --layout deploy-every-2-days --days 90 --seed 1` prints a larger `time to restore:` than `--layout deploy-nightly`.

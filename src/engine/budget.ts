@@ -1,0 +1,125 @@
+/**
+ * Tank mechanics (see `tank.ts`). The flow asks `pass` before every automated pass; the answer is
+ * whether the item may start work, must wait for tokens, or has none left and gives up.
+ *
+ * Tokens move between tanks and are drained by passes; none is made or lost. At any minute
+ * root + reserve + every part's tank + every item's tank + spent = the start + everything funded.
+ */
+import type { Station } from './factory';
+import { EFFORT, terms } from './roll';
+import { isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
+import { emit, type World } from './world';
+
+/** The player funds a tank from cash. The ledger moves the money when it sees the event. */
+export function fund(world: World, tank: TankName, amount: number): boolean {
+  if (!isTank(tank) || !Number.isFinite(amount) || !(amount > 0)) return false;
+  world.tanks[tank] += amount;
+  emit(world, 'tank', { op: 'fund', tank, amount });
+  return true;
+}
+
+/** Takes `amount` from the reserve for incident response. Nothing is taken when the reserve holds less. */
+export function drawReserve(world: World, amount: number): boolean {
+  const { tanks } = world;
+  if (!(amount > 0) || tanks.reserve < amount) return false;
+  tanks.reserve -= amount;
+  tanks.spent += amount;
+  return true;
+}
+
+function setPart(world: World, id: number, level: number): void {
+  if (level > 0) world.tanks.parts.set(id, level);
+  else world.tanks.parts.delete(id);
+}
+
+/** Tops every part's tank up to its `tank` setting from the root; what a lowered setting leaves over goes back. */
+export function refill(world: World): void {
+  const { tanks } = world;
+  for (const [id, station] of world.stations) {
+    const want = station.settings[TANK.name];
+    if (want === undefined) continue;
+    const level = tanks.parts.get(id) ?? 0;
+    if (level > want) {
+      tanks.root += level - want;
+      setPart(world, id, want);
+    } else if (level < want && tanks.root > 0) {
+      const take = Math.min(want - level, tanks.root);
+      tanks.root -= take;
+      setPart(world, id, level + take);
+    }
+  }
+}
+
+export type Verdict = 'paid' | 'wait' | 'gave up';
+
+function newItemTank(world: World, itemId: number): ItemTank {
+  const tank: ItemTank = { level: 0, through: new Set(), fills: new Set() };
+  world.tanks.items.set(itemId, tank);
+  return tank;
+}
+
+/**
+ * An automated pass of `item` through `station`: it owes the tokens the row bills, and at least
+ * `TANKS.pass` when it has been through the part before. `paid` drains them from the item's tank and
+ * the item may start work. An item that cannot pay is filled once by each part: a part with a tank
+ * pours it in, a part without one draws from the root the first time the item needs tokens at all.
+ * When that fill would not cover the pass the item `wait`s, and nothing is taken. An item that has
+ * been filled and still cannot pay `gave up`, if the part has a port to give up by for its type; else it waits.
+ */
+export function pass(world: World, id: number, station: Station, itemId: number): Verdict {
+  const { tanks } = world;
+  const { row } = station;
+  let tank = tanks.items.get(itemId);
+  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value).tokens : 0;
+  const owed = Math.max(bills, tank?.through.has(id) ? TANKS.pass : 0);
+  if ((tank?.level ?? 0) < owed) {
+    const own = station.settings[TANK.name] !== undefined;
+    if (own ? tank?.fills.has(id) : (tank?.fills.size ?? 0) > 0) {
+      const { type } = world.items.get(itemId)!;
+      return row.ports.some(p => p.dir === 'out' && p.name === 'gave up' && p.carries === type) ? 'gave up' : 'wait';
+    }
+    const amount = own ? (tanks.parts.get(id) ?? 0) : Math.min(TANKS.item, tanks.root);
+    if ((tank?.level ?? 0) + amount < owed) return 'wait';
+    tank ??= newItemTank(world, itemId);
+    if (own) tanks.parts.delete(id);
+    else tanks.root -= amount;
+    tank.level += amount;
+    tank.fills.add(id);
+  }
+  tank ??= newItemTank(world, itemId);
+  tank.level -= owed;
+  tanks.spent += owed;
+  tank.through.add(id);
+  return 'paid';
+}
+
+/** What is left in an item's tank goes back to the root: the item is done, or held for the player. */
+export function release(world: World, itemId: number): void {
+  const tank = world.tanks.items.get(itemId);
+  if (!tank || tank.level === 0) return;
+  world.tanks.root += tank.level;
+  tank.level = 0;
+}
+
+/** An item that is gone: its tank goes back to the root and its record goes. */
+export function forget(world: World, itemId: number): void {
+  release(world, itemId);
+  world.tanks.items.delete(itemId);
+}
+
+/** A part that is gone: its tank goes back to the root. */
+export function empty(world: World, id: number): void {
+  const level = world.tanks.parts.get(id);
+  if (level === undefined) return;
+  world.tanks.root += level;
+  world.tanks.parts.delete(id);
+}
+
+/** A copy of an item has been where the original has, and takes half of what the original has left. */
+export function inherit(world: World, of: number, copy: number): void {
+  const tank = world.tanks.items.get(of);
+  if (!tank) return;
+  const half = tank.level / 2;
+  tank.level -= half;
+  world.tanks.items.set(copy, { level: half, through: new Set(tank.through), fills: new Set(tank.fills) });
+}

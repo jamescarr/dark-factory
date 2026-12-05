@@ -3,6 +3,7 @@
  * the items in queues, in work and at outputs. Everything here changes the world only by emitting
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
+import { empty, forget, inherit } from './budget';
 import type { Carries, Change, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
@@ -166,7 +167,14 @@ export function raiseSetting(world: World, id: number, setting: string): boolean
   return true;
 }
 
-/** Takes a station off the board with its items and its wires. The items are gone, not held. */
+/** An item that is gone from the world, not held: its tank goes back to the root. */
+export function discard(world: World, part: number, item: number): void {
+  world.items.delete(item);
+  forget(world, item);
+  emit(world, 'item', { op: 'discarded', id: item, part });
+}
+
+/** Takes a station off the board with its items, its tank and its wires. The items are gone, not held. */
 export function removeStation(world: World, id: number): void {
   const station = world.stations.get(id);
   if (!station) return;
@@ -175,10 +183,8 @@ export function removeStation(world: World, id: number): void {
     ...station.work.map(w => w.item),
     ...[...station.outlets.values()].flatMap(o => o.items),
   ];
-  for (const item of gone) {
-    world.items.delete(item);
-    emit(world, 'item', { op: 'discarded', id: item, part: id });
-  }
+  for (const item of gone) discard(world, id, item);
+  empty(world, id);
   for (const wire of [...world.wires.values()]) if (wire.from === id || wire.to === id) detach(world, wire);
   dropTaps(world, tap => (tap.on === 'part' && tap.target === id) || tap.to === id);
   world.stations.delete(id);
@@ -267,7 +273,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
-  const { minutes, tokens } = terms(row, effort);
+  const { minutes, tokens } = terms(row, effort, world.permanent.size);
   station.work.push({ item, until: world.t + minutes, effort, clarity });
   emit(world, 'item', { op: 'started', id: item, part: id });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
@@ -320,6 +326,7 @@ export function copyItem(world: World, of: number, part: number, port: string): 
   const id = world.nextItemId++;
   world.items.set(id, original.type === 'change' ? { ...original, id, merged: false } : { ...original, id });
   emit(world, 'item', { op: 'copied', id, of, part, port });
+  inherit(world, of, id);
   return id;
 }
 
