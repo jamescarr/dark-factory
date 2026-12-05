@@ -36,11 +36,15 @@ interface Build {
   parts?: string[];
 }
 
-/** A deploy (part 1) that fires on merge, a production (part 2) and one fixture per spec, each making one merged change for the deploy. */
+/**
+ * A deploy (part 1) that fires on merge, a production (part 2) and one fixture per spec, each making one merged change for the deploy.
+ * The deck is off: these tests are about the incidents that escaped defects open, not the outside's.
+ */
 function build(specs: Spec[], { users, parts = [] }: Build = {}): Run {
   const run = new Run(RULES, 1);
   send(
     run,
+    { type: 'deck', dealt: false },
     { type: 'place', kind: 'deploy', x: 240, y: 0 },
     { type: 'set', id: 1, setting: 'fires', value: 1 },
     { type: 'place', kind: 'production', x: 480, y: 0 },
@@ -136,7 +140,7 @@ describe('the chance a defect fires', () => {
   test('ten times the users opens more incidents, and every incident of the smaller run is in the larger', () => {
     const at = (users: number) => {
       const run = new Run(RULES, 1);
-      send(run, ...LAYOUTS.find(l => l.name === 'live')!.inputs, { type: 'traffic', users });
+      send(run, ...LAYOUTS.find(l => l.name === 'live')!.inputs, { type: 'deck', dealt: false }, { type: 'traffic', users });
       runTo(run, 60 * DAY);
       return events(run, 'incident', 'opened').map(e => `${e.data.change} ${e.data.field}`);
     };
@@ -248,7 +252,7 @@ describe('the rows and the input', () => {
 
 describe('play', () => {
   const live = (users: number) =>
-    play(RULES, { layout: LAYOUTS.find(l => l.name === 'live')!, bot: BOTS.find(b => b.name === 'idle')!, days: 60, seed: 1, users });
+    play(RULES, { layout: LAYOUTS.find(l => l.name === 'live')!, bot: BOTS.find(b => b.name === 'idle')!, days: 60, seed: 1, users, deck: false });
   const value = (lines: string[], key: string) => Number(lines.find(l => l.startsWith(`${key}: `))!.slice(key.length + 2));
 
   test('live prints more incidents at ten times the users, closes none by itself, and replays', () => {

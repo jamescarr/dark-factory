@@ -7,6 +7,7 @@
  *
  * Placeholder numbers until the balance bullet.
  */
+import { spike } from './effect';
 import { QUALITY, type QualityField } from './item';
 import { STAGES, defectKey, type Defect, type Incident, type Stage } from './production';
 import { emit, type World } from './world';
@@ -42,13 +43,13 @@ export const INCIDENT_TUNING: Readonly<Record<string, number>> = {
   ...Object.fromEntries(QUALITY.map(field => [`weight.${field}`, WEIGHT[field]])),
 };
 
-/** The users now: the pinned count, or every segment's subscribers. */
+/** The users now: the pinned count, or every segment's subscribers, times any spike in force. */
 export function trafficOf(world: World): number {
   const { pinned, subscribers } = world.production;
-  if (pinned !== null) return pinned;
-  let users = 0;
-  for (const count of subscribers.values()) users += count;
-  return users;
+  let users = pinned ?? 0;
+  if (pinned === null) for (const count of subscribers.values()) users += count;
+  const factor = spike(world);
+  return factor === 1 ? users : Math.round(users * factor);
 }
 
 /** The chance, in [0, 1), that a latent defect fires on one day. */
@@ -78,7 +79,7 @@ export function cutter(world: World, stage: Stage): string | null {
 export function stageMinutes(world: World, incident: Incident): number {
   const stage = STAGES[incident.stage]!;
   let minutes: number = INCIDENT[stage];
-  if (stage === 'diagnose') minutes *= 1 + INCIDENT.batchDiagnose * (incident.defect.size - 1);
+  if (stage === 'diagnose' && incident.defect) minutes *= 1 + INCIDENT.batchDiagnose * (incident.defect.size - 1);
   const seen = new Set<string>();
   for (const part of world.parts.values()) {
     if (seen.has(part.kind)) continue;
@@ -93,7 +94,7 @@ export function open(world: World, defect: Defect): void {
   const { production } = world;
   production.latent.delete(defectKey(defect.change, defect.field));
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect, opened: world.t, stage: 0, since: world.t });
+  production.incidents.set(id, { id, defect, outside: null, opened: world.t, stage: 0, since: world.t });
   production.opened += 1;
   emit(world, 'incident', {
     op: 'opened',
@@ -104,6 +105,16 @@ export function open(world: World, defect: Defect): void {
     size: defect.size,
     users: trafficOf(world),
   });
+}
+
+/** An outside event lands: it opens an incident in its first stage. Returns its id. */
+export function openOutside(world: World, kind: string): number {
+  const { production } = world;
+  const id = production.nextIncident++;
+  production.incidents.set(id, { id, defect: null, outside: kind, opened: world.t, stage: 0, since: world.t });
+  production.opened += 1;
+  emit(world, 'incident', { op: 'opened', id, outside: kind, users: trafficOf(world) });
+  return id;
 }
 
 /** The incident finishes its stage, by `by`, and goes on to the next; after the last it closes. */
@@ -118,11 +129,12 @@ export function advance(world: World, id: number, by: string): void {
   }
   production.incidents.delete(id);
   production.closed += 1;
-  emit(world, 'incident', {
-    op: 'closed',
-    id,
-    change: incident.defect.change,
-    field: incident.defect.field,
-    minutes: world.t - incident.opened,
-  });
+  const { defect } = incident;
+  emit(
+    world,
+    'incident',
+    defect
+      ? { op: 'closed', id, change: defect.change, field: defect.field, minutes: world.t - incident.opened }
+      : { op: 'closed', id, outside: incident.outside!, minutes: world.t - incident.opened },
+  );
 }

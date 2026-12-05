@@ -23,7 +23,10 @@ export interface Defect {
 
 export interface Incident {
   readonly id: number;
-  readonly defect: Defect;
+  /** The defect that fired; null for an incident an outside event opened. */
+  readonly defect: Defect | null;
+  /** The kind of outside event that opened it; null for a defect that fired. */
+  readonly outside: string | null;
   /** The minute it opened. */
   readonly opened: number;
   /** An index into `STAGES`: the stage it is in now. */

@@ -22,11 +22,16 @@ function keysOf(lens: string) {
   return found;
 }
 
-/** What `lens` sees in `change`'s current attempt, for a part with these rates. */
+/**
+ * What `lens` sees in `change`'s current attempt, for a part with these rates. A defect the outside
+ * planted is never seen by the lens it is unseen by, whatever the rates.
+ */
 export function look(seed: number, lens: string, catchRates: Quality, falsePositiveRate: number, change: Change): Look {
   const key = keysOf(lens);
+  const blind = change.planted?.unseenBy === lens ? change.planted.field : null;
   const fields = QUALITY.filter(
-    (field, i) => defective(change.quality, field) && draw(seed, key.catch, change.id, change.attempt, i) < catchRates[field],
+    (field, i) =>
+      field !== blind && defective(change.quality, field) && draw(seed, key.catch, change.id, change.attempt, i) < catchRates[field],
   );
   if (fields.length > 0) return { fields, falsePositive: false };
   return { fields, falsePositive: draw(seed, key.flake, change.id, change.attempt) < falsePositiveRate };

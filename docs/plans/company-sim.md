@@ -147,7 +147,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a deck of outside events, one row each: provider outage, bad dependency, traffic spike, expired certificate, cost spike, flaky CI. The day each lands is drawn from the seed, keyed by day and kind, so a seed always deals the same deck whatever the player builds. A system emits them as events; effects come in bullet 25.
   *Done when:* the same seed deals the same events on the same days under any layout, and another seed deals a different deck.
   *Proof:* `bun run play --days 90 --seed 1` prints the same `outside events:` line twice; `--seed 2` prints a different one.
-- [ ] **D2 — Outside events land as incidents** (after: 23, 24)
+- [x] **D2 — Outside events land as incidents** (after: 23, 24)
   *Change:* each deck event gets its effect and enters the incident lifecycle. A provider outage stops runs on that provider's `worker` rows until it ends. A bad dependency plants a defect that review on the same model's lens cannot see. A traffic spike multiplies traffic and becomes an outage past production's headroom. An expired certificate takes production down until someone responds. A cost spike bills the ledger. Flaky CI raises the integration suite's false positive rate for a while. Add a `--no-deck` option.
   *Done when:* a run with the deck has more incidents than the same run with `--no-deck`, every kind moves at least one summary line, and an event nobody responds to keeps costing.
   *Proof:* `bun run play --layout live --days 90 --seed 1` prints a larger `incidents:` than the same command with `--no-deck`.

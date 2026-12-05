@@ -7,6 +7,7 @@ import type { Item } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import { PRICE } from './market';
+import { newOutside, type Outside } from './outside';
 import { newProduction, type Production } from './production';
 import type { Rules } from './rules';
 
@@ -39,6 +40,8 @@ export interface World {
   readonly log: EventLog;
   /** What runs for the users: latent defects and open incidents. */
   readonly production: Production;
+  /** What the outside events do: the effects in force and the totals the readings show. */
+  readonly outside: Outside;
   /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
   readonly money: { cost: number; revenue: number; tokens: number };
   /** What one subscription costs per month; the player's `price` input changes it. */
@@ -67,6 +70,7 @@ export function newWorld(rules: Rules, seed: number): World {
     hand: newHand(),
     log: new EventLog(),
     production: newProduction(),
+    outside: newOutside(),
     money: { cost: 0, revenue: 0, tokens: 0 },
     price: PRICE.value,
     state: rules.systems.map(s => s.init()),

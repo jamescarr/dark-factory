@@ -48,7 +48,13 @@ export interface RaiseAsk {
   readonly type: 'raise';
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ActCall | RaiseAsk;
+/** The player switches the deck of outside events off or on. With it off no event lands; the deal itself does not change. */
+export interface DeckSwitch {
+  readonly type: 'deck';
+  readonly dealt: boolean;
+}
+
+export type Command = LayoutEdit | PriceChange | TrafficPin | ActCall | RaiseAsk | DeckSwitch;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -116,6 +122,11 @@ export function apply(world: World, command: Command): boolean {
     }
     case 'raise':
       return raiseRound(world);
+    case 'deck':
+      if (world.outside.dealt === command.dealt) return false;
+      world.outside.dealt = command.dealt;
+      emit(world, 'deck', { dealt: command.dealt });
+      return true;
   }
 }
 
@@ -184,6 +195,8 @@ export function parseCommand(value: unknown): Command | null {
     }
     case 'raise':
       return { type: 'raise' };
+    case 'deck':
+      return typeof value.dealt === 'boolean' ? { type: 'deck', dealt: value.dealt } : null;
     default:
       return null;
   }

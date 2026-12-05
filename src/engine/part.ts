@@ -48,6 +48,8 @@ export interface ModelRow {
   readonly tier: string;
   /** The difficulty, in [0, 1], up to which a run gets the full mean; above it the mean falls. */
   readonly reach: number;
+  /** Who serves the model. An outage of a provider stops every run on its rows. */
+  readonly provider: string;
 }
 
 export interface PartRow {
@@ -79,6 +81,8 @@ export interface PartRow {
   readonly deploys: boolean;
   /** Takes the releases that reach it live: what it receives is what runs for the users. */
   readonly serves: boolean;
+  /** The users a part that serves can take at once. A traffic spike that carries traffic past the headroom of what serves the users is an outage. */
+  readonly headroom: number;
   /** While the part is placed, the share of an incident stage's time left, by stage name. A part of the same kind placed twice cuts no more. */
   readonly cuts: Readonly<Record<string, number>>;
   readonly settings: readonly SettingRow[];
@@ -106,6 +110,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     merges: false,
     deploys: false,
     serves: false,
+    headroom: 0,
     cuts: {},
     settings: [],
     scripted: false,
@@ -190,8 +195,11 @@ export function checkRow(row: PartRow): void {
     if (row.deploys) bad('a part that serves does not also deploy');
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'release')) bad('a part that serves takes releases');
   }
+  if (row.headroom > 0 && !row.serves) bad('only a part that serves has headroom');
+  if (!(row.headroom >= 0) || !Number.isFinite(row.headroom)) bad('headroom is a number of users of at least 0');
   if (row.model) {
-    const { reach } = row.model;
+    const { reach, provider } = row.model;
+    if (!provider) bad('a model has a provider');
     if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
     const effort = settings.get(EFFORT.name);
     if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {

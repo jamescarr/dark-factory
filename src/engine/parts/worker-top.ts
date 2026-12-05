@@ -14,6 +14,6 @@ export const workerTop = partRow({
   capacity: 1,
   time: 60,
   cost: 15,
-  model: { tier: 'top', reach: 0.9 },
+  model: { tier: 'top', reach: 0.9, provider: 'north' },
   settings: [EFFORT, DISPATCH, TEMPLATE],
 });

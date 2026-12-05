@@ -63,7 +63,7 @@ export interface Station {
   readonly row: PartRow;
   readonly settings: Record<string, number>;
   readonly queues: Map<string, Queue>;
-  readonly work: { readonly item: number; readonly until: number; readonly effort: number; readonly clarity: number }[];
+  readonly work: { readonly item: number; until: number; readonly effort: number; readonly clarity: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;

@@ -18,6 +18,7 @@
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
  * start new work. Taps read last and only report; they never touch an item.
  */
+import { flake, halted, takePlant } from '../effect';
 import { copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Queue, type Station, type Wire } from '../factory';
 import { ITEM_TYPES, QUALITY, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
 import { look, noted } from '../lens';
@@ -57,8 +58,13 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const attempt = item.type === 'change' ? item.attempt + 1 : 1;
   const { difficulty, need } = item;
   const report = item.type === 'change' ? item.report : null;
-  const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report });
-  world.items.set(item.id, newChange(item.id, quality, difficulty, attempt, need));
+  const rolled = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report });
+  // A bad dependency puts a defect in the change that the lens it names cannot see.
+  const plant = takePlant(world);
+  const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
+  const change = newChange(item.id, quality, difficulty, attempt, need);
+  if (plant) change.planted = { field: plant.field, unseenBy: plant.unseenBy };
+  world.items.set(item.id, change);
   const data: Record<string, number | string> = {
     id: item.id,
     part: id,
@@ -69,6 +75,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     clarity: entry.clarity,
     precision: report?.attempt === attempt - 1 ? report.precision : 0,
     named: report?.attempt === attempt - 1 ? report.fields.join(' ') : '',
+    planted: plant?.field ?? '',
   };
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
@@ -77,8 +84,10 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
 /** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
 function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
   const { row } = station;
-  const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change);
+  const flaky = flake(world, row.lens!);
+  const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate + flaky, change);
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
+  if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
   const before = change.report?.attempt === change.attempt ? change.report : null;
   const named = noted(change, row.precision, seen);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
@@ -261,10 +270,14 @@ export const flow: System<Tally> = {
     }
   },
   tick(world, tally) {
-    for (const [id, station] of world.stations) finish(world, id, station, tally);
+    for (const [id, station] of world.stations) {
+      // A halted part's work waits where it is: its clock does not run.
+      if (halted(world, station)) for (const entry of station.work) entry.until += 1;
+      else finish(world, id, station, tally);
+    }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
-      if (backedUp(station)) continue;
+      if (backedUp(station) || halted(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
     }

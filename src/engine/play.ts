@@ -14,14 +14,17 @@ export interface PlayOptions {
   readonly seed: number;
   /** Pins the users production serves; traffic follows the subscribers when absent. */
   readonly users?: number;
+  /** False switches the deck of outside events off; it is on when absent. */
+  readonly deck?: boolean;
 }
 
-export function play(rules: Rules, { layout, bot, days, seed, users }: PlayOptions): { lines: string[]; replayMatches: boolean } {
+export function play(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { lines: string[]; replayMatches: boolean } {
   const run = new Run(rules, seed);
   for (const command of layout.inputs) {
     if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused (${JSON.stringify(command)})`);
   }
   if (users !== undefined && !run.submit({ type: 'traffic', users })) throw new Error(`${users} is not a number of users`);
+  if (deck === false && !run.submit({ type: 'deck', dealt: false })) throw new Error('the deck could not be switched off');
   const policy = bot.start();
   const end = days * CLOCK.minutesPerDay;
   while (run.world.t < end && run.world.ended === null) {
