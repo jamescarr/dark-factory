@@ -123,7 +123,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a ledger: starting cash; credits for models, cloud and CI that expire; costs billed as they happen, credits first; rent for every placed part; fixed overhead every month whatever the player does; runway as cash over net monthly burn. The run ends when cash goes below zero. Balance and runway are readings.
   *Done when:* a run in which nothing is ever done goes broke on overhead alone.
   *Proof:* `bun run play --days 720 --seed 1` → `ended: out of cash` and `day:` under 720.
-- [ ] **M1 — Product, market and revenue** (after: 12, 18)
+- [x] **M1 — Product, market and revenue** (after: 12, 18)
   *Change:* the product is the set of shipped features, each with a true value per segment, a quality and an upkeep cost; shipped means merged until bullet 22 changes it. Segments have a size, needs that start hidden, a price they bear and a patience for defects. A funnel runs from awareness through visit, signup, activation and payment to retention. Nobody signs up until the product covers one segment's minimum needs, and growth stops at the segment's size. The player sets the price, as an input. Subscribers bill monthly as revenue.
   *Done when:* features no segment needs bring no subscribers; one segment's minimum needs bring subscribers up to that segment's size and never past it; a higher price converts fewer.
   *Proof:* `bun run play --layout ship-misfit --days 120 --seed 1` → `subscribers: 0`; `--layout ship-fit` → `subscribers:` and `revenue:` above 0.

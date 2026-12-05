@@ -8,6 +8,7 @@ import { CLOCK } from './clock';
 import { fingerprint } from './draw';
 import { HAND } from './hand';
 import { DEFECT } from './item';
+import { PRICE } from './market';
 import { checkRow, type PartRow } from './part';
 import type { AnySystem } from './system';
 
@@ -49,6 +50,7 @@ export function makeRules(registries: Registries): Rules {
         CLOCK,
         HAND,
         DEFECT,
+        PRICE,
         parts,
         systems.map(s => [s.name, s.tuning ?? null]),
         acts.map(a => [a.name, a.tuning ?? null]),
