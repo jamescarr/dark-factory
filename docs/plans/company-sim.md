@@ -60,7 +60,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the palette lists every catalog row by role; parts can be placed, moved, selected and deleted with pointer or keyboard; the inspector builds its controls from the row's settings; one routine draws every part body. No code in `src/app/` names a part kind.
   *Done when:* every catalog part can be placed any number of times and its settings changed, and a part added to the catalog later shows up with no UI change.
   *Proof:* PR body shows three different parts placed, one selected; `rg -n "kind ===" src/app` prints nothing.
-- [ ] **U4 — Ports and wires** (after: 3, 13)
+- [x] **U4 — Ports and wires** (after: 3, 13)
   *Change:* each part shows the ports its row lists. Dragging from an output port to an input port of the same type wires them; a port takes many wires in both directions. Work wires and signal wires look different, and a wire that loops back routes around parts. The inspector sets each output port's rule and offers a keyboard path for wiring. An unwired output is not an error.
   *Done when:* a loop and a three-way fan-out can each be wired with the pointer alone and with the keyboard alone while the clock runs.
   *Proof:* PR body shows the fan-out and the loop.
