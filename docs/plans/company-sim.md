@@ -2,6 +2,8 @@
 
 After the last bullet merges, the game at https://james-carr.org/dark-factory/ opens on an empty board with a bank balance, a running clock and no users. The player places a first `worker` part, writes a ticket and does every job by hand: prompt, read the result, merge, deploy. Each wire they draw takes one of those jobs off their hands, until a wired loop ships work on a day they never touch it. The money runs out if they ship nothing or the wrong thing. Incidents, dealt from the seed, interrupt until the player or a wired part responds: some are their own escaped defects, some come from outside. Every part is a row of numbers, so adding a part to the game means adding a row.
 
+The game is a factory you grow, the way a Factorio base grows. It starts with the simplest loop: **prompt, worker, deploy**. One click on Prompt sends one unit of work through a worker to production, and the player does every other job by hand. What ships may work, may carry a defect that shows up later, or may crash the deploy, and the bigger the product and the releases get, the more often it falls apart. Then the player builds a software lifecycle around that loop: quality gates before the deploy (unit tests, lint, integration tests, review), monitoring that detects crashes, safer deploys (canary, blue/green, rollback, feature flags), and automation that takes the player's jobs off their hands (wires, triggers, stronger models, more reasoning). Each addition costs money and earns its place by removing a failure or a manual job. Bullets 36, 37, 38 and 9 build the first loop and its first upgrades, and everything else is built around them. Where a later bullet and this loop disagree, the loop wins.
+
 The plan builds phases 1 to 5 of `docs/design/software-factory-rules.md`, a deck of outside incidents, and the UI for all of it. Read the phase your bullet belongs to before planning it.
 
 ## Rules for every bullet
@@ -72,7 +74,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a queue panel listing everything that waits for a hand and where; acts as verbs on items and parts, with Prompt the first verb on screen; the act in progress with its time left; hours left today; the dark-day streak.
   *Done when:* starting from the empty board, a player ships one change with the UI alone: place a `worker`, write a ticket, prompt, read the result, merge.
   *Proof:* PR body shows those five steps, one screenshot each.
-- [ ] **U7 — Money on screen** (after: 6, 19)
+- [ ] **U7 — Money on screen** (after: 9, 19)
   *Change:* bank balance and runway always in view; burn, revenue and subscribers in the strip; a price control; an end state when cash goes below zero, with one way out: start over.
   *Done when:* a run left alone ends on screen below zero and can be restarted; changing the price is saved as an input and survives a reload.
   *Proof:* PR body shows the strip mid-run and the end state.
@@ -80,14 +82,14 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* tank gauges on parts and items; the root tank's funding control; items that gave up marked on the board and listed in the queue panel. Trigger and template settings come from the rows through the U3 inspector.
   *Done when:* a player wires dispatch, verify and rework, funds the root tank, and watches changes merge with the act queue empty; draining a tank shows the item leave by `gave up`.
   *Proof:* PR body shows the loop running with an empty act queue, and a gave-up item in the queue panel.
-- [ ] **U9 — Deploys and incidents** (after: 8, 25, 26, 27)
-  *Change:* what is live in production; an incident strip showing what is known of an open incident, its five stages with the current one marked, and who or what is responding; Respond as an act; outside events announced when they land; a reputation readout.
-  *Done when:* a player sees an incident open, responds by hand and sees it close; with a wired `responder` the same seed's incident closes with no act.
-  *Proof:* PR body shows an incident mid-stage and closed, by hand and wired.
-- [ ] **U10 — Refinement pass and the score** (after: 9, 28, 32)
-  *Change:* a score panel (dark days in a row, months of runway, margin, token spend per revenue dollar). Then a pass over the whole app against the taste file: keyboard-only play, focus order, contrast, reduced motion, 390 px, empty states, copy. Fix what the pass finds.
-  *Done when:* the U6 path can be played with the keyboard alone at 390 px wide, and the score panel shows the four scores.
-  *Proof:* PR body shows the score panel, the 390 px board, and the list of what the pass fixed.
+- [ ] **U9 — Prompt to deploy on screen, and incidents** (after: 6, 36, 37)
+  *Change:* the simple path first. Prompt is one click: it writes the ticket and starts the run (bullet 36). A Deploy verb ships what the worker made. Each deploy shows its outcome on screen: it went live, or it failed. A failed deploy shows once the incident is detected: at once with `monitoring` placed, after the detect stage without it. What is live in production and how many features it carries are in view. An incident strip shows what is known of an open incident, its five stages with the current one marked, and who or what is responding. Respond is an act. A reputation readout.
+  *Done when:* from the empty board a player places a `worker`, a `deploy` and a `production` part, clicks Prompt and sees a feature go live; keeps prompting and deploying until a deploy fails or a defect fires; and sees the incident open, responds by hand and sees it close.
+  *Proof:* PR body shows a feature live after one click, a failed deploy, an incident mid-stage and the same incident closed.
+- [ ] **U10 — Refinement pass and the score** (after: 8, 9, 25, 27, 28, 32)
+  *Change:* a score panel (dark days in a row, months of runway, margin, token spend per revenue dollar). Show what U9 leaves out: outside events announced as they land, and a wired `responder` closing an incident with no act (bullets 25 and 27). Then a pass over the whole app against the taste file: keyboard-only play, focus order, contrast, reduced motion, 390 px, empty states, copy. Fix what the pass finds.
+  *Done when:* the U6 path can be played with the keyboard alone at 390 px wide, the score panel shows the four scores, and on `?layout=live-responder` an incident closes on screen with no act.
+  *Proof:* PR body shows the score panel, the 390 px board, the wired-responder incident, and the list of what the pass fixed.
 
 ### Engine
 
@@ -179,7 +181,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the run's scores as readings and as the last summary line before `digest:`: longest run of dark days, months of runway, margin, token spend per revenue dollar. There is no win state.
   *Done when:* every `play` summary carries the four scores.
   *Proof:* `bun run play --days 30 --seed 1` → a `score:` line naming all four.
-- [ ] **B1 — Headless playthrough: bots prove the arc** (after: 13, 17, 21, 25, 26, 27, 28, 29, 30, 31, 32)
+- [ ] **B1 — Headless playthrough: bots prove the arc** (after: 13, 17, 21, 25, 26, 27, 28, 29, 30, 31, 32, 36, 37, 38)
   *Change:* three bots, and the tuning that makes the whole arc hold. `never-ships` does nothing. `ships-misfit` builds by hand a product no segment needs. `ships-fit` builds a fitting product by hand, wires a loop once it can pay the rent, deploys, responds to incidents, and funds its tanks. Add a `--seeds a-b` option. Change numbers in tuning files only; add no mechanics.
   *Done when:* on seeds 1 to 5, `never-ships` ends out of cash, `ships-misfit` ends out of cash on a later day, and `ships-fit` is alive on day 360 with a month where revenue covered burn and at least one dark day.
   *Proof:* `bun run play --bot ships-fit --days 360 --seeds 1-5` → five `alive on day 360` lines, each with `first month in profit:` set.
@@ -190,7 +192,22 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `dev` and `build` serve `src/app` at the site root. Delete `src/web/`, `src/sim/` (move `rng.ts` into `src/engine/`), the `shift`, `sweep` and `economy` commands and the bootstrap's tests. Rewrite the README for the new game: what it is, how to run it, how to read a `play` summary. Update the layout table in `AGENTS.md`.
   *Done when:* the built site's root is the new game on an empty board, and nothing imports from `src/sim` or `src/web`.
   *Proof:* `bun run build && ls src` → `app`, `cli`, `engine`.
-- [ ] **D — Demo: from a blank canvas to a dark day** (after: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34)
+- [ ] **D — Demo: from a blank canvas to a dark day** (after: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 38)
   *Change:* fix whatever the walk-through breaks; no new features.
-  *Done when:* in a fresh browser profile on the built site with `?seed=1`, the board is empty; the player places a `worker`, writes a ticket, prompts, reads, merges and deploys by hand; wires dispatch, verify, rework, merge and deploy; responds to one incident by hand; and a later day ends counted dark with the balance above zero.
-  *Proof:* PR body has six screenshots (empty board, first merge by hand, the wired loop running, an incident open, the incident closed, a dark day counted), the transcript of `bun run play --bot ships-fit --days 360 --seed 1`, and five "a player can now" lines.
+  *Done when:* in a fresh browser profile on the built site with `?seed=1`, the board is empty; the player places a `worker`, a `deploy` and a `production` part, clicks Prompt once and sees a feature go live; keeps prompting and deploying until a deploy fails or a defect fires, and responds to it by hand; then wires dispatch, verify, rework, merge and deploy so work ships without acts; and a later day ends counted dark with the balance above zero.
+  *Proof:* PR body has six screenshots (empty board, first feature live after one click, a failed deploy or defect, the incident closed, the wired loop running, a dark day counted), the transcript of `bun run play --bot ships-fit --days 360 --seed 1`, and five "a player can now" lines.
+
+### The simple path: prompt, worker, deploy
+
+- [ ] **C1 — One click from prompt to deploy** (after: 17, 22)
+  *Change:* the simplest factory is a `worker`, a `deploy` and a `production` part wired in a line, and one click on Prompt runs one unit of work through it. `prompt` with no ticket chosen writes one itself (a ticket record of numbers at the player's own clarity, never text) and starts the run in a single act that takes the time of both. A part that deploys merges any unmerged change it receives, so a change wired from a worker straight to `deploy` ships; the `merge` part and act stay as an optional gate in front of it. Add the layout `prompt-deploy` (one worker, one deploy, one production, wired) and the bot `clicker`, which uses only `prompt` and `deploy`.
+  *Done when:* on `prompt-deploy` the `clicker` bot ships features with no other act, and a factory with a `merge` part in front of `deploy` still behaves as before.
+  *Proof:* `bun run play --layout prompt-deploy --bot clicker --days 10 --seed 1` → `features:` above 0 and `acts:` equal to its prompts plus its deploys.
+- [ ] **C2 — Deploys that crash, and a product that gets fragile as it grows** (after: 23, 36)
+  *Change:* a release can fail the moment it goes live. The chance rises with the size of the release, the number of features already live and the hidden correctness and operability defects its changes carry, and it does not depend on users, so a deploy can crash with nobody signed up. A failed deploy takes production down from that moment and opens an incident that runs the five stages of bullet 23. Nobody knows until the detect stage ends, which `monitoring` cuts; `rollback` and `feature flags` cut mitigate as before. Latent defects that escape keep firing later with users. Raise the hazard per feature so a product of 30 features is clearly more fragile than one of 5: early deploys mostly work and later ones fail more often. Add the readings `deploys failed`, `incidents by month` and `outage minutes`.
+  *Done when:* on `prompt-deploy` with the `clicker` bot the first weeks mostly ship clean and later months show more failed deploys and incidents, and a release of ten changes fails more often than a release of one on the same seed.
+  *Proof:* `bun run play --layout prompt-deploy --bot clicker --days 120 --seed 1` → `deploys failed:` above 0 and `incidents by month:` rising from the first month to the last.
+- [ ] **C3 — Grow the lifecycle: gates, monitors and safer deploys** (after: 36, 37)
+  *Change:* the parts a player adds to the simple path as it starts to fall apart, each one a row. `lint`: a cheap gate with a lens of its own that catches maintainability and some correctness defects with almost no false positives. `staging`: a part that runs a release in a copy of production before it goes live and catches operability defects the unit tests cannot see. A `strategy` setting on `deploy`: all at once, `canary` (the release reaches a fraction of the users first, so a defect that fires there harms few and is caught before the rest get it) or `blue-green` (the old release stays live, so mitigating a bad release takes almost no time and costs no outage). Each part has a cost and a rent and earns its place by removing a failure class or minutes of outage on the same seed. Add the layouts `prompt-deploy-gated` (unit tests and lint before the deploy), `prompt-deploy-monitored` (adds `monitoring`) and `prompt-deploy-bluegreen` (adds a blue/green deploy).
+  *Done when:* on the same seed and bot, `prompt-deploy-gated` has fewer failed deploys than `prompt-deploy`, `prompt-deploy-monitored` loses fewer outage minutes than `prompt-deploy-gated`, `prompt-deploy-bluegreen` loses fewer than `prompt-deploy-monitored`, and each step costs more in rent.
+  *Proof:* `bun run play --layout prompt-deploy-gated --bot clicker --days 120 --seed 1` prints a smaller `deploys failed:` than `--layout prompt-deploy`; `--layout prompt-deploy-monitored` prints a smaller `outage minutes:` than `prompt-deploy-gated`, and `prompt-deploy-bluegreen` a smaller one again.
