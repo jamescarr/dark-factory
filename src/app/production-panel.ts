@@ -1,5 +1,6 @@
 /**
- * Production and its incidents: whether production is up and what is live, one row for each open
+ * Production and its incidents: whether production is up and how many features are live, the last
+ * few deploys and how each went (live, or failed once its incident is found), one row for each open
  * incident (what is known of it, its five stages with the current one marked, who or what has the
  * stage, and a Respond button), and the last few announcements: an outside event landing, an
  * incident being found, being closed. Rows are built once per incident and kept, and every text
@@ -7,6 +8,7 @@
  * grows. It names no part kind and no act but the one Respond issues.
  */
 import type { IncidentReading, NewsReading, Reading } from '../engine/readings';
+import { describeDeploy, deploysAfter, visibleDeploys, type Deploy } from './deploys';
 import { describeIncident, describeLive, describeNews, NEWS, RESPOND, type IncidentNote, type NewsNote } from './incidents';
 import { sentence } from './format';
 import { Readout } from './strip';
@@ -72,13 +74,18 @@ export class ProductionPanel {
   private readonly readout = new Readout(this.facts);
   private readonly list = element('ul', undefined, 'incidents');
   private readonly news = element('ol', undefined, 'news');
+  private readonly deployList = element('ol', undefined, 'deploys');
   private readonly rows = new Map<number, Row>();
   private order = '';
   /** Announcements not yet written to the log, oldest first. */
   private pending: NewsNote[] = [];
   private told = 0;
-  private live: NewsReading | null = null;
+  private deploys: readonly Deploy[] = [];
+  /** The deploys as last written, to write them again only when they changed. */
+  private drawn = '';
   private shown = '';
+  /** Set by the first render: until then what is told is what the page opened on, and nothing in it is announced. */
+  private primed = false;
 
   constructor(
     private readonly root: HTMLElement,
@@ -86,14 +93,17 @@ export class ProductionPanel {
   ) {
     this.news.setAttribute('role', 'log');
     this.news.setAttribute('aria-label', 'Announcements');
+    this.deployList.setAttribute('aria-label', 'Deploys');
     this.list.setAttribute('aria-label', 'Open incidents');
-    root.replaceChildren(element('h2', 'Production'), this.state, this.facts, this.list, this.news);
+    root.replaceChildren(element('h2', 'Production'), this.state, this.facts, this.deployList, this.list, this.news);
   }
 
   /** Takes in what the engine announced since the last call, oldest first. */
   tell(news: readonly NewsReading[]): void {
+    this.deploys = deploysAfter(this.deploys, news);
     for (const item of news) {
-      if (item.what === 'live') this.live = item;
+      // What was already live when the page opened is not announced again.
+      if (item.what === 'live' && this.primed) this.host.say(`Release ${item.release} is live.`);
       const note = describeNews(item);
       if (note) this.pending.push(note);
       this.told += 1;
@@ -106,9 +116,10 @@ export class ProductionPanel {
     const stamp = `${this.host.stamp()}|${this.told}`;
     if (stamp === this.shown) return;
     this.shown = stamp;
-    const live = describeLive(this.host.production(), this.live);
+    this.primed = true;
+    const live = describeLive(this.host.production());
     const incidents = this.host.incidents();
-    this.root.hidden = live.state === '' && incidents.length === 0 && this.pending.length === 0 && this.news.children.length === 0;
+    this.root.hidden = live.state === '' && incidents.length === 0 && this.deploys.length === 0 && this.pending.length === 0 && this.news.children.length === 0;
     if (this.root.hidden) return;
     const focused = this.root.contains(document.activeElement);
 
@@ -117,10 +128,27 @@ export class ProductionPanel {
     this.state.classList.toggle('down', live.down);
     this.facts.hidden = live.facts.length === 0;
     this.readout.render(live.facts);
+    this.drawDeploys();
     this.reconcile(incidents);
     this.log();
     // The row the focus was on has closed: the section holds it, so a keyboard player is not sent back to the top of the page.
     if (focused && !this.root.contains(document.activeElement)) this.root.focus();
+  }
+
+  /** The last few deploys with how each went; written again only when a word of them changed. */
+  private drawDeploys(): void {
+    const notes = visibleDeploys(this.deploys).map(describeDeploy);
+    this.deployList.hidden = notes.length === 0;
+    const drawn = notes.map(n => `${n.title}|${n.detail}|${n.when}`).join('\n');
+    if (drawn === this.drawn) return;
+    this.drawn = drawn;
+    this.deployList.replaceChildren(
+      ...notes.map(note => {
+        const item = element('li', undefined, note.outcome);
+        item.append(element('span', note.title, 'what'), ' ', element('span', note.detail, 'outcome'), ' ', element('time', note.when));
+        return item;
+      }),
+    );
   }
 
   /** One row for each open incident, kept by id, oldest first. */

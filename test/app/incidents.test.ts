@@ -77,23 +77,21 @@ describe('the words of the announcements', () => {
   test('each kind of news reads as one plain line with its day and time', () => {
     const line = (over: Partial<NewsReading>) => describeNews(news(over));
     expect(line({ what: 'landed', event: 'flaky ci', incident: 2, day: 21, minute: 123 })).toEqual({ when: 'Day 21 02:03', text: 'Outside event: flaky ci. Incident 2 is open.' });
-    expect(line({ what: 'opened' })?.text).toBe('Incident 3 is open.');
+    // A defect or a crashed deploy opens an incident nobody knows of; it is announced when found.
+    expect(line({ what: 'opened' })).toBeNull();
     expect(line({ what: 'found', by: 'churn' })?.text).toBe('Incident 3 found through churn.');
     expect(line({ what: 'found', by: 'monitoring' })?.text).toBe('Incident 3 found by monitoring.');
+    expect(line({ what: 'found', by: 'monitoring', release: 7, changes: 2 })?.text).toBe('Release 7 failed. Incident 3 found by monitoring.');
     expect(line({ what: 'closed', by: 'hand', minutes: 1500 })?.text).toBe('Incident 3 closed by you after 1,500 min.');
     expect(line({ what: 'closed', by: 'responder', minutes: 658 })?.text).toBe('Incident 3 closed by responder after 658 min.');
     expect(line({ what: 'live', release: 4, changes: 3 })).toBeNull();
   });
 
-  test('what is live names the state and the last release, and says nothing with nothing placed to serve', () => {
+  test('what is live names the state and the features it carries, and says nothing with nothing placed to serve', () => {
     const up = [{ key: 'production', value: 'up' }, { key: 'changes live', value: 80 }];
-    expect(describeLive(up, null)).toEqual({ state: 'Production up', down: false, facts: [{ key: 'changes live', value: 80 }] });
-    expect(describeLive(up, news({ what: 'live', changes: 1, day: 9, minute: 600 })).facts).toEqual([
-      { key: 'changes live', value: 80 },
-      { key: 'last release', value: 'day 9 10:00, 1 change' },
-    ]);
-    expect(describeLive([{ key: 'production', value: 'down' }, { key: 'changes live', value: 0 }], null)).toMatchObject({ state: 'Production down', down: true });
-    expect(describeLive([], null)).toEqual({ state: '', down: false, facts: [] });
+    expect(describeLive(up)).toEqual({ state: 'Production up', down: false, facts: [{ key: 'features live', value: 80 }] });
+    expect(describeLive([{ key: 'production', value: 'down' }, { key: 'changes live', value: 0 }])).toMatchObject({ state: 'Production down', down: true });
+    expect(describeLive([])).toEqual({ state: '', down: false, facts: [] });
     expect(NEWS.lines).toBeGreaterThan(0);
   });
 });

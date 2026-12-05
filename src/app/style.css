@@ -935,6 +935,33 @@ button[aria-pressed='true'] {
   border-color: rgba(0, 240, 255, 0.12);
 }
 
+.production ol.deploys {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.production ol.deploys li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.production ol.deploys .outcome {
+  color: var(--green);
+}
+
+.production ol.deploys .failed .outcome {
+  color: var(--red);
+}
+
+.production ol.deploys time {
+  color: var(--muted);
+}
+
 .production ol.news {
   display: flex;
   flex-direction: column;

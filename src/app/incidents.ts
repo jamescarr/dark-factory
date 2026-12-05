@@ -82,18 +82,24 @@ export interface NewsNote {
   readonly text: string;
 }
 
-/** One announcement, or null for news that is not announced as a line (a release going live is shown as what is live). */
+/**
+ * One announcement, or null for news that is not announced as a line: a release going live is shown
+ * in the list of deploys, and an incident a defect or a crashed deploy opened is not known to anyone
+ * until it is found.
+ */
 export function describeNews(news: NewsReading): NewsNote | null {
   const when = `Day ${text(news.day)} ${clockTime(news.minute)}`;
   switch (news.what) {
     case 'landed':
       return { when, text: `Outside event: ${news.event}. Incident ${news.incident} is open.` };
-    case 'opened':
-      return { when, text: `Incident ${news.incident} is open.` };
-    case 'found':
-      return { when, text: news.by === 'churn' ? `Incident ${news.incident} found through churn.` : `Incident ${news.incident} found by ${news.by}.` };
+    case 'found': {
+      const by = news.by === 'churn' ? 'through churn' : `by ${news.by}`;
+      const failed = news.release > 0 ? `Release ${news.release} failed. ` : '';
+      return { when, text: `${failed}Incident ${news.incident} found ${by}.` };
+    }
     case 'closed':
       return { when, text: `Incident ${news.incident} closed by ${news.by === 'hand' ? 'you' : news.by} after ${minutes(news.minutes)}.` };
+    case 'opened':
     case 'live':
       return null;
   }
@@ -107,13 +113,13 @@ export interface LiveNote {
   readonly facts: readonly Reading[];
 }
 
-/** What production is doing now, and the last release that went live. */
-export function describeLive(production: readonly Reading[], last: NewsReading | null): LiveNote {
+/** The name a reading of what is live goes by on screen: each change that went live is a feature. */
+const LIVE_NAMES: Readonly<Record<string, string>> = { 'changes live': 'features live' };
+
+/** What production is doing now, and how many features it carries. */
+export function describeLive(production: readonly Reading[]): LiveNote {
   const state = production.find(r => r.key === 'production')?.value;
   if (typeof state !== 'string') return { state: '', down: false, facts: [] };
-  const facts: Reading[] = production.filter(r => r.key !== 'production');
-  if (last) {
-    facts.push({ key: 'last release', value: `day ${text(last.day)} ${clockTime(last.minute)}, ${text(last.changes)} ${last.changes === 1 ? 'change' : 'changes'}` });
-  }
+  const facts = production.filter(r => r.key !== 'production').map(r => ({ key: LIVE_NAMES[r.key] ?? r.key, value: r.value }));
   return { state: `Production ${state}`, down: state === 'down', facts };
 }

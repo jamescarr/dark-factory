@@ -337,13 +337,16 @@ export function offerReadings(world: World, waiting: readonly WaitingReading[], 
   return out;
 }
 
-/** What runs for the users: whether production is up, and the changes that have gone live. Empty when nothing is placed to serve them. */
-export function productionReadings(world: World): Reading[] {
+/**
+ * What runs for the users: whether production is up, and the changes that have gone live. Empty when nothing is placed to serve them.
+ * With `known`, production reads as the player may know it: an outage nobody has found yet reads as up.
+ */
+export function productionReadings(world: World, known = false): Reading[] {
   let serves = false;
   for (const station of world.stations.values()) serves ||= station.row.serves;
   if (!serves) return [];
   return [
-    { key: 'production', value: down(world) ? 'down' : outage(world) > 0 ? 'degraded' : 'up' },
+    { key: 'production', value: down(world, known) ? 'down' : outage(world, known) > 0 ? 'degraded' : 'up' },
     { key: 'changes live', value: world.production.features },
   ];
 }
@@ -394,10 +397,11 @@ function whoOf(world: World, incident: Incident, minutes: number): Pick<Incident
   return { who: 'nobody', by: '', part: 0, left: null };
 }
 
-/** Every open incident, oldest first. */
-export function incidentReadings(world: World): IncidentReading[] {
+/** Every open incident, oldest first. With `known`, an incident a defect or a crashed deploy opened is left out until it is found. */
+export function incidentReadings(world: World, known = false): IncidentReading[] {
   const out: IncidentReading[] = [];
   for (const incident of world.production.incidents.values()) {
+    if (known && incident.stage === 0 && incident.outside === null) continue;
     const minutes = stageMinutes(world, incident);
     const carried = incident.stage > STAGES.indexOf('diagnose') ? (incident.defect ?? incident.crash) : null;
     out.push({
@@ -422,8 +426,9 @@ export interface NewsReading {
   readonly incident: number;
   /** The kind of outside event, for `landed`. */
   readonly event: string;
-  /** The release that went live, for `live`. */
+  /** The release that went live, for `live`; the release that crashed, for `found` on an incident a crashed deploy opened. 0 otherwise. */
   readonly release: number;
+  /** The changes in that release. */
   readonly changes: number;
   /** Who found or closed the incident: `churn`, `hand`, or the kind of the part that did. */
   readonly by: string;
@@ -431,6 +436,18 @@ export interface NewsReading {
   readonly minutes: number;
   readonly day: number;
   readonly minute: number;
+}
+
+/** The release and size of the deploy that crashed and opened incident `id`, read back from the log before index `before`; null for any other incident. */
+function crashOf(events: World['log']['events'], before: number, id: number): { release: number; size: number } | null {
+  for (let i = before - 1; i >= 0; i--) {
+    const { kind, data } = events[i]!;
+    switch (kind) {
+      case 'incident':
+        if (data.op === 'opened' && data.id === id) return data.crash === true ? { release: data.release as number, size: data.size as number } : null;
+    }
+  }
+  return null;
 }
 
 /** Everything announced from minute `since` on, oldest first. */
@@ -456,7 +473,11 @@ export function newsReadings(world: World, since: number): NewsReading[] {
             break;
           case 'stage':
             last.set(id, data.by as string);
-            if (data.stage === STAGES[0]) news('found', { incident: id, by: data.by as string });
+            if (data.stage === STAGES[0]) {
+              // An incident a crashed deploy opened names its release once it is found; any other names none yet.
+              const crashed = crashOf(events, i, id);
+              news('found', { incident: id, by: data.by as string, ...(crashed ? { release: crashed.release, changes: crashed.size } : {}) });
+            }
             break;
           case 'closed':
             news('closed', { incident: id, by: last.get(id) ?? '', minutes: data.minutes as number });

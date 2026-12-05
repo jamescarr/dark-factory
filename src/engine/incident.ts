@@ -130,14 +130,16 @@ const OUTAGE_ENDS = STAGES.indexOf('mitigate') + 1;
  * outage or while an outside event's effect has it down (see `isDown`), and while an incident a
  * defect or a crashed deploy opened is unmitigated, the share its release's deploy strategy harms.
  * An outside event that does not take production down, such as a cost spike, leaves it up.
+ * With `known`, an incident a defect or a crashed deploy opened that is still in its detect stage
+ * counts for nothing: nobody has found it, so it is not something a player may see.
  */
-export function outage(world: World): number {
+export function outage(world: World, known = false): number {
   const { scripted, incidents } = world.production;
   if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return 1;
   if (world.outside.effects.size > 0 && isDown(world, trafficOf(world))) return 1;
   let share = 0;
   for (const incident of incidents.values()) {
-    if (incident.outside !== null || incident.stage >= OUTAGE_ENDS) continue;
+    if (incident.outside !== null || incident.stage >= OUTAGE_ENDS || (known && incident.stage === 0)) continue;
     const carried = incident.defect ?? incident.crash;
     share = Math.max(share, strategyOf(carried?.strategy).share);
   }
@@ -145,8 +147,8 @@ export function outage(world: World): number {
 }
 
 /** True when no user can use production now: see `outage`. */
-export function down(world: World): boolean {
-  return outage(world) >= 1;
+export function down(world: World, known = false): boolean {
+  return outage(world, known) >= 1;
 }
 
 /** The incidents the player has an act queued or in hand to respond to, by id. */
