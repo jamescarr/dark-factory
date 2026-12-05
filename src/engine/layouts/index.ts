@@ -1,5 +1,6 @@
 /** Headless layouts, one line per entry, sorted by name. */
 import type { Layout } from '../layout';
+import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
 import { fanInTurn } from './fan-in-turn';
@@ -18,6 +19,7 @@ import { tiers } from './tiers';
 import { unwired } from './unwired';
 
 export const LAYOUTS: readonly Layout[] = [
+  deployEvery2Days,
   deployNightly,
   empty,
   fanInTurn,

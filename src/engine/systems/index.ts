@@ -2,6 +2,7 @@
 import type { AnySystem } from '../system';
 import { deck } from './deck';
 import { deploy } from './deploy';
+import { dora } from './dora';
 import { flow } from './flow';
 import { funding } from './funding';
 import { incidents } from './incidents';
@@ -16,6 +17,7 @@ import { tanks } from './tanks';
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
   deploy,
+  dora,
   flow,
   funding,
   incidents,
