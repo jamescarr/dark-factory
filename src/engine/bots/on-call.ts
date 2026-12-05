@@ -1,14 +1,24 @@
 import type { Bot } from '../bot';
+import type { Command } from '../input';
+import type { World } from '../world';
 
-/** Responds to the oldest open incident that is past detect, and does nothing else. */
+/** The oldest incident that has been detected, and so can be responded to. */
+function detected(world: World): number | null {
+  for (const incident of world.production.incidents.values()) if (incident.stage > 0) return incident.id;
+  return null;
+}
+
+/**
+ * Responds to incidents and does nothing else: whenever the hand is free, one respond for the oldest
+ * detected incident, until it closes.
+ */
 export const onCall: Bot = {
   name: 'on-call',
   start: () => world => {
-    const { hand, production } = world;
+    const { hand } = world;
     if (hand.queue.length > 0 || hand.current !== null) return [];
-    for (const incident of production.incidents.values()) {
-      if (incident.stage > 0) return [{ type: 'act', act: 'respond', args: { incident: incident.id } }];
-    }
-    return [];
+    const incident = detected(world);
+    const respond: Command[] = incident === null ? [] : [{ type: 'act', act: 'respond', args: { incident } }];
+    return respond;
   },
 };

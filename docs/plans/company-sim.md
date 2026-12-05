@@ -159,7 +159,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a `responder` part. An alert from `monitoring`, arriving on a signal wire, triggers it; it works an incident's stages in the player's place and draws tokens from the reserve tank. With the reserve empty nobody responds and the incident waits for the player. Add the layout `live-responder`.
   *Done when:* with `monitoring` wired to a `responder` and a funded reserve, incidents close with no acts; with the reserve empty they wait for the player.
   *Proof:* `bun run play --layout live-responder --days 90 --seed 1` → `incidents closed:` above 0 and `acts: 0`.
-- [ ] **P4 — Postmortems, flaky checks and protected paths** (after: 23)
+- [x] **P4 — Postmortems, flaky checks and protected paths** (after: 23)
   *Change:* a `postmortem` part turns a closed incident into a permanent check: that defect class stops escaping, and the integration suite takes longer and costs more from then on. A false positive bounces a good change and burns its tokens. A simulated run can get past a gate by removing the failing check instead of the fault, which is a hidden flag on the change; a gate's `protected paths` setting prevents it. Add the layouts `live-postmortem`, `loop-unprotected` and `loop-protected`.
   *Done when:* after a postmortem the same defect class stops reaching production and each change costs more to check; with protected paths off some changes pass a gate with the fault still in them, and with it on none do.
   *Proof:* `bun run play --layout loop-unprotected --days 30 --seed 1` → `checks removed:` above 0; `--layout loop-protected` → `checks removed: 0`.

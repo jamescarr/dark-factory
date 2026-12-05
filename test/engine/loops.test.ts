@@ -63,6 +63,8 @@ describe('the loop layout', () => {
     for (const { data } of events) {
       expect(data.clarity).toBe(TEMPLATE.value);
       expect(data.clarity as number).toBeLessThan(PROMPTED);
+      // A run that removed its failing checks rolled nothing: it left the change as it was.
+      if (data.removed) continue;
       const report = { attempt: (data.attempt as number) - 1, precision: data.precision as number, fields: (data.named as string).split(' ').filter(Boolean) as (typeof QUALITY)[number][] };
       const same = { item: data.id as number, attempt: data.attempt as number, difficulty: data.difficulty as number, effort: data.effort as number, report };
       const hand = roll(1, model, { ...same, clarity: PROMPTED });
