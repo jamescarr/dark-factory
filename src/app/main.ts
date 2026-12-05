@@ -7,19 +7,23 @@
  * The player's queue lists what waits for a hand and offers each act as a verb, taking the first
  * way the engine says it could be issued now. The bank line (balance and runway) is always in view
  * with the price control; burn, revenue and subscribers lead the strip. A price is an input to the
- * run, so it is saved and replayed with it. When cash goes below zero the board locks under a panel
- * with one button, which forgets the saved run and starts over.
+ * run, so it is saved and replayed with it. The root token tank has a funding control beside the
+ * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
+ * what a part's tank holds. Items that gave up are marked on the board and in the queue. When cash
+ * goes below zero the board locks under a panel with one button, which forgets the saved run and
+ * starts over.
  */
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, arrivalReadings, conditionReadings, itemReadings, lineReadings, offerReadings, partReadings, readings, ruleReadings, waitingReadings } from '../engine/readings';
+import { actReadings, arrivalReadings, conditionReadings, itemReadings, itemTankReading, lineReadings, offerReadings, partReadings, partTankReading, readings, ruleReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { Board, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
-import { dollars } from './format';
+import { dollars, tokens } from './format';
+import { FundControl } from './fund';
 import { freeSpot, type Inset } from './geometry';
 import { Inspector } from './inspector';
 import { bankReadings, ending, priceOf, stripReadings } from './money';
@@ -29,6 +33,7 @@ import { HAND_KEYS } from './queue';
 import { QueuePanel } from './queue-panel';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
 import { Readout, Strip } from './strip';
+import { ROOT } from './tank';
 import { ItemTip } from './tip';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
 import { partName, reachable, type PortRef } from './wiring';
@@ -92,7 +97,7 @@ function edit(command: Command): boolean {
   persist();
   board.invalidate();
   // A moved part, a changed setting or a changed condition leaves the inspector as it is; anything else may change what it lists.
-  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition' && command.type !== 'act' && command.type !== 'price') inspector.refresh();
+  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition' && command.type !== 'act' && command.type !== 'price' && command.type !== 'fund') inspector.refresh();
   return true;
 }
 
@@ -203,6 +208,7 @@ const inspector = new Inspector(inspectorRoot, {
   setRule: (id, port, rule: RouteRule) => void edit({ type: 'rule', id, port, rule }),
   setCondition: (id: number, condition: Condition | null) => void edit({ type: 'condition', id, condition }),
   aim: port => board.aim(port),
+  tank: id => partTankReading(run.world, id),
 });
 
 const board: Board = new Board(canvas, {
@@ -220,6 +226,8 @@ const board: Board = new Board(canvas, {
   },
   cover,
   lines: limit => lineReadings(run.world, limit),
+  tank: id => partTankReading(run.world, id),
+  itemTank: id => itemTankReading(run.world, id),
   pointed: point,
 });
 
@@ -244,6 +252,14 @@ const price = new PriceControl($('price'), PRICE, {
   },
 });
 
+const fund = new FundControl($<HTMLFormElement>('fund-row'), $('root-level'), $<HTMLInputElement>('fund-amount'), $<HTMLButtonElement>('fund'), {
+  fund: amount => {
+    if (!edit({ type: 'fund', tank: ROOT.tank, amount })) return false;
+    say(`Funded the ${ROOT.key} with ${tokens(amount)}.`);
+    return true;
+  },
+});
+
 /** The run is over: nothing on the board takes input, and the end panel holds the focus. */
 function lock(): void {
   hint.hidden = true;
@@ -251,7 +267,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'clock-controls', 'price-row']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'clock-controls', 'price-row', 'fund-row']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -263,12 +279,14 @@ function restart(): void {
 
 const endPanel = new EndPanel($('end'), $('end-title'), $('end-detail'), $<HTMLButtonElement>('restart'), restart, lock);
 
-/** The strip and the queue read one list; the queue shows the hand's two numbers, so the strip does not. */
+/** The strip and the queue read one list; the queue shows the hand's two numbers and the fund control the root tank, so the strip shows none of them. */
 function paint(): void {
   const all = readings(run.world);
   bank.render(bankReadings(all));
-  strip.render(stripReadings(all).filter(r => !HAND_KEYS[r.key]));
+  strip.render(stripReadings(all).filter(r => !HAND_KEYS[r.key] && r.key !== ROOT.key));
   price.render();
+  fund.render(all);
+  inspector.render();
   queue.render(all);
   endPanel.render(ending(all));
 }

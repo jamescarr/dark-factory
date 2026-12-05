@@ -4,7 +4,7 @@
  * readings, never a part kind.
  */
 import type { Reading } from '../engine/readings';
-import { dollars, sentence, text } from './format';
+import { dollars, sentence, text, tokens } from './format';
 
 /** Always in view, in the engine's order. */
 export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
@@ -38,6 +38,11 @@ export function written({ key, value }: Reading): string {
       return `${dollars(value)} a month`;
     case 'runway':
       return value === Infinity ? '\u221e months' : `${text(value)} ${value === 1 ? 'month' : 'months'}`;
+    case 'root tank':
+    case 'reserve tank':
+    case 'part and item tanks':
+    case 'tank spend':
+      return tokens(value);
     default:
       return text(value);
   }

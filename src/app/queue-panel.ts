@@ -8,7 +8,7 @@
  */
 import type { ActReading, OfferReading, Reading, Waiting, WaitingReading } from '../engine/readings';
 import { sentence, text } from './format';
-import { describeHand, describeOffer, describeWaiting, refused, verb, verbOrder, type WaitingNote } from './queue';
+import { describeGaveUp, describeHand, describeOffer, describeWaiting, refused, verb, verbOrder, type WaitingNote } from './queue';
 
 export interface QueueHost {
   acts(): readonly ActReading[];
@@ -44,7 +44,10 @@ function shape(tag: string, attrs: Record<string, string>): SVGElement {
   return el;
 }
 
-function mark(what: Waiting): SVGElement {
+/** An item that gave up is struck through, so the mark says so without its color. */
+const STRIKE = 'M1 1 L9 9 M9 1 L1 9';
+
+function mark(what: Waiting, gaveUp: boolean): SVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 10 10');
   svg.setAttribute('width', '10');
@@ -52,6 +55,7 @@ function mark(what: Waiting): SVGElement {
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('class', `mark mark-${what}`);
   MARKS[what](svg);
+  if (gaveUp) svg.append(shape('path', { d: STRIKE, class: 'strike' }));
   return svg;
 }
 
@@ -97,6 +101,10 @@ export class QueuePanel {
   /** The key of the row the player chose to act on, or none. */
   private chosen: string | null = null;
   private shown = '';
+  /** The things that gave up that the player has been told of, so each is announced once. */
+  private readonly told = new Set<number>();
+  /** The first render only takes note of what is already waiting; it announces nothing. */
+  private primed = false;
   private last: readonly Reading[] = [];
 
   constructor(
@@ -157,6 +165,7 @@ export class QueuePanel {
     const notes = waiting.map(row => describeWaiting(row, part => this.host.name(part)));
     if (this.chosen !== null && !notes.some(n => n.key === this.chosen)) this.chosen = null;
     this.rows(notes);
+    this.announce(waiting, notes);
     setText(this.count, String(notes.reduce((sum, n) => sum + n.count, 0)));
     this.offers(waiting, notes);
   }
@@ -186,8 +195,19 @@ export class QueuePanel {
     if (focus instanceof HTMLElement && this.root.contains(focus) && document.activeElement !== focus && focus.isConnected) focus.focus();
   }
 
+  /** Tells a screen reader of items that have given up since the last render. */
+  private announce(waiting: readonly WaitingReading[], notes: readonly WaitingNote[]): void {
+    waiting.forEach((row, i) => {
+      if (!notes[i]!.gaveUp) return;
+      const fresh = row.ids.filter(id => !this.told.has(id));
+      for (const id of fresh) this.told.add(id);
+      if (this.primed && fresh.length > 0) this.host.say(describeGaveUp(row, fresh, part => this.host.name(part)));
+    });
+    this.primed = true;
+  }
+
   private line(note: WaitingNote): Line {
-    const item = element('li');
+    const item = element('li', undefined, note.gaveUp ? 'gave-up' : undefined);
     const button = element('button');
     const title = document.createTextNode('');
     const where = document.createTextNode('');
@@ -197,7 +217,7 @@ export class QueuePanel {
     place.append(where);
     button.type = 'button';
     button.setAttribute('aria-pressed', 'false');
-    button.append(mark(note.what), name, place);
+    button.append(mark(note.what, note.gaveUp), name, place);
     button.addEventListener('click', () => {
       this.chosen = this.chosen === note.key ? null : note.key;
       this.render(this.last);

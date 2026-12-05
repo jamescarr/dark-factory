@@ -6,7 +6,7 @@
  * when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
-import type { LineReading } from '../engine/readings';
+import type { LineReading, TankReading } from '../engine/readings';
 import { drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
 import { Flights, type Flying } from './flights';
 import {
@@ -31,8 +31,9 @@ import {
   type Rect,
   type View,
 } from './geometry';
+import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel } from './glyph';
-import { ITEM, itemAt, layItems, type Spot } from './items';
+import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
 import { drawWire } from './wire';
 import { reachable, type PortRef, type WireInfo } from './wiring';
 
@@ -65,6 +66,10 @@ export interface BoardHost {
   cover(): Inset;
   /** Every line of items on the board, each with its oldest `limit` items. */
   lines(limit: number): LineReading[];
+  /** What a placed part's tank holds, or null when the part has no tank. */
+  tank(part: number): TankReading | null;
+  /** What an item's tank holds, or null when no part has filled it. */
+  itemTank(item: number): TankReading | null;
   /** The item the player points at or has chosen changed, or no item is any more. */
   pointed(at: Pointed | null): void;
 }
@@ -644,7 +649,12 @@ export class Board {
     const away = new Set(flights.map(f => f.item));
     this.spots = laid.spots.filter(s => !away.has(s.id));
     for (const label of laid.labels) drawLabel(this.ctx, label, this.theme, k);
-    for (const s of this.spots) drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', this.looking?.id === s.id, this.theme, k);
+    for (const s of this.spots) {
+      drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', this.looking?.id === s.id, this.theme, k);
+      const fill = gaugeOf(s, this.host.itemTank(s.id));
+      if (fill !== null) drawItemGauge(this.ctx, s.x, s.y, fill, this.theme, k);
+      if (gaveUp(s)) drawStrike(this.ctx, s.x, s.y, this.theme, k);
+    }
     for (const f of flights) {
       const wire = wires.get(f.wire);
       const path = wire && this.path(wire, bodies, ports);
@@ -675,7 +685,7 @@ export class Board {
       // Port names reach past the body, so a part just off screen still draws.
       if (!row || px > far.x + PART.w || py > far.y || px + 2 * PART.w < x || py + PART.h < y) return;
       const selected = id === this.selectedPart;
-      drawBody(this.ctx, px, py, id, row, selected, this.theme, k);
+      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.theme, k);
       drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, selected || k >= LABEL_ZOOM, this.theme, k);
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);

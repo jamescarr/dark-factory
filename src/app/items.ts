@@ -2,11 +2,13 @@
  * Where each item is drawn, and what a player may be told of one. Pure: lines of items in,
  * positions and words out. A queue grows left from its input port along the wire's line, the work
  * of a part sits in the bottom strip of its body, and the items at an output grow right from its
- * port. A line draws at most `ITEM.max` items and writes its count beside them. It names no part
- * kind and reads nothing of an item but what the readings interface gives.
+ * port. A line draws at most `ITEM.max` items and writes its count beside them. An item that gave up
+ * waits at its part's `gave up` output and is marked there. It names no part kind and reads nothing
+ * of an item but what the readings interface gives.
  */
-import type { ItemType } from '../engine/item';
+import { OUTCOMES, type ItemType } from '../engine/item';
 import type { LineReading, Place, Reading } from '../engine/readings';
+import { text as written } from './format';
 import { PART, type Point, type Rect } from './geometry';
 
 /**
@@ -33,10 +35,10 @@ export interface Spot {
   readonly y: number;
 }
 
-/** A count written beside a line. `waiting` is amber; a full queue also gets a bar across its line at `bar`. */
+/** A count written beside a line. `waiting` is amber and `failed` red; a full queue also gets a bar across its line at `bar`. */
 export interface Label {
   readonly text: string;
-  readonly tone: 'muted' | 'waiting';
+  readonly tone: 'muted' | 'waiting' | 'failed';
   readonly align: 'left' | 'right';
   readonly x: number;
   readonly y: number;
@@ -81,9 +83,18 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
     line.items.forEach((item, i) => spots.push({ id: item.id, type: item.type, place, part, port, x: origin.x + way * i * STEP, y: origin.y }));
     const end = origin.x + way * ((shown - 1) * STEP + ITEM.size / 2);
     const full = place === 'queued' && line.count >= line.size;
-    const text = place === 'queued' ? `${line.count}/${line.size}${full ? ' full' : ''}` : place === 'held' ? `${line.count} for you` : line.count > shown ? String(line.count) : '';
+    const gave = gaveUp(line);
+    const text = gave
+      ? `${line.count} gave up${place === 'held' ? ', for you' : ''}`
+      : place === 'queued'
+        ? `${line.count}/${line.size}${full ? ' full' : ''}`
+        : place === 'held'
+          ? `${line.count} for you`
+          : line.count > shown
+            ? String(line.count)
+            : '';
     if (text === '') continue;
-    const tone = full || place === 'held' ? 'waiting' : 'muted';
+    const tone = gave ? 'failed' : full || place === 'held' ? 'waiting' : 'muted';
     const bar = full ? { x: end + way * 3, y: origin.y } : null;
     labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : 4), y: origin.y, bar });
   }
@@ -111,17 +122,34 @@ export interface ItemNote {
   readonly facts: readonly Reading[];
 }
 
+/** The outcome port an item leaves by when its tank is empty. */
+const GAVE_UP = OUTCOMES[2];
+
+/** True for a line of items, or a row of what waits, that left its part by the `gave up` port and has not moved on. */
+export function gaveUp(line: { readonly place: string; readonly port: string }): boolean {
+  return (line.place === 'held' || line.place === 'leaving') && line.port === GAVE_UP;
+}
+
+/**
+ * How full to draw the gauge under an item, from 0 to 1, or null when it has none: an item with no
+ * tank, and an item held for the player that did not give up (its tank went back to the root).
+ */
+export function gaugeOf(spot: { readonly place: Place; readonly port: string }, tank: { readonly level: number; readonly size: number } | null): number | null {
+  if (!tank || (spot.place === 'held' && !gaveUp(spot))) return null;
+  return !(tank.size > 0) || !(tank.level > 0) ? 0 : Math.min(1, tank.level / tank.size);
+}
+
 /** Typed by place, so a new place cannot ship without words. */
 const WHERE: Record<Place, (part: string, port: string) => string> = {
   queued: (part, port) => `Queued at ${part}, ${port}`,
   'in work': part => `In work at ${part}`,
-  leaving: (part, port) => `Waiting to leave ${part}, ${port}`,
-  held: (part, port) => `Waiting for you at ${part}, ${port}`,
+  leaving: (part, port) => (port === GAVE_UP ? `Gave up at ${part}, waiting to leave` : `Waiting to leave ${part}, ${port}`),
+  held: (part, port) => (port === GAVE_UP ? `Gave up at ${part}, waiting for you` : `Waiting for you at ${part}, ${port}`),
 };
 
 const HEAD = new Set(['type', 'number', 'place', 'part', 'port']);
 
-/** An item's readings as words; null when they do not say what it is and where. */
+/** An item's readings as words; null when they do not say what it is and where. The tank's level and size read as one fact. */
 export function describeItem(readings: readonly Reading[], nameOf: (part: number) => string): ItemNote | null {
   const get = (key: string) => readings.find(r => r.key === key)?.value;
   const type = get('type');
@@ -132,9 +160,12 @@ export function describeItem(readings: readonly Reading[], nameOf: (part: number
   if (typeof type !== 'string' || typeof number !== 'number' || typeof place !== 'string' || typeof part !== 'number' || typeof port !== 'string') return null;
   const words = WHERE[place as Place];
   if (!words) return null;
+  const size = get('tank size');
   return {
     title: `${type.charAt(0).toUpperCase()}${type.slice(1)} ${number}`,
     where: words(nameOf(part), port),
-    facts: readings.filter(r => !HEAD.has(r.key)),
+    facts: readings
+      .filter(r => !HEAD.has(r.key) && r.key !== 'tank size')
+      .map(r => (r.key === 'tank' && typeof r.value === 'number' && typeof size === 'number' ? { key: 'tank', value: `${written(r.value)} of ${written(size)} tokens` } : r)),
   };
 }
