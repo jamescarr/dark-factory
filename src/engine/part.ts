@@ -6,6 +6,7 @@ import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { PROTECTED } from './check';
+import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
 
@@ -104,6 +105,8 @@ export interface PartRow {
    * up to `capacity` incidents at once, each stage billing `cost` tokens, drawn from the reserve tank.
    */
   readonly responds: boolean;
+  /** While placed, the groups of readings the player may see; see `sight.ts`. Reporting changes nothing in the run. */
+  readonly reports: readonly Group[];
 }
 
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
@@ -134,6 +137,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     learns: false,
     alerts: false,
     responds: false,
+    reports: [],
     ...spec,
   };
 }
@@ -231,6 +235,11 @@ export function checkRow(row: PartRow): void {
   if (row.lens !== null && row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
     if (outs.get('done')?.carries !== 'release') bad('a part that looks at releases sends releases out of done');
     if (outs.get('failed')?.carries !== 'change') bad('a part that looks at releases sends the changes it pulls out of failed');
+  }
+  if (row.reports.length > 0) {
+    if (row.role !== 'sensor') bad('only a sensor reports a group');
+    if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
+    for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {
