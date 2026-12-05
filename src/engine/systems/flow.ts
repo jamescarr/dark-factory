@@ -48,9 +48,9 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const item = world.items.get(entry.item);
   if (!item || item.type === 'release') return;
   const attempt = item.type === 'change' ? item.attempt + 1 : 1;
-  const { difficulty } = item;
+  const { difficulty, need } = item;
   const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity });
-  world.items.set(item.id, newChange(item.id, quality, difficulty, attempt));
+  world.items.set(item.id, newChange(item.id, quality, difficulty, attempt, need));
   const data: Record<string, number | string> = {
     id: item.id,
     part: id,
@@ -168,12 +168,13 @@ function send(world: World, id: number, outlet: Outlet, port: string): boolean {
 
 function scripted(type: ItemType, settings: Readonly<Record<string, number>>): NewItem {
   const difficulty = settings.difficulty!;
+  const answers = settings.need! >= 0 ? { need: settings.need! } : {};
   switch (type) {
     case 'ticket':
-      return { type, difficulty };
+      return { type, difficulty, ...answers };
     case 'change': {
       const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
-      return { type, difficulty, quality };
+      return { type, difficulty, quality, ...answers };
     }
     case 'release':
       return { type };
@@ -212,7 +213,13 @@ function emitScripted(world: World, id: number, station: Station): void {
   const type = ITEM_TYPES[settings.item!];
   const port = row.ports.find(p => p.dir === 'out' && p.carries === type);
   if (!type || !port) return;
-  makeItem(world, id, port.name, scripted(type, settings));
+  const item = makeItem(world, id, port.name, scripted(type, settings));
+  // A scripted change that counts as merged is marked and announced the way a merge part does it.
+  const change = world.items.get(item)!;
+  if (change.type === 'change' && settings.merged === 1) {
+    change.merged = true;
+    emit(world, 'item', { op: 'merged', id: item, part: id });
+  }
   station.made += 1;
   station.last = world.t;
 }

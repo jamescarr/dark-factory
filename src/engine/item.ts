@@ -37,6 +37,8 @@ export interface Change {
   readonly id: number;
   readonly type: 'change';
   readonly quality: Quality;
+  /** The need it answers, a hidden number like the quality fields; absent when it answers none. */
+  readonly need?: number;
   /** How hard the work is, in [0, 1]. A run's result depends on it; a player may not read it. */
   readonly difficulty: number;
   /** Counts from 1; a rework that rolls the change again starts the next one. */
@@ -46,15 +48,15 @@ export interface Change {
   merged: boolean;
 }
 
-export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number } | Change | { readonly id: number; readonly type: 'release' };
+export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | { readonly id: number; readonly type: 'release' };
 
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
-  | { readonly type: 'ticket'; readonly difficulty: number }
-  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number }
+  | { readonly type: 'ticket'; readonly difficulty: number; readonly need?: number }
+  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly need?: number }
   | { readonly type: 'release' };
 
-/** A change on attempt `attempt`, with no report and not merged. */
-export function newChange(id: number, quality: Quality, difficulty: number, attempt: number): Change {
-  return { id, type: 'change', quality, difficulty, attempt, report: null, merged: false };
+/** A change on attempt `attempt`, with no report and not merged, answering `need` when it has one. */
+export function newChange(id: number, quality: Quality, difficulty: number, attempt: number, need?: number): Change {
+  return { id, type: 'change', quality, difficulty, attempt, report: null, merged: false, ...(need === undefined ? {} : { need }) };
 }

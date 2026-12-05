@@ -212,13 +212,19 @@ export function load(station: Station): number {
   return held;
 }
 
-/** A new item, at the end of an output port's line. A change carries its four hidden quality fields. */
+/**
+ * A new item, at the end of an output port's line. A change carries its four hidden quality fields.
+ * A ticket or a change may carry the need it answers, a hidden number like the quality fields.
+ */
 export function makeItem(world: World, part: number, port: string, spec: NewItem): number {
   const id = world.nextItemId++;
   const data: Record<string, number | string> = { op: 'made', id, type: spec.type, part, port };
-  if (spec.type !== 'release') data.difficulty = spec.difficulty;
+  if (spec.type !== 'release') {
+    data.difficulty = spec.difficulty;
+    if (spec.need !== undefined) data.need = spec.need;
+  }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, 1));
+    world.items.set(id, newChange(id, spec.quality, spec.difficulty, 1, spec.need));
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else {
     world.items.set(id, { id, ...spec });
