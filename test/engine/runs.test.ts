@@ -2,14 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import type { Command } from '../../src/engine/input';
-import { QUALITY } from '../../src/engine/item';
+import { DEFECT, QUALITY } from '../../src/engine/item';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { checkRow, partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { EFFORT, ROLL, roll, terms } from '../../src/engine/roll';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
-import { COUNT } from '../../src/engine/systems/runs';
 
 const HARD = 0.9;
 const EASY = 0.2;
@@ -32,9 +31,11 @@ function lane(kind: string, difficulty: number, count: number, effort = 1): Run 
   return run;
 }
 
+/** What workers billed: the ledger's own overhead is not theirs. */
+const tokenBills = (run: Run) => run.world.log.events.filter(e => e.kind === 'cost' && e.data.account === 'tokens');
 const runsOf = (run: Run) => run.world.log.events.filter(e => e.kind === 'run');
 const fields = (run: Run) => runsOf(run).flatMap(e => QUALITY.map(f => e.data[f] as number));
-const defects = (values: number[]) => values.filter(v => v < COUNT.defect).length;
+const defects = (values: number[]) => values.filter(v => v < DEFECT.below).length;
 const range = (values: number[]) => Math.max(...values) - Math.min(...values);
 
 describe('the tiers layout', () => {
@@ -86,7 +87,7 @@ describe('effort', () => {
       const run = lane('worker mid', EASY, 1, effort);
       const [started] = run.world.log.events.filter(e => e.kind === 'item' && e.data.op === 'started');
       const [out] = run.world.log.events.filter(e => e.kind === 'item' && e.data.op === 'out');
-      const [bill] = run.world.log.events.filter(e => e.kind === 'cost');
+      const [bill] = tokenBills(run);
       return { minutes: out!.t - started!.t, tokens: bill!.data.amount as number };
     };
     const [low, medium, high] = [0, 1, 2].map(price);
@@ -102,10 +103,9 @@ describe('a run', () => {
   test('turns a ticket into a change with the same id and difficulty, and bills its tokens as a cost', () => {
     const run = lane('worker cheap', HARD, 1);
     const item = [...run.world.items.values()][0]!;
-    expect(item).toEqual({ id: 1, type: 'change', difficulty: HARD, attempt: 1, quality: expect.any(Object) });
-    const bills = run.world.log.events.filter(e => e.kind === 'cost');
+    expect(item).toEqual({ id: 1, type: 'change', difficulty: HARD, attempt: 1, report: null, merged: false, quality: expect.any(Object) });
+    const bills = tokenBills(run);
     expect(bills.map(b => b.data)).toEqual([{ account: 'tokens', amount: 1, source: 'worker cheap' }]);
-    expect(run.world.money.cost).toBe(1);
   });
 
   test('no field exceeds the spec clarity, and wiring runs below a hand prompt', () => {

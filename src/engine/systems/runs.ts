@@ -1,17 +1,16 @@
 /**
  * Runs: counts what the runs in the event log left behind. A hidden defect is a quality field
- * under `COUNT.defect`; a hard ticket is one at or above `COUNT.hard`. Counts are per model tier,
- * and an item worked again counts as its latest run only. It reads the log and emits nothing.
+ * under `DEFECT.below` (see `item.ts`); a hard ticket is one at or above `COUNT.hard`. Counts are
+ * per model tier, and an item worked again counts as its latest run only. It reads the log and
+ * emits nothing.
  *
  * Until sensors exist the readings interface returns every number; these are among them.
  */
-import { QUALITY } from '../item';
+import { DEFECT, QUALITY } from '../item';
 import type { System } from '../system';
 
 /** Every number is a placeholder until a balance bullet tunes it. */
 export const COUNT = {
-  /** A field below this is a hidden defect. */
-  defect: 0.5,
   /** A ticket at or above this difficulty is hard. */
   hard: 0.5,
 } as const;
@@ -59,7 +58,7 @@ export const runs: System<RunsState> = {
           const left: Left = {
             tier: data.tier as string,
             hard: (data.difficulty as number) >= COUNT.hard,
-            defects: QUALITY.filter(field => (data[field] as number) < COUNT.defect).length,
+            defects: QUALITY.filter(field => (data[field] as number) < DEFECT.below).length,
           };
           state.latest.set(id, left);
           add(state, left, 1);

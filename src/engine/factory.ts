@@ -4,7 +4,7 @@
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
 import type { NewItem } from './item';
-import { QUALITY } from './item';
+import { newChange, QUALITY } from './item';
 import { cost } from './money';
 import { fits, type PartRow } from './part';
 import { EFFORT, terms } from './roll';
@@ -121,8 +121,12 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
   const id = world.nextItemId++;
   const data: Record<string, number | string> = { op: 'made', id, type: spec.type, part, port };
   if (spec.type !== 'release') data.difficulty = spec.difficulty;
-  if (spec.type === 'change') for (const field of QUALITY) data[field] = spec.quality[field];
-  world.items.set(id, { id, ...spec });
+  if (spec.type === 'change') {
+    world.items.set(id, newChange(id, spec.quality, spec.difficulty, 1));
+    for (const field of QUALITY) data[field] = spec.quality[field];
+  } else {
+    world.items.set(id, { id, ...spec });
+  }
   world.stations.get(part)!.outlets.get(port)!.items.push(id);
   emit(world, 'item', data);
   return id;
@@ -131,15 +135,16 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 /**
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
  * effort now. `clarity` is how much of the work was written down for the run: a hand prompt
- * passes 1, wiring passes `ROLL.wiredClarity`.
+ * passes 1, wiring passes `ROLL.wiredClarity`. Returns the tokens billed.
  */
-export function startWork(world: World, id: number, station: Station, item: number, clarity: number): void {
+export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
   const { minutes, tokens } = terms(row, effort);
   station.work.push({ item, until: world.t + minutes, effort, clarity });
   emit(world, 'item', { op: 'started', id: item, part: id });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
+  return tokens;
 }
 
 /** Items sitting at an output port nothing is wired to: the player's to move. */

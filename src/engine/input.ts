@@ -33,6 +33,7 @@ export interface Input {
 
 /** True when the command happened. A refused command leaves the world and its log as they were. */
 export function apply(world: World, command: Command): boolean {
+  if (world.ended !== null) return false;
   switch (command.type) {
     case 'place': {
       const { kind, x, y } = command;
