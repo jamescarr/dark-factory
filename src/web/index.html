@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dark Factory: prototype</title>
+    <meta name="description" content="A factory game about agentic development, where the items on the belt lie. Prototype: one fixed factory, three knobs." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header class="top">
+        <h1>Dark Factory <span class="tag">prototype</span></h1>
+        <div class="clock" aria-live="off">
+          <span id="hud-shift">Shift 1</span>
+          <span id="hud-clock">09:00</span>
+        </div>
+        <div class="controls" role="group" aria-label="Simulation controls">
+          <button id="play" type="button" aria-pressed="false">Start shift</button>
+          <button id="speed-1" type="button" aria-pressed="true" title="Speed 1x (key 1)">1x</button>
+          <button id="speed-4" type="button" aria-pressed="false" title="Speed 4x (key 2)">4x</button>
+          <button id="speed-16" type="button" aria-pressed="false" title="Speed 16x (key 3)">16x</button>
+          <button id="restart" type="button">Restart</button>
+        </div>
+      </header>
+
+      <canvas
+        id="board"
+        role="img"
+        aria-label="The factory: work arrives at intake, waits in the backlog, is built by workers, passes local checks on shared test environments, CI, a review agent and human review, then merges into main. Caught changes go back to their worker along the rework rail."
+      ></canvas>
+
+      <section class="tiles" aria-label="This shift">
+        <div class="tile"><span class="k">merged today</span><span class="v" id="t-merged">0</span></div>
+        <div class="tile"><span class="k">median lead time</span><span class="v" id="t-lead">-</span></div>
+        <div class="tile"><span class="k">tokens</span><span class="v" id="t-tokens">-</span></div>
+        <div class="tile"><span class="k">attention</span><span class="v" id="t-attention">-</span></div>
+        <div class="tile"><span class="k">main</span><span class="v" id="t-main" data-state="green">green</span></div>
+        <div class="tile"><span class="k">backlog</span><span class="v" id="t-backlog">0</span></div>
+        <div class="tile"><span class="k">blocked</span><span class="v" id="t-blocked">0</span></div>
+        <div class="tile"><span class="k">incidents today</span><span class="v" id="t-incidents">0</span></div>
+        <div class="tile" title="Nothing measures what users actually got. Holdout scenarios will."><span class="k">satisfaction</span><span class="v">?</span></div>
+      </section>
+
+      <section class="knobs" aria-label="Knobs">
+        <h2>Knobs <span class="muted">change them while the shift runs</span></h2>
+        <label class="knob">
+          <span>Concurrency: items in flight, one workspace each</span>
+          <span class="range"><input id="wip" type="range" min="1" max="8" step="1" value="2" /> <output id="wip-out" for="wip">2</output></span>
+        </label>
+        <label class="knob">
+          <input id="env2" type="checkbox" />
+          <span>Second test environment (local checks run one per environment)</span>
+        </label>
+        <label class="knob">
+          <input id="human" type="checkbox" checked />
+          <span>Human review of every change (costs attention, which never grows)</span>
+        </label>
+      </section>
+
+      <section class="legend" aria-label="Legend">
+        <h2>Reading the board</h2>
+        <ul>
+          <li><i class="sw" style="--c: #00f0ff"></i>feature <i class="sw" style="--c: #ff8a00"></i>infra <i class="sw" style="--c: #a36bff"></i>dependency <i class="sw" style="--c: #ff00e6"></i>test <i class="sw" style="--c: #cfd6e6"></i>docs <i class="sw" style="--c: #ff3355"></i>incident or fix</li>
+          <li>Hollow square: waiting. Solid: being worked on. Red corner: sent back at least once.</li>
+          <li>Lights: <b class="g">green</b> working, <b class="d">dim</b> starved, <b class="a">amber</b> paused (out of budget or attention), <b class="r">red</b> blocked.</li>
+          <li>Every change hides things: a defect, gamed tests, scope drift. Gates catch some. What escapes comes back later as a red main or an incident.</li>
+          <li>Hover a station for utilization and queue depth, or a square for the item. Space pauses; 1, 2, 3 set the speed.</li>
+        </ul>
+      </section>
+    </main>
+
+    <dialog id="report" aria-labelledby="report-title">
+      <h2 id="report-title">Shift report</h2>
+      <table>
+        <tbody id="report-body"></tbody>
+      </table>
+      <form method="dialog"><button id="next-shift" type="submit" autofocus>Start next shift</button></form>
+    </dialog>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
