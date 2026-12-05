@@ -36,7 +36,13 @@ export interface PriceChange {
   readonly value: number;
 }
 
-export type Command = LayoutEdit | PriceChange | ActCall;
+/** Pins the users production serves, for headless runs; without it traffic follows the subscribers. */
+export interface TrafficPin {
+  readonly type: 'traffic';
+  readonly users: number;
+}
+
+export type Command = LayoutEdit | PriceChange | TrafficPin | ActCall;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -91,6 +97,11 @@ export function apply(world: World, command: Command): boolean {
       world.price = command.value;
       emit(world, 'price', { value: command.value });
       return true;
+    case 'traffic':
+      if (!isCount(command.users) || world.production.pinned === command.users) return false;
+      world.production.pinned = command.users;
+      emit(world, 'traffic', { users: command.users });
+      return true;
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
@@ -106,6 +117,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isCoordinate = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isId = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
+const isCount = (value: unknown): value is number => isId(value) && value >= 0;
 
 /** A command from storage, or null when it is not one. Anything beyond a command's own fields is dropped. */
 export function parseCommand(value: unknown): Command | null {
@@ -151,6 +163,8 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'price':
       return isCoordinate(value.value) ? { type: 'price', value: value.value } : null;
+    case 'traffic':
+      return isCount(value.users) ? { type: 'traffic', users: value.users } : null;
     case 'act': {
       if (typeof value.act !== 'string' || !isRecord(value.args)) return null;
       const args: Record<string, Datum> = {};

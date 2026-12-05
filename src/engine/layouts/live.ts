@@ -1,0 +1,34 @@
+import type { Command } from '../input';
+import type { Layout } from '../layout';
+
+/** Fixture `id` writes a ticket every 12 hours for 40 tickets and sends it to the worker, part 3. */
+const feed = (id: number, need: number): Command[] => [
+  { type: 'set', id, setting: 'every', value: 720 },
+  { type: 'set', id, setting: 'count', value: 40 },
+  { type: 'set', id, setting: 'difficulty', value: 0.3 },
+  { type: 'set', id, setting: 'need', value: need },
+  { type: 'wire', from: id, fromPort: 'tickets', to: 3, toPort: 'tickets' },
+];
+
+/**
+ * A factory that ships, with nothing watching production: tickets go through a worker, merge, a
+ * nightly deploy and production. Some changes carry a hidden defect into production; each may fire
+ * and open an incident that nobody responds to unless the player does. Pin traffic with `--users`.
+ */
+export const live: Layout = {
+  name: 'live',
+  inputs: [
+    { type: 'place', kind: 'fixture', x: 0, y: 0 },
+    { type: 'place', kind: 'fixture', x: 0, y: 160 },
+    { type: 'place', kind: 'worker mid', x: 240, y: 80 },
+    { type: 'place', kind: 'merge', x: 480, y: 80 },
+    { type: 'place', kind: 'deploy', x: 720, y: 80 },
+    { type: 'place', kind: 'production', x: 960, y: 80 },
+    ...feed(1, 0),
+    ...feed(2, 1),
+    { type: 'wire', from: 3, fromPort: 'done', to: 4, toPort: 'in' },
+    { type: 'wire', from: 4, fromPort: 'done', to: 5, toPort: 'in' },
+    { type: 'wire', from: 5, fromPort: 'done', to: 6, toPort: 'in' },
+    { type: 'set', id: 5, setting: 'fires', value: 2 },
+  ],
+};

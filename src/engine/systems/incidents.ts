@@ -1,0 +1,93 @@
+/**
+ * Incidents. A release that goes live carries every hidden defect of its changes into production,
+ * where each sits latent. Each new day the system deals every latent defect a chance to fire, with
+ * the traffic and the feature count the day began with; a defect that went live today is first
+ * dealt tomorrow. Whether a defect fires, and the minute it does, are draws keyed by the change,
+ * the field and the day, so a smaller run's firings are always among a larger one's. A firing opens
+ * an incident. Its first stage, detect, ends by itself: a part that cuts detect finds it sooner,
+ * and with none it is found through churn, which takes the full stage. Every other stage waits for
+ * the `respond` act, so an incident nobody responds to stays open.
+ */
+import { CLOCK, dayOf, minuteOfDay } from '../clock';
+import { draw, drawKey } from '../draw';
+import { INCIDENT_TUNING, advance, cutter, fireChance, open, stageMinutes, trafficOf } from '../incident';
+import { QUALITY, defective } from '../item';
+import { STAGES, defectKey, type Defect } from '../production';
+import type { System } from '../system';
+import type { World } from '../world';
+
+const FIRES = drawKey('incident.fires');
+const MINUTE = drawKey('incident.minute');
+
+interface Dealt {
+  /** The day `due` was dealt for. */
+  day: number;
+  /** Today's firings in minute order. */
+  due: { readonly minute: number; readonly defect: Defect }[];
+  next: number;
+}
+
+function deal(world: World, day: number): Dealt['due'] {
+  const users = trafficOf(world);
+  const { features, latent } = world.production;
+  const due: Dealt['due'] = [];
+  for (const defect of latent.values()) {
+    if (defect.day >= day) continue;
+    const at = [defect.change, QUALITY.indexOf(defect.field), day] as const;
+    if (draw(world.seed, FIRES, ...at) >= fireChance(users, features, defect)) continue;
+    due.push({ minute: Math.floor(draw(world.seed, MINUTE, ...at) * CLOCK.minutesPerDay), defect });
+  }
+  // Array.prototype.sort is stable: firings in one minute keep the order the defects went live in.
+  return due.sort((a, b) => a.minute - b.minute);
+}
+
+export const incidents: System<Dealt> = {
+  name: 'incidents',
+  tuning: INCIDENT_TUNING,
+  init: () => ({ day: -1, due: [], next: 0 }),
+  on(world, _state, event) {
+    const { production } = world;
+    switch (event.kind) {
+      case 'deploy': {
+        if (event.data.op !== 'live') return;
+        // The release is still in the world while its `live` event is handled.
+        const release = world.items.get(event.data.id as number);
+        if (release?.type !== 'release') return;
+        const size = release.changes.length;
+        for (const change of release.changes) {
+          production.features += 1;
+          for (const field of QUALITY) {
+            if (!defective(change.quality, field)) continue;
+            const defect: Defect = { change: change.id, field, release: release.id, size, day: dayOf(event.t) };
+            production.latent.set(defectKey(change.id, field), defect);
+          }
+        }
+        return;
+      }
+      case 'subscribers':
+        production.subscribers.set(event.data.segment as string, event.data.count as number);
+    }
+  },
+  tick(world, state) {
+    const day = dayOf(world.t);
+    if (day !== state.day) {
+      state.day = day;
+      state.due = deal(world, day);
+      state.next = 0;
+    }
+    const minute = minuteOfDay(world.t);
+    while (state.next < state.due.length && state.due[state.next]!.minute <= minute) open(world, state.due[state.next++]!.defect);
+    for (const incident of [...world.production.incidents.values()]) {
+      if (incident.stage === 0 && world.t - incident.since >= stageMinutes(world, incident)) {
+        advance(world, incident.id, cutter(world, STAGES[0]) ?? 'churn');
+      }
+    }
+  },
+  readings: world => [
+    { key: 'users', value: trafficOf(world) },
+    { key: 'latent defects', value: world.production.latent.size },
+    { key: 'incidents', value: world.production.opened },
+    { key: 'incidents open', value: world.production.incidents.size },
+    { key: 'incidents closed', value: world.production.closed },
+  ],
+};
