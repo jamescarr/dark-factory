@@ -8,6 +8,7 @@ import type { Datum } from './log';
 import { PRICE } from './market';
 import { fits } from './part';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
+import { raiseRound } from './systems/funding';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -42,7 +43,12 @@ export interface TrafficPin {
   readonly users: number;
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ActCall;
+/** The player asks investors for a funding round. A raise while a round is open does nothing; one after a missed round is refused and counted. */
+export interface RaiseAsk {
+  readonly type: 'raise';
+}
+
+export type Command = LayoutEdit | PriceChange | TrafficPin | ActCall | RaiseAsk;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -108,6 +114,8 @@ export function apply(world: World, command: Command): boolean {
       enqueue(world, act.name, command.args);
       return true;
     }
+    case 'raise':
+      return raiseRound(world);
   }
 }
 
@@ -174,6 +182,8 @@ export function parseCommand(value: unknown): Command | null {
       }
       return { type: 'act', act: value.act, args };
     }
+    case 'raise':
+      return { type: 'raise' };
     default:
       return null;
   }

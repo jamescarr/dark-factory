@@ -5,6 +5,7 @@ import type { Layout } from './layout';
 import { readings } from './readings';
 import type { Rules } from './rules';
 import { formatDigest, parseSave, restore, Run } from './run';
+import { scoreLine } from './scores';
 
 export interface PlayOptions {
   readonly layout: Layout;
@@ -35,6 +36,7 @@ export function play(rules: Rules, { layout, bot, days, seed, users }: PlayOptio
 
   const lines = [`layout: ${layout.name}`, `bot: ${bot.name}`, `seed: ${seed}`];
   for (const { key, value } of readings(run.world)) lines.push(`${key}: ${value}`);
+  lines.push(scoreLine(run.world));
   lines.push(`digest: ${formatDigest(run.digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
   return { lines, replayMatches };
 }
