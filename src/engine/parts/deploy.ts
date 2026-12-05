@@ -1,0 +1,23 @@
+import { EVERY, FIRES } from '../deploy';
+import { partRow } from '../part';
+
+/**
+ * Ships every change merged since the last deploy as one release. Merged changes queue here and
+ * wait; a deploy takes all of them at once, works for a few minutes and sends the release out of
+ * `done`. It fires by hand, on merge or on a schedule, as `fires` says.
+ */
+export const deploy = partRow({
+  kind: 'deploy',
+  role: 'controller',
+  ports: [
+    { name: 'in', dir: 'in', carries: 'change', queue: 20 },
+    { name: 'done', dir: 'out', carries: 'release' },
+  ],
+  capacity: 1,
+  time: 10,
+  cost: 5,
+  account: 'ci',
+  rent: 20,
+  deploys: true,
+  settings: [FIRES, EVERY],
+});

@@ -1,5 +1,6 @@
 /** Acts, one line per entry, sorted by name. */
 import type { Act } from '../act';
+import { deploy } from './deploy';
 import { improveTemplate } from './improve-template';
 import { merge } from './merge';
 import { moveItem } from './move-item';
@@ -9,6 +10,7 @@ import { readResult } from './read-result';
 import { writeTicket } from './write-ticket';
 
 export const ACTS: readonly Act[] = [
+  deploy,
   improveTemplate,
   merge,
   moveItem,

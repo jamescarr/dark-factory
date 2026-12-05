@@ -135,7 +135,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* token tanks. The root tank is the month's token budget; the player funds it from cash and revenue never refills it by itself. Parts and items hold tanks under it. Every automated pass drains the item's tank; an empty tank sends the item out of `gave up`, to the player when unwired, to a stronger `worker` or a drop when wired. Tokens spent on abandoned work stay spent. A reserve tank is held back for incident response.
   *Done when:* no layout loops forever; strict gates on a cheap `worker` with large tanks spend the month's budget on a few items, and the same layout with small tanks hands those items to the player and keeps shipping.
   *Proof:* `bun run play --layout loop-strict-large-tanks --days 30 --seed 1` → `root tank: 0`; `--layout loop-strict-small-tanks` → `held for player:` above 0 and a larger `merged:`.
-- [ ] **P1 — Deploy and production** (after: 15, 16, 19)
+- [x] **P1 — Deploy and production** (after: 15, 16, 19)
   *Change:* `deploy` and `production` parts after `merge`. A deploy ships every change merged since the last one as one release. `deploy` is an act, and the part can fire on merge or on a schedule. A feature counts as shipped once deployed. Add the layout `deploy-nightly`.
   *Done when:* merged changes reach production only through a deploy, in batches, and subscribers follow what is deployed, not what is merged.
   *Proof:* `bun run play --layout deploy-nightly --days 10 --seed 1` → `deploys:` above 0 and `changes per deploy:` above 1.

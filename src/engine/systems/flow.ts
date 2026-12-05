@@ -241,7 +241,8 @@ function next(station: Station): Queue | undefined {
 function start(world: World, id: number, station: Station, tally: Tally): void {
   const { row, work } = station;
   const clarity = station.settings[TEMPLATE.name] ?? ROLL.wiredClarity;
-  while (work.length < row.capacity) {
+  // A deploying part takes its changes in a deploy, never one at a time.
+  while (!row.deploys && work.length < row.capacity) {
     const queue = next(station);
     if (!queue) return;
     const tokens = startWork(world, id, station, queue.items.shift()!, clarity);
