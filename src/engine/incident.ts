@@ -2,7 +2,7 @@
  * The arithmetic of incidents. A latent defect fires on a day with a chance that grows with the
  * users, with the features in the product (they interact) and with the size of the release that
  * carried it. A fired defect opens an incident. Each stage lasts a number of minutes that the
- * parts placed on the board can cut; the first stage ends by itself, the rest wait for a hand.
+ * parts placed on the board can cut; the first stage ends by itself, the rest wait for a hand or for a part that responds.
  * Nothing here names a part kind: a part cuts a stage because its row says so.
  *
  * Placeholder numbers until the balance bullet.
@@ -109,7 +109,7 @@ export function open(world: World, defect: Defect): void {
   const { production } = world;
   production.latent.delete(defectKey(defect.change, defect.field));
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect, outside: null, opened: world.t, stage: 0, since: world.t });
+  production.incidents.set(id, { id, defect, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', {
     op: 'opened',
@@ -126,7 +126,7 @@ export function open(world: World, defect: Defect): void {
 export function openOutside(world: World, kind: string): number {
   const { production } = world;
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect: null, outside: kind, opened: world.t, stage: 0, since: world.t });
+  production.incidents.set(id, { id, defect: null, outside: kind, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', { op: 'opened', id, outside: kind, users: trafficOf(world) });
   return id;
@@ -140,6 +140,7 @@ export function advance(world: World, id: number, by: string): void {
   if (incident.stage + 1 < STAGES.length) {
     incident.stage += 1;
     incident.since = world.t;
+    incident.responder = null;
     return;
   }
   production.incidents.delete(id);

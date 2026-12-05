@@ -1,9 +1,15 @@
 import { partRow } from '../part';
 
-/** Watches production, so an incident is found in minutes and not through churn. It cuts detect to a fiftieth. */
+/**
+ * Watches production, so an incident is found in minutes and not through churn. It cuts detect to a
+ * fiftieth, and its `alert` port carries the number of incidents found and still open to whatever is
+ * wired to it.
+ */
 export const monitoring = partRow({
   kind: 'monitoring',
   role: 'sensor',
+  ports: [{ name: 'alert', dir: 'out', carries: 'signal' }],
   rent: 60,
   cuts: { detect: 0.02 },
+  alerts: true,
 });

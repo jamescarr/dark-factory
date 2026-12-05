@@ -2,9 +2,9 @@ import type { Bot } from '../bot';
 import type { Command } from '../input';
 import type { World } from '../world';
 
-/** The oldest incident that has been detected, and so can be responded to. */
+/** The oldest incident that has been detected and that no part is working, and so can be responded to. */
 function detected(world: World): number | null {
-  for (const incident of world.production.incidents.values()) if (incident.stage > 0) return incident.id;
+  for (const incident of world.production.incidents.values()) if (incident.stage > 0 && incident.responder === null) return incident.id;
   return null;
 }
 

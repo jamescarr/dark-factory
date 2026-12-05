@@ -155,7 +155,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* reputation rises slowly with uptime and falls fast with outage minutes. Churn follows reputation after a lag, through the funnel's retention step. Add the layout `live-outage`.
   *Done when:* a long outage costs subscribers weeks later and not the same day, and the recovery takes longer than the fall.
   *Proof:* `bun run play --layout live-outage --days 120 --seed 1` → `subscribers by month:` falling in the month after the outage and not back two months later.
-- [ ] **I1 — Wired incident response** (after: 21, 25)
+- [x] **I1 — Wired incident response** (after: 21, 25)
   *Change:* a `responder` part. An alert from `monitoring`, arriving on a signal wire, triggers it; it works an incident's stages in the player's place and draws tokens from the reserve tank. With the reserve empty nobody responds and the incident waits for the player. Add the layout `live-responder`.
   *Done when:* with `monitoring` wired to a `responder` and a funded reserve, incidents close with no acts; with the reserve empty they wait for the player.
   *Proof:* `bun run play --layout live-responder --days 90 --seed 1` → `incidents closed:` above 0 and `acts: 0`.

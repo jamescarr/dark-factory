@@ -12,6 +12,7 @@ import { market } from './market';
 import { outside } from './outside';
 import { postmortems } from './postmortems';
 import { reputation } from './reputation';
+import { response } from './response';
 import { runs } from './runs';
 import { scale } from './scale';
 import { tanks } from './tanks';
@@ -29,6 +30,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   outside,
   postmortems,
   reputation,
+  response,
   runs,
   scale,
   tanks,

@@ -185,6 +185,8 @@ export function removeStation(world: World, id: number): void {
   ];
   for (const item of gone) discard(world, id, item);
   empty(world, id);
+  // A stage the part was working waits for a hand again; the tokens it drew stay spent.
+  for (const incident of world.production.incidents.values()) if (incident.responder === id) incident.responder = null;
   for (const wire of [...world.wires.values()]) if (wire.from === id || wire.to === id) detach(world, wire);
   dropTaps(world, tap => (tap.on === 'part' && tap.target === id) || tap.to === id);
   world.stations.delete(id);
