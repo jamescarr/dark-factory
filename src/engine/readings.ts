@@ -34,3 +34,26 @@ export function partReadings(world: World, id: number): Reading[] {
   if (!station) return [];
   return station.row.settings.map(s => ({ key: s.name, value: station.settings[s.name]! }));
 }
+
+/** Each work output port of a placed part and the rule it picks a wire by, in port order. Signal outputs have no rule. */
+export function ruleReadings(world: World, id: number): Reading[] {
+  const station = world.stations.get(id);
+  if (!station) return [];
+  const out: Reading[] = [];
+  for (const port of station.row.ports) {
+    const outlet = port.dir === 'out' && port.carries !== 'signal' ? station.outlets.get(port.name) : undefined;
+    if (outlet) out.push({ key: port.name, value: outlet.rule });
+  }
+  return out;
+}
+
+/** What a wire takes when its output picks by condition: `fact`, `test` and `value`. Empty when it takes every item or no such wire exists. */
+export function conditionReadings(world: World, wire: number): Reading[] {
+  const condition = world.wires.get(wire)?.condition;
+  if (!condition) return [];
+  return [
+    { key: 'fact', value: condition.fact },
+    { key: 'test', value: condition.test },
+    { key: 'value', value: condition.value },
+  ];
+}

@@ -3,6 +3,7 @@ import type { AnySystem } from '../system';
 import { deck } from './deck';
 import { deploy } from './deploy';
 import { flow } from './flow';
+import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
 import { runs } from './runs';
@@ -12,6 +13,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   deck,
   deploy,
   flow,
+  lead,
   ledger,
   market,
   runs,

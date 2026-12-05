@@ -1,19 +1,22 @@
 /**
  * The game page: a run of the engine on a live clock. The clock runs from page load and stops for
  * nothing but the pause button and a hidden tab. The run (seed plus inputs) is saved in the browser
- * and replayed on load. Parts are placed, moved, changed and removed as inputs to that run.
+ * and replayed on load. Parts are placed, moved, changed and removed, and wired, unwired and given
+ * rules, as inputs to that run.
  */
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
-import { partReadings, readings } from '../engine/readings';
+import type { Condition, RouteRule } from '../engine/route';
+import { conditionReadings, partReadings, readings, ruleReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
-import { Board } from './board';
+import { Board, type Selection } from './board';
 import { freeSpot, type Inset } from './geometry';
 import { Inspector } from './inspector';
 import { buildPalette } from './palette';
 import { loadClock, loadRun, saveClock, saveRun } from './store';
 import { Strip } from './strip';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
+import { partName, reachable, type PortRef } from './wiring';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -62,7 +65,38 @@ function edit(command: Command): boolean {
   if (!run.submit(command)) return false;
   syncHint();
   persist();
+  board.invalidate();
+  // A moved part, a changed setting or a changed condition leaves the inspector as it is; anything else may change what it lists.
+  if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition') inspector.refresh();
   return true;
+}
+
+function say(text: string): void {
+  selectionStatus.textContent = text;
+}
+
+/** A placed part as the player reads it: its kind and number. */
+function nameOf(id: number): string {
+  const part = run.world.parts.get(id);
+  return part ? partName(part.kind, id) : '';
+}
+
+function join(from: PortRef, to: PortRef): void {
+  const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
+  if (!edit(wire)) return;
+  board.aim(null);
+  say(`Wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.`);
+}
+
+function unwire(id: number): void {
+  const chosen = board.selected;
+  if (!edit({ type: 'unwire', id })) return;
+  board.aim(null);
+  if (chosen && 'wire' in chosen && chosen.wire === id) {
+    board.select(null);
+    canvas.focus();
+  }
+  say('Wire removed.');
 }
 
 /** An empty board shows its hint and nothing else; the hint goes when a part is placed. */
@@ -71,6 +105,20 @@ function syncHint(): void {
   hint.hidden = !empty;
   if (empty) canvas.setAttribute('aria-describedby', 'hint');
   else canvas.removeAttribute('aria-describedby');
+}
+
+/** What the inspector shows for a selection, or null when what it names is gone. */
+function show(selection: Selection): Parameters<Inspector['show']>[0] {
+  if ('wire' in selection) return run.world.wires.has(selection.wire) ? { wire: selection.wire } : null;
+  const part = run.world.parts.get(selection.part);
+  const row = part && RULES.parts.get(part.kind);
+  return part && row ? { part: part.id, row } : null;
+}
+
+function describe(selection: Selection): string {
+  if ('part' in selection) return run.world.parts.has(selection.part) ? `Selected ${nameOf(selection.part)}.` : '';
+  const wire = run.world.wires.get(selection.wire);
+  return wire ? `Selected wire from ${nameOf(wire.from)} ${wire.fromPort} to ${nameOf(wire.to)} ${wire.toPort}.` : '';
 }
 
 function remove(id: number): void {
@@ -101,19 +149,31 @@ const inspector = new Inspector(inspectorRoot, {
   values: id => partReadings(run.world, id),
   set: (id, setting, value) => void edit({ type: 'set', id, setting, value }),
   remove,
+  name: nameOf,
+  wires: () => run.world.wires.values(),
+  wire: id => run.world.wires.get(id),
+  rules: id => ruleReadings(run.world, id),
+  condition: wire => conditionReadings(run.world, wire),
+  targets: end => reachable(run.world.parts.values(), kind => RULES.parts.get(kind), run.world.wires.values(), end),
+  join,
+  unwire,
+  setRule: (id, port, rule: RouteRule) => void edit({ type: 'rule', id, port, rule }),
+  setCondition: (id: number, condition: Condition | null) => void edit({ type: 'condition', id, condition }),
+  aim: port => board.aim(port),
 });
 
 const board: Board = new Board(canvas, {
   parts: () => run.world.parts.values(),
   part: id => run.world.parts.get(id),
   row: kind => RULES.parts.get(kind),
+  wires: () => run.world.wires.values(),
   move: (id, x, y) => void edit({ type: 'move', id, x, y }),
   remove,
-  selected(id) {
-    const part = id === null ? undefined : run.world.parts.get(id);
-    const row = part && RULES.parts.get(part.kind);
-    inspector.show(part && row ? { id: part.id, row } : null);
-    selectionStatus.textContent = part ? `Selected ${part.kind}.` : '';
+  join,
+  unwire,
+  selected(selection) {
+    inspector.show(selection && show(selection));
+    say(selection ? describe(selection) : '');
   },
   cover,
 });
