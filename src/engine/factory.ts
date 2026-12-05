@@ -114,13 +114,17 @@ export function removeStation(world: World, id: number): void {
   world.stations.delete(id);
 }
 
-/** A new item, at the end of an output port's line. A change carries its four hidden quality fields. */
-export function makeItem(world: World, part: number, port: string, type: ItemType, quality?: Quality): number {
+/**
+ * A new item, at the end of an output port's line. A change carries its four hidden quality fields
+ * and, when it answers one, the need it is for (a hidden number, like the quality fields).
+ */
+export function makeItem(world: World, part: number, port: string, type: ItemType, quality?: Quality, need?: number): number {
   const id = world.nextItemId++;
   const data: Record<string, number | string> = { op: 'made', id, type, part, port };
   if (type === 'change') {
     const q = quality!;
-    world.items.set(id, { id, type, quality: q });
+    world.items.set(id, need === undefined ? { id, type, quality: q } : { id, type, quality: q, need });
+    if (need !== undefined) data.need = need;
     for (const field of QUALITY) data[field] = q[field];
   } else {
     world.items.set(id, { id, type });

@@ -6,6 +6,7 @@ import type { Station, Wire } from './factory';
 import type { Item } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
+import { PRICE } from './market';
 import type { Rules } from './rules';
 
 export interface PlacedPart {
@@ -34,6 +35,8 @@ export interface World {
   readonly log: EventLog;
   /** Running totals of the cost and revenue events. */
   readonly money: { cost: number; revenue: number };
+  /** What one subscription costs per month; the player's `price` input changes it. */
+  price: number;
   /** One entry per system, in registry order. */
   readonly state: unknown[];
   /** Why the run ended, or null while it runs. An ended world no longer ticks and refuses inputs. */
@@ -56,6 +59,7 @@ export function newWorld(rules: Rules, seed: number): World {
     hand: newHand(),
     log: new EventLog(),
     money: { cost: 0, revenue: 0 },
+    price: PRICE.value,
     state: rules.systems.map(s => s.init()),
     ended: null,
   };

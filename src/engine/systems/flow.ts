@@ -54,7 +54,10 @@ function emitScripted(world: World, id: number, station: Station): void {
   const port = row.ports.find(p => p.dir === 'out' && p.carries === type);
   if (!type || !port) return;
   const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
-  makeItem(world, id, port.name, type, quality);
+  const need = settings.need! >= 0 ? settings.need : undefined;
+  const item = makeItem(world, id, port.name, type, quality, need);
+  // A scripted change that counts as merged says so the way a merge part does.
+  if (type === 'change' && settings.merged === 1) emit(world, 'item', { op: 'merged', id: item, part: id });
   station.made += 1;
   station.last = world.t;
 }

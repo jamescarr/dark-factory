@@ -109,7 +109,7 @@ export function checkRow(row: PartRow): void {
     if (!(setting.step > 0) || !fits(setting, setting.value)) bad(`setting ${setting.name} starts off its grid`);
   }
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY]) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of ITEM_TYPES) {

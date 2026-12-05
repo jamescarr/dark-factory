@@ -5,6 +5,8 @@
 import { addWire, newStation, removeStation, removeWire, setSetting } from './factory';
 import { enqueue } from './hand';
 import type { Datum } from './log';
+import { PRICE } from './market';
+import { fits } from './part';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -23,7 +25,13 @@ export interface ActCall {
   readonly args: ActArgs;
 }
 
-export type Command = LayoutEdit | ActCall;
+/** The player sets the price of a subscription. */
+export interface PriceChange {
+  readonly type: 'price';
+  readonly value: number;
+}
+
+export type Command = LayoutEdit | PriceChange | ActCall;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -65,6 +73,11 @@ export function apply(world: World, command: Command): boolean {
       return removeWire(world, command.id);
     case 'set':
       return setSetting(world, command.id, command.setting, command.value);
+    case 'price':
+      if (!fits(PRICE, command.value) || world.price === command.value) return false;
+      world.price = command.value;
+      emit(world, 'price', { value: command.value });
+      return true;
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
@@ -105,6 +118,8 @@ export function parseCommand(value: unknown): Command | null {
       return isId(value.id) && typeof value.setting === 'string' && isCoordinate(value.value)
         ? { type: 'set', id: value.id, setting: value.setting, value: value.value }
         : null;
+    case 'price':
+      return isCoordinate(value.value) ? { type: 'price', value: value.value } : null;
     case 'act': {
       if (typeof value.act !== 'string' || !isRecord(value.args)) return null;
       const args: Record<string, Datum> = {};

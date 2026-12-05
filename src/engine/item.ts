@@ -18,5 +18,5 @@ export const OUTCOMES = ['done', 'failed', 'gave up'] as const;
 
 export type Item =
   | { readonly id: number; readonly type: 'ticket' }
-  | { readonly id: number; readonly type: 'change'; readonly quality: Quality }
+  | { readonly id: number; readonly type: 'change'; readonly quality: Quality; readonly need?: number }
   | { readonly id: number; readonly type: 'release' };
