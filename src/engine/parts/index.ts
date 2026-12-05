@@ -5,6 +5,9 @@ import { integrationSuite } from './integration-suite';
 import { merge } from './merge';
 import { review } from './review';
 import { unitTests } from './unit-tests';
+import { workerCheap } from './worker-cheap';
+import { workerMid } from './worker-mid';
+import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
   fixture,
@@ -12,4 +15,7 @@ export const PARTS: readonly PartRow[] = [
   merge,
   review,
   unitTests,
+  workerCheap,
+  workerMid,
+  workerTop,
 ];

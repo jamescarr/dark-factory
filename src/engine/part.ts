@@ -3,6 +3,8 @@
  * time, cost and the rest. No code branches on a part's kind.
  */
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
+import { EFFORT } from './roll';
+import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
 
@@ -23,7 +25,10 @@ export interface OutPort {
 
 export type PortRow = InPort | OutPort;
 
-/** A setting the player may change: a number on a grid. `options` names the values, when it picks one. */
+/**
+ * A setting the player may change: a number on a grid. `options` names the values, when it picks
+ * one. A setting with an `act` is changed only by that act, one step up at a time, never by an edit.
+ */
 export interface SettingRow {
   readonly name: string;
   readonly min: number;
@@ -31,6 +36,16 @@ export interface SettingRow {
   readonly step: number;
   readonly value: number;
   readonly options?: readonly string[];
+  /** The act that raises this setting. */
+  readonly act?: string;
+}
+
+/** What a part's model brings to a run. A better tier reaches harder work. */
+export interface ModelRow {
+  /** What the tier is called. One row per tier. */
+  readonly tier: string;
+  /** The difficulty, in [0, 1], up to which a run gets the full mean; above it the mean falls. */
+  readonly reach: number;
 }
 
 export interface PartRow {
@@ -61,6 +76,8 @@ export interface PartRow {
   readonly settings: readonly SettingRow[];
   /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
   readonly scripted: boolean;
+  /** The model that does the work, for a part whose runs are dice rolls. */
+  readonly model: ModelRow | null;
 }
 
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
@@ -81,6 +98,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     merges: false,
     settings: [],
     scripted: false,
+    model: null,
     ...spec,
   };
 }
@@ -97,6 +115,12 @@ export function fits(setting: SettingRow, value: number): boolean {
   if (!Number.isFinite(value) || value < setting.min || value > setting.max) return false;
   const steps = (value - setting.min) / setting.step;
   return Math.abs(steps - Math.round(steps)) < 1e-9;
+}
+
+/** The next value up the setting's grid from `value`, held at the setting's maximum. */
+export function stepUp(setting: SettingRow, value: number): number {
+  const decimals = (String(setting.step).split('.')[1] ?? '').length;
+  return Math.min(setting.max, Number((value + setting.step).toFixed(decimals)));
 }
 
 /** Throws when a row cannot be played. Run once for every row when the rules are made. */
@@ -126,12 +150,26 @@ export function checkRow(row: PartRow): void {
     settings.set(setting.name, setting);
     if (!(setting.step > 0) || !fits(setting, setting.value)) bad(`setting ${setting.name} starts off its grid`);
   }
+  const template = settings.get(TEMPLATE.name);
+  if (template && !(template.min > 0 && template.max < 1)) bad(`a ${TEMPLATE.name} runs below a hand prompt's clarity`);
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY]) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of ITEM_TYPES) {
       if (![...outs.values()].some(p => p.carries === type)) bad(`a scripted part has an output that carries ${type}`);
     }
+  }
+  if (row.model) {
+    const { reach } = row.model;
+    if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
+    const effort = settings.get(EFFORT.name);
+    if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {
+      bad(`a part with a model has an ${EFFORT.name} setting from ${EFFORT.min} to ${EFFORT.max} in steps of ${EFFORT.step}`);
+    }
+    if (row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
+      bad('a part with a model takes tickets and changes');
+    }
+    if (outs.get('done')?.carries !== 'change') bad('a part with a model sends changes out of done');
   }
 }

@@ -5,6 +5,10 @@ import { fanInTurn } from './fan-in-turn';
 import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
+import { loop } from './loop';
+import { shipFit } from './ship-fit';
+import { shipMisfit } from './ship-misfit';
+import { tiers } from './tiers';
 import { unwired } from './unwired';
 
 export const LAYOUTS: readonly Layout[] = [
@@ -13,5 +17,9 @@ export const LAYOUTS: readonly Layout[] = [
   gateOnce,
   gateTwice,
   gateTwoLenses,
+  loop,
+  shipFit,
+  shipMisfit,
+  tiers,
   unwired,
 ];

@@ -3,9 +3,15 @@ import type { AnySystem } from '../system';
 import { deck } from './deck';
 import { flow } from './flow';
 import { ledger } from './ledger';
+import { market } from './market';
+import { runs } from './runs';
+import { scale } from './scale';
 
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
   flow,
   ledger,
+  market,
+  runs,
+  scale,
 ];
