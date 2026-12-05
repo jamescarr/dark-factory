@@ -77,7 +77,8 @@ export const incidents: System<Dealt> = {
     }
     const minute = minuteOfDay(world.t);
     while (state.next < state.due.length && state.due[state.next]!.minute <= minute) open(world, state.due[state.next++]!.defect);
-    for (const incident of [...world.production.incidents.values()]) {
+    // Detecting only moves an incident to its next stage; none leaves the map here.
+    for (const incident of world.production.incidents.values()) {
       if (incident.stage === 0 && world.t - incident.since >= stageMinutes(world, incident)) {
         advance(world, incident.id, cutter(world, STAGES[0]) ?? 'churn');
       }
