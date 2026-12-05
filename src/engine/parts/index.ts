@@ -6,6 +6,7 @@ import { fixture } from './fixture';
 import { integrationSuite } from './integration-suite';
 import { merge } from './merge';
 import { monitoring } from './monitoring';
+import { postmortem } from './postmortem';
 import { production } from './production';
 import { review } from './review';
 import { rollback } from './rollback';
@@ -21,6 +22,7 @@ export const PARTS: readonly PartRow[] = [
   integrationSuite,
   merge,
   monitoring,
+  postmortem,
   production,
   review,
   rollback,

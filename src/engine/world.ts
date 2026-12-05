@@ -3,7 +3,7 @@
  * else. The clock, the money and the log live here; each system's own state sits beside them.
  */
 import type { Station, Tap, Wire } from './factory';
-import type { Item } from './item';
+import type { Item, QualityField } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import { PRICE } from './market';
@@ -39,6 +39,8 @@ export interface World {
   readonly log: EventLog;
   /** What runs for the users: latent defects and open incidents. */
   readonly production: Production;
+  /** Defect classes that have a permanent check, in the order the checks were written. */
+  readonly permanent: Set<QualityField>;
   /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
   readonly money: { cost: number; revenue: number; tokens: number };
   /** What one subscription costs per month; the player's `price` input changes it. */
@@ -67,6 +69,7 @@ export function newWorld(rules: Rules, seed: number): World {
     hand: newHand(),
     log: new EventLog(),
     production: newProduction(),
+    permanent: new Set(),
     money: { cost: 0, revenue: 0, tokens: 0 },
     price: PRICE.value,
     state: rules.systems.map(s => s.init()),

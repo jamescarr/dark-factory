@@ -5,6 +5,7 @@
 import { EVERY, FIRES } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
+import { PROTECTED } from './check';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
 
@@ -86,6 +87,10 @@ export interface PartRow {
   readonly scripted: boolean;
   /** The model that does the work, for a part whose runs are dice rolls. */
   readonly model: ModelRow | null;
+  /** Runs the factory's permanent checks: sure to catch a class that has one, and each check adds this much time and cost to every item it works. */
+  readonly perCheck: { readonly time: number; readonly cost: number } | null;
+  /** While placed, turns every incident that closes into a permanent check for its defect class. */
+  readonly learns: boolean;
 }
 
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
@@ -110,6 +115,8 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     settings: [],
     scripted: false,
     model: null,
+    perCheck: null,
+    learns: false,
     ...spec,
   };
 }
@@ -167,6 +174,17 @@ export function checkRow(row: PartRow): void {
   }
   const template = settings.get(TEMPLATE.name);
   if (template && !(template.min > 0 && template.max < 1)) bad(`a ${TEMPLATE.name} runs below a hand prompt's clarity`);
+  const protectedPaths = settings.get(PROTECTED.name);
+  if (protectedPaths) {
+    if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${PROTECTED.name} setting`);
+    if (protectedPaths.min !== PROTECTED.min || protectedPaths.max !== PROTECTED.max || protectedPaths.step !== PROTECTED.step) {
+      bad(`${PROTECTED.name} runs from ${PROTECTED.min} to ${PROTECTED.max} in steps of ${PROTECTED.step}`);
+    }
+  }
+  if (row.perCheck) {
+    if (row.lens === null) bad('a part that runs permanent checks has a lens');
+    if (!(row.perCheck.time >= 0 && row.perCheck.cost >= 0)) bad('a permanent check adds time and cost of at least 0');
+  }
   if (row.scripted) {
     for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);

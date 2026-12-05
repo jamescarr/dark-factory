@@ -267,7 +267,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
-  const { minutes, tokens } = terms(row, effort);
+  const { minutes, tokens } = terms(row, effort, world.permanent.size);
   station.work.push({ item, until: world.t + minutes, effort, clarity });
   emit(world, 'item', { op: 'started', id: item, part: id });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
