@@ -2,6 +2,7 @@
  * Inputs are the only way the outside changes the world: layout edits and player acts, each applied
  * at a minute. An input the world refuses changes nothing and is not recorded.
  */
+import { enqueue } from './hand';
 import type { Datum } from './log';
 import { emit, type World } from './world';
 
@@ -53,10 +54,7 @@ export function apply(world: World, command: Command): boolean {
     case 'act': {
       const act = world.rules.acts.get(command.act);
       if (!act || !act.accepts(world, command.args)) return false;
-      const data: Record<string, Datum> = { act: act.name };
-      for (const [key, value] of Object.entries(command.args)) data[`arg.${key}`] = value;
-      emit(world, 'act', data);
-      act.apply(world, command.args);
+      enqueue(world, act.name, command.args);
       return true;
     }
   }

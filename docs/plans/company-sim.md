@@ -111,7 +111,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* gate rows (unit tests, integration suite, review by a model) and the `merge` part. A lens is what a part sees with. Each lens has a catch rate per quality field and a false positive rate. Detection draws are keyed by item, attempt and lens, so two gates on one lens share a draw: the second finds nothing new and still costs. A caught change leaves by `failed` with a failure report whose precision depends on the gate.
   *Done when:* two gates on one lens catch exactly what one catches at twice the cost, and two gates on different lenses catch more.
   *Proof:* `bun run play --layout gate-twice --days 3 --seed 1` prints the same `caught:` as `--layout gate-once` and twice its `gate cost:`.
-- [ ] **H1 — The hand** (after: 11)
+- [x] **H1 — The hand** (after: 11)
   *Change:* the player is one worker with one pair of hands. An act is an input that takes game time; acts queue and run only inside the player's working hours, which are the day's attention budget. Acts are one file each; the first is `write ticket`. A day with no act is a dark day. Hours left and the dark-day streak are readings. Add a `scribe` bot that writes tickets all day.
   *Done when:* more acts than a day holds finish across several days, and a run with no acts counts every day dark.
   *Proof:* `bun run play --days 5 --seed 1` → `dark days in a row: 5`; with `--bot scribe` → `dark days in a row: 0`.
