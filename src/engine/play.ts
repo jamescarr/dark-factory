@@ -4,7 +4,7 @@ import { CLOCK, dayOf } from './clock';
 import { fingerprint } from './draw';
 import { longestDarkRun } from './hand';
 import type { Layout } from './layout';
-import { readings } from './readings';
+import { readings, seenReadings } from './readings';
 import type { Rules } from './rules';
 import { formatDigest, parseSave, restore, Run } from './run';
 import { scoreLine } from './scores';
@@ -18,6 +18,8 @@ export interface PlayOptions {
   readonly users?: number;
   /** False switches the deck of outside events off; it is on when absent. */
   readonly deck?: boolean;
+  /** True prints only what the layout's sensors report, as the player would see it; every number is printed when absent. */
+  readonly seen?: boolean;
 }
 
 /** One run to its end or its last day, and whether its save replays to the same digest. */
@@ -44,8 +46,9 @@ function runOne(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOpti
 export function play(rules: Rules, options: PlayOptions): { lines: string[]; replayMatches: boolean } {
   const { run, replayMatches } = runOne(rules, options);
   const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seed: ${options.seed}`];
-  for (const { key, value } of readings(run.world)) lines.push(`${key}: ${value}`);
-  lines.push(scoreLine(run.world));
+  const seen = options.seen === true;
+  for (const { key, value } of seen ? seenReadings(run.world) : readings(run.world)) lines.push(`${key}: ${value}`);
+  lines.push(scoreLine(run.world, seen));
   lines.push(`digest: ${formatDigest(run.digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
   return { lines, replayMatches };
 }
@@ -71,8 +74,9 @@ export interface PlaySeedsOptions extends Omit<PlayOptions, 'seed'> {
 
 /**
  * The same layout and bot on every seed of a range. One line per seed says how the run ended, on
- * what day, the first month revenue covered burn and the longest run of dark days; the digest
- * folds the seeds' digests, and the replay matches only when every seed's save does.
+ * what day, the first month revenue covered burn and the longest run of dark days; with `seen`, the
+ * first month shows only while a sensor reports spend. The digest folds the seeds' digests, and the
+ * replay matches only when every seed's save does.
  */
 export function playSeeds(rules: Rules, options: PlaySeedsOptions): { lines: string[]; replayMatches: boolean } {
   const { seeds } = options;
@@ -82,11 +86,10 @@ export function playSeeds(rules: Rules, options: PlaySeedsOptions): { lines: str
   for (let seed = seeds.from; seed <= seeds.to; seed++) {
     const one = runOne(rules, { ...options, seed });
     const { world } = one.run;
-    const first = readings(world).find(reading => reading.key === 'first month in profit')?.value ?? 'none';
+    const first = (options.seen === true ? seenReadings(world) : readings(world)).find(reading => reading.key === 'first month in profit');
     const ended = world.ended === null ? 'alive' : world.ended;
-    lines.push(
-      `seed ${seed}: ${ended} on day ${dayOf(world.t)}, first month in profit: ${first}, longest run of dark days: ${longestDarkRun(world)}`,
-    );
+    const profit = first === undefined && options.seen === true ? '' : `, first month in profit: ${first?.value ?? 'none'}`;
+    lines.push(`seed ${seed}: ${ended} on day ${dayOf(world.t)}${profit}, longest run of dark days: ${longestDarkRun(world)}`);
     digest = fingerprint(formatDigest(one.run.digest), digest);
     replayMatches &&= one.replayMatches;
   }

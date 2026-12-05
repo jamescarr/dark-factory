@@ -1,6 +1,7 @@
 /**
- * The readings interface: the one place the UI and the reports get numbers from. Until sensors
- * exist it returns every number; fog narrows it later without a change to its callers.
+ * The readings interface: the one place the UI and the reports get numbers from. `readings` returns
+ * every number the engine keeps, hidden truth included. `seenReadings` returns only what the player
+ * may see, by the rule in `sight.ts`: a number exists on screen only where a sensor reads it.
  */
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { handReadings } from './hand';
@@ -9,6 +10,7 @@ import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
 import { TANK, TANKS } from './tank';
+import { reported, visible } from './sight';
 import type { World } from './world';
 
 export interface Reading {
@@ -31,6 +33,16 @@ export function readings(world: World): Reading[] {
     if (own) out.push(...own);
   });
   return out;
+}
+
+/**
+ * What the player may see of `readings`, in the same order: the always-visible readings, and the
+ * readings of each group a placed sensor reports. Hidden truth is never in it. This is the list
+ * the UI reads; `readings` is the truth, for reports and tests.
+ */
+export function seenReadings(world: World): Reading[] {
+  const groups = reported(world);
+  return readings(world).filter(reading => visible(reading.key, groups));
 }
 
 /** One placed part's settings as readings, in its row's order. Empty when no such part is placed. */

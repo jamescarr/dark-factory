@@ -5,6 +5,7 @@
  */
 import { longestDarkRun } from './hand';
 import type { Reading } from './readings';
+import { reported, type Group } from './sight';
 import type { World } from './world';
 
 /** Months of runway as the ledger reads it, or `none` when the factory has no ledger. */
@@ -26,7 +27,21 @@ export function scores(world: World): Reading[] {
   ];
 }
 
-/** The four scores as one summary line: `score: <key> <value>, ...`, in the order `scores` lists them. */
-export function scoreLine(world: World): string {
-  return `score: ${scores(world).map(score => `${score.key} ${score.value}`).join(', ')}`;
+/** The groups a score is computed from; it is seen only while a placed sensor reports every one of them. A score of none needs no sensor: it is the player's own days. */
+const NEEDS: Readonly<Record<string, readonly Group[]>> = {
+  'longest run of dark days': [],
+  'months of runway': ['spend'],
+  'margin': ['market', 'spend'],
+  'token spend per revenue dollar': ['market', 'spend'],
+};
+
+/** The scores the player may see: each one whose groups a placed sensor reports. */
+export function seenScores(world: World): Reading[] {
+  const groups = reported(world);
+  return scores(world).filter(score => (NEEDS[score.key] ?? []).every(group => groups.has(group)));
+}
+
+/** The scores as one summary line: `score: <key> <value>, ...`, in the order `scores` lists them. `seen` lists only the ones the player may see. */
+export function scoreLine(world: World, seen = false): string {
+  return `score: ${(seen ? seenScores(world) : scores(world)).map(score => `${score.key} ${score.value}`).join(', ')}`;
 }

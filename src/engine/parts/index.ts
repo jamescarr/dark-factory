@@ -1,5 +1,7 @@
 /** Part rows, one line per entry, sorted by kind. */
 import type { PartRow } from '../part';
+import { analytics } from './analytics';
+import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { drop } from './drop';
 import { featureFlags } from './feature-flags';
@@ -7,6 +9,7 @@ import { fixture } from './fixture';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
 import { merge } from './merge';
+import { metrics } from './metrics';
 import { monitoring } from './monitoring';
 import { postmortem } from './postmortem';
 import { production } from './production';
@@ -20,6 +23,8 @@ import { workerMid } from './worker-mid';
 import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
+  analytics,
+  costMeter,
   deploy,
   drop,
   featureFlags,
@@ -27,6 +32,7 @@ export const PARTS: readonly PartRow[] = [
   integrationSuite,
   lint,
   merge,
+  metrics,
   monitoring,
   postmortem,
   production,

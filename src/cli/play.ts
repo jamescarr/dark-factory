@@ -1,8 +1,11 @@
 /**
  * Run the engine with no UI and print `key: value` lines.
  *
- *   bun run play [--layout <name>] [--bot <name>] --days <n> --seed <n> [--users <n>] [--no-deck]
- *   bun run play [--layout <name>] [--bot <name>] --days <n> --seeds <a>-<b> [--users <n>] [--no-deck]
+ *   bun run play [--layout <name>] [--bot <name>] --days <n> --seed <n> [--users <n>] [--no-deck] [--seen]
+ *   bun run play [--layout <name>] [--bot <name>] --days <n> --seeds <a>-<b> [--users <n>] [--no-deck] [--seen]
+ *
+ * Without `--seen` the summary prints every number the engine keeps; with it, only what the layout's
+ * sensors report, as the player would see it.
  */
 import { parseArgs } from 'node:util';
 import { BOTS } from '../engine/bots';
@@ -24,6 +27,7 @@ const { values } = parseArgs({
     seeds: { type: 'string' },
     users: { type: 'string' },
     'no-deck': { type: 'boolean', default: false },
+    seen: { type: 'boolean', default: false },
   },
 });
 
@@ -42,8 +46,9 @@ const users = values.users === undefined ? undefined : Number(values.users);
 if (users !== undefined && (!Number.isInteger(users) || users < 0)) fail(`--users must be a whole number, got ${values.users}`);
 
 const deck = values['no-deck'] ? false : undefined;
+const seen = values.seen;
 const { lines, replayMatches } = seeds
-  ? playSeeds(RULES, { layout, bot, days, seeds, users, deck })
-  : play(RULES, { layout, bot, days, seed, users, deck });
+  ? playSeeds(RULES, { layout, bot, days, seeds, users, deck, seen })
+  : play(RULES, { layout, bot, days, seed, users, deck, seen });
 console.log(lines.join('\n'));
 if (!replayMatches) process.exit(1);
