@@ -17,6 +17,7 @@ export function readings(world: World): Reading[] {
     { key: 'month', value: monthOf(world.t) },
     { key: 'cost', value: world.money.cost },
     { key: 'revenue', value: world.money.revenue },
+    { key: 'ended', value: world.ended ?? 'no' },
   ];
   world.rules.systems.forEach((system, i) => {
     const own = system.readings?.(world, world.state[i]);

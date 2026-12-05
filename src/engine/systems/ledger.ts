@@ -1,0 +1,124 @@
+/**
+ * The company ledger. The run starts with cash and credits for models, cloud and CI that expire.
+ * Every cost event is billed as it happens, credits first, the rest from cash. Rent bills daily for
+ * each placed part and fixed overhead bills every month, whatever the player does. Revenue lands in
+ * cash. The run ends when cash goes below zero. Runway is cash over net monthly burn.
+ *
+ * Placeholder numbers until the balance bullet. Money is in dollars.
+ */
+import { CLOCK, dayOf, minuteOfDay } from '../clock';
+import { cost } from '../money';
+import type { System } from '../system';
+import { end } from '../world';
+
+export const LEDGER = {
+  cash: 40000,
+  overheadPerMonth: 4000,
+  /** Credits by cost account. They lapse after `creditDays` and never refill. */
+  tokenCredit: 5000,
+  cloudCredit: 3000,
+  ciCredit: 1000,
+  creditDays: 90,
+};
+
+export type LedgerTuning = typeof LEDGER;
+
+/** The cost accounts a credit can pay for. Every other account (rent, overhead) is cash only. */
+const CREDIT_ACCOUNTS = { tokens: 'tokenCredit', cloud: 'cloudCredit', ci: 'ciCredit' } as const;
+type CreditAccount = keyof typeof CREDIT_ACCOUNTS;
+
+const isCreditAccount = (account: unknown): account is CreditAccount =>
+  typeof account === 'string' && Object.hasOwn(CREDIT_ACCOUNTS, account);
+
+const WINDOW = CLOCK.daysPerMonth;
+
+interface Ledger {
+  cash: number;
+  credits: Record<CreditAccount, number>;
+  /** Cash out and in by day, one slot per day of the trailing month. */
+  out: number[];
+  inn: number[];
+  stamp: number[];
+}
+
+function slot(state: Ledger, day: number): number {
+  const i = day % WINDOW;
+  if (state.stamp[i] !== day) {
+    state.stamp[i] = day;
+    state.out[i] = 0;
+    state.inn[i] = 0;
+  }
+  return i;
+}
+
+/** Cash out and in over the trailing 30 days, today included. */
+function month(state: Ledger, day: number): { out: number; inn: number } {
+  let out = 0;
+  let inn = 0;
+  for (let i = 0; i < WINDOW; i++) {
+    if (state.stamp[i]! > day - WINDOW) {
+      out += state.out[i]!;
+      inn += state.inn[i]!;
+    }
+  }
+  return { out, inn };
+}
+
+export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
+  const creditsEnd = tuning.creditDays * CLOCK.minutesPerDay;
+  return {
+    name: 'ledger',
+    tuning,
+    init: () => ({
+      cash: tuning.cash,
+      credits: { tokens: tuning.tokenCredit, cloud: tuning.cloudCredit, ci: tuning.ciCredit },
+      out: new Array<number>(WINDOW).fill(0),
+      inn: new Array<number>(WINDOW).fill(0),
+      stamp: new Array<number>(WINDOW).fill(-WINDOW),
+    }),
+    tick(world, state) {
+      if (minuteOfDay(world.t) !== 0) return;
+      const day = dayOf(world.t);
+      if (day % CLOCK.daysPerMonth === 0 && tuning.overheadPerMonth > 0) {
+        cost(world, 'overhead', tuning.overheadPerMonth, 'ledger');
+      }
+      if (world.ended !== null) return;
+      let rent = 0;
+      for (const part of world.parts.values()) rent += world.rules.parts.get(part.kind)?.rent ?? 0;
+      if (rent > 0) cost(world, 'rent', rent / CLOCK.daysPerMonth, 'ledger');
+    },
+    on(world, state, event) {
+      if (event.kind === 'revenue') {
+        const amount = event.data.amount as number;
+        state.cash += amount;
+        state.inn[slot(state, dayOf(event.t))]! += amount;
+      } else if (event.kind === 'cost') {
+        let owed = event.data.amount as number;
+        const { account } = event.data;
+        if (isCreditAccount(account) && event.t < creditsEnd) {
+          const used = Math.min(state.credits[account], owed);
+          state.credits[account] -= used;
+          owed -= used;
+        }
+        state.cash -= owed;
+        state.out[slot(state, dayOf(event.t))]! += owed;
+        if (state.cash < 0) end(world, 'out of cash');
+      }
+    },
+    readings(world, state) {
+      const { out, inn } = month(state, dayOf(world.t));
+      const net = out - inn;
+      const credit = (account: CreditAccount) => (world.t < creditsEnd ? state.credits[account] : 0);
+      return [
+        { key: 'balance', value: state.cash },
+        { key: 'burn', value: out },
+        { key: 'runway', value: state.cash < 0 ? 0 : net <= 0 ? Infinity : Math.round((state.cash / net) * 10) / 10 },
+        { key: 'model credits', value: credit('tokens') },
+        { key: 'cloud credits', value: credit('cloud') },
+        { key: 'ci credits', value: credit('ci') },
+      ];
+    },
+  };
+}
+
+export const ledger = ledgerSystem();
