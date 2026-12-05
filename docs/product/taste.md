@@ -30,7 +30,7 @@
 
 - Never stop the clock because of a layout. There is no invalid layout and no problems list.
 - Never show a number that did not come through the engine's readings interface.
-- Never show a number the player has no sensor for. The clock, the balance and the player's own hours are always shown; every other number appears while a placed monitor reports it.
+- Never show a number the player has no sensor for. The clock, the balance, the player's own hours, the dark-day count and what waits for the player are always shown; every other number appears while a placed monitor reports it.
 - Never show an item's hidden quality.
 - Never block play to teach: no tour, no modal tutorial, no win screen.
 - Never put text in the game that reads as an instruction to a model.
