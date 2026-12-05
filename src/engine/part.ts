@@ -4,6 +4,7 @@
  */
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { EFFORT } from './roll';
+import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
 
@@ -24,7 +25,10 @@ export interface OutPort {
 
 export type PortRow = InPort | OutPort;
 
-/** A setting the player may change: a number on a grid. `options` names the values, when it picks one. */
+/**
+ * A setting the player may change: a number on a grid. `options` names the values, when it picks
+ * one. A setting with an `act` is changed only by that act, one step up at a time, never by an edit.
+ */
 export interface SettingRow {
   readonly name: string;
   readonly min: number;
@@ -32,6 +36,8 @@ export interface SettingRow {
   readonly step: number;
   readonly value: number;
   readonly options?: readonly string[];
+  /** The act that raises this setting. */
+  readonly act?: string;
 }
 
 /** What a part's model brings to a run. A better tier reaches harder work. */
@@ -111,6 +117,12 @@ export function fits(setting: SettingRow, value: number): boolean {
   return Math.abs(steps - Math.round(steps)) < 1e-9;
 }
 
+/** The next value up the setting's grid from `value`, held at the setting's maximum. */
+export function stepUp(setting: SettingRow, value: number): number {
+  const decimals = (String(setting.step).split('.')[1] ?? '').length;
+  return Math.min(setting.max, Number((value + setting.step).toFixed(decimals)));
+}
+
 /** Throws when a row cannot be played. Run once for every row when the rules are made. */
 export function checkRow(row: PartRow): void {
   const bad = (why: string): never => {
@@ -138,8 +150,10 @@ export function checkRow(row: PartRow): void {
     settings.set(setting.name, setting);
     if (!(setting.step > 0) || !fits(setting, setting.value)) bad(`setting ${setting.name} starts off its grid`);
   }
+  const template = settings.get(TEMPLATE.name);
+  if (template && !(template.min > 0 && template.max < 1)) bad(`a ${TEMPLATE.name} runs below a hand prompt's clarity`);
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty']) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of ITEM_TYPES) {

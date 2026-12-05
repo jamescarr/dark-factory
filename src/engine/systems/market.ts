@@ -1,0 +1,178 @@
+/**
+ * The market. The product is the set of features shipped so far; a change ships when a `merged`
+ * item event names it. Each segment is a funnel of people: unaware, aware, signed up, active and
+ * paying. Nobody signs up until the product covers every minimum need of the segment, and the
+ * people of a segment only move between stages, so paying never passes its size. A day's movement
+ * is computed from the stocks the day began with. Subscribers bill monthly as revenue; features
+ * cost upkeep every day.
+ *
+ * Placeholder numbers until the balance bullet. Money is in dollars.
+ */
+import { CLOCK, minuteOfDay } from '../clock';
+import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
+import { cost, revenue } from '../money';
+import { SEGMENTS } from '../segments';
+import type { System } from '../system';
+import { emit } from '../world';
+
+export const MARKET = {
+  /** Share of the unaware who hear of the product each day. */
+  awarenessPerDay: 0.01,
+  /** Share of the aware who visit each day. */
+  visitPerDay: 0.1,
+  /** Share of visitors who sign up, at full fit. */
+  signupRate: 0.2,
+  /** Share of the signed up who activate each day, at full fit. */
+  activationPerDay: 0.2,
+  /** Share of the active who decide to pay or leave each day. */
+  decidePerDay: 0.1,
+  /** How sharply conversion falls as the price passes what the segment bears. */
+  priceCurve: 3,
+  /** Share of subscribers who leave in a month, whatever the product does. */
+  churnPerMonth: 0.03,
+  /** Extra monthly churn for each unit of defects past the segment's patience. */
+  defectChurnPerMonth: 0.5,
+  /** Monthly upkeep of a feature of the worst maintainability; the best costs half of it. */
+  upkeepPerMonth: 50,
+};
+
+export type MarketTuning = typeof MARKET;
+
+interface Stock {
+  aware: number;
+  signedUp: number;
+  active: number;
+  /** Subscribers; whole people only when counted. */
+  paying: number;
+  /** `fitOf` and `defectsOf` for the features shipped now. */
+  fit: number;
+  defects: number;
+  /** Whole subscribers last announced. */
+  counted: number;
+}
+
+interface Market {
+  readonly features: Feature[];
+  readonly shipped: Set<number>;
+  readonly stocks: Stock[];
+  visits: number;
+  churned: number;
+}
+
+const DAYS = CLOCK.daysPerMonth;
+const MONTH_MINUTES = DAYS * CLOCK.minutesPerDay;
+
+const whole = (n: number) => Math.floor(n + 1e-9);
+
+function tuningOf(rows: readonly SegmentRow[], numbers: MarketTuning): Record<string, number> {
+  const flat: Record<string, number> = { ...numbers };
+  for (const row of rows) {
+    flat[`${row.name}.size`] = row.size;
+    flat[`${row.name}.price`] = row.price;
+    flat[`${row.name}.patience`] = row.patience;
+    for (const n of row.needs) {
+      flat[`${row.name}.need.${n.need}.value`] = n.value;
+      flat[`${row.name}.need.${n.need}.minimum`] = n.minimum ? 1 : 0;
+    }
+  }
+  return flat;
+}
+
+export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MARKET): System<Market> {
+  rows.forEach(checkSegment);
+
+  const refit = (state: Market) => {
+    rows.forEach((row, i) => {
+      state.stocks[i]!.fit = fitOf(row, state.features);
+      state.stocks[i]!.defects = defectsOf(row, state.features);
+    });
+  };
+
+  const total = (state: Market, key: 'aware' | 'signedUp' | 'active' | 'paying') =>
+    whole(state.stocks.reduce((sum, s) => sum + s[key], 0));
+  const subscribers = (state: Market) => state.stocks.reduce((sum, s) => sum + whole(s.paying), 0);
+
+  return {
+    name: 'market',
+    tuning: tuningOf(rows, tuning),
+    init: () => ({
+      features: [],
+      shipped: new Set(),
+      stocks: rows.map(() => ({ aware: 0, signedUp: 0, active: 0, paying: 0, fit: 0, defects: 0, counted: 0 })),
+      visits: 0,
+      churned: 0,
+    }),
+    on(world, state, event) {
+      switch (event.kind) {
+        case 'item': {
+          if (event.data.op !== 'merged') return;
+          const id = event.data.id as number;
+          const item = world.items.get(id);
+          if (item?.type !== 'change' || state.shipped.has(id)) return;
+          state.shipped.add(id);
+          state.features.push({
+            id,
+            need: item.need,
+            fit: item.quality.fit,
+            quality: item.quality.correctness,
+            upkeep: tuning.upkeepPerMonth * (2 - item.quality.maintainability),
+          });
+          refit(state);
+        }
+      }
+    },
+    tick(world, state) {
+      const last = (world.t + 1) % MONTH_MINUTES === 0;
+      if (last) {
+        const amount = subscribers(state) * world.price;
+        if (amount > 0) revenue(world, amount, 'subscriptions');
+      }
+      if (minuteOfDay(world.t) !== 0 || state.features.length === 0) return;
+
+      rows.forEach((row, i) => {
+        const s = state.stocks[i]!;
+        const unaware = Math.max(0, row.size - s.aware - s.signedUp - s.active - s.paying);
+        const heard = unaware * tuning.awarenessPerDay;
+        const visits = s.aware * tuning.visitPerDay;
+        const signups = visits * tuning.signupRate * s.fit;
+        const activated = s.signedUp * tuning.activationPerDay * s.fit;
+        const decided = s.active * tuning.decidePerDay;
+        const paid = decided / (1 + (world.price / row.price) ** tuning.priceCurve);
+        const forgiven = row.patience * Math.min(1, row.price / world.price);
+        const leave = Math.min(
+          1,
+          (tuning.churnPerMonth + Math.max(0, s.defects - forgiven) * tuning.defectChurnPerMonth) / DAYS,
+        );
+        const churned = s.paying * leave;
+
+        state.visits += visits;
+        state.churned += churned;
+        s.aware += heard - signups + churned + (decided - paid);
+        s.signedUp += signups - activated;
+        s.active += activated - decided;
+        s.paying += paid - churned;
+
+        const count = whole(s.paying);
+        if (count !== s.counted) {
+          s.counted = count;
+          emit(world, 'subscribers', { segment: row.name, count });
+        }
+      });
+
+      const upkeep = state.features.reduce((sum, f) => sum + f.upkeep, 0) / DAYS;
+      if (upkeep > 0) cost(world, 'upkeep', upkeep, 'product');
+    },
+    readings: (world, state) => [
+      { key: 'price', value: world.price },
+      { key: 'features', value: state.features.length },
+      { key: 'aware', value: total(state, 'aware') },
+      { key: 'visits', value: whole(state.visits) },
+      { key: 'signed up', value: total(state, 'signedUp') },
+      { key: 'active', value: total(state, 'active') },
+      { key: 'subscribers', value: subscribers(state) },
+      { key: 'churned', value: whole(state.churned) },
+    ],
+  };
+}
+
+export const market = marketOf(SEGMENTS);

@@ -1,0 +1,93 @@
+/**
+ * The market's rows and the arithmetic on them. A segment is a row: how many people it holds, the
+ * needs it has with what each is worth to it, the monthly price it bears and its patience for
+ * defects. Needs are numbers, `0` to `NEEDS - 1`; which a segment has is hidden and no reading
+ * returns it. A feature is what a merged change adds to the product: the need it answers, how well
+ * it fits, its quality and what it costs to keep. `systems/market.ts` runs the funnel on these.
+ */
+import type { SettingRow } from './part';
+
+/** How many needs exist. Some may sit on no segment's list. */
+export const NEEDS = 8;
+
+/** The price of one subscription per month, in dollars. The player sets it with the `price` input. */
+export const PRICE: SettingRow = { name: 'price', min: 0, max: 1000, step: 1, value: 20 };
+
+export interface SegmentNeed {
+  readonly need: number;
+  /** What answering this need is worth to the segment, in (0, 1]. */
+  readonly value: number;
+  /** A minimum need must be answered before anyone in the segment signs up. */
+  readonly minimum: boolean;
+}
+
+export interface SegmentRow {
+  readonly name: string;
+  /** People in the segment. Growth stops here. */
+  readonly size: number;
+  readonly needs: readonly SegmentNeed[];
+  /** The monthly price the segment bears; a higher price converts fewer. */
+  readonly price: number;
+  /** How many defects it forgives, in [0, 1]. */
+  readonly patience: number;
+}
+
+export interface Feature {
+  /** The change it came from. */
+  readonly id: number;
+  /** The need it answers, if any. */
+  readonly need: number | undefined;
+  /** How well it answers it, in [0, 1]. */
+  readonly fit: number;
+  /** In [0, 1]; what is missing is defects. */
+  readonly quality: number;
+  /** Dollars per month while the feature stays in the product. */
+  readonly upkeep: number;
+}
+
+/** Throws when a row cannot be played. Run once for every row when the market is made. */
+export function checkSegment(row: SegmentRow): void {
+  const bad = (why: string): never => {
+    throw new Error(`segment ${row.name}: ${why}`);
+  };
+  if (!Number.isInteger(row.size) || row.size < 0) bad('size is a whole number of at least 0');
+  if (!(row.price > 0) || !Number.isFinite(row.price)) bad('price is above 0');
+  if (!(row.patience >= 0 && row.patience <= 1)) bad('patience is in 0 to 1');
+  const seen = new Set<number>();
+  for (const { need, value } of row.needs) {
+    if (!Number.isInteger(need) || need < 0 || need >= NEEDS) bad(`need ${need} is a whole number from 0 to ${NEEDS - 1}`);
+    if (seen.has(need)) bad(`need ${need} is listed twice`);
+    seen.add(need);
+    if (!(value > 0 && value <= 1)) bad(`need ${need} is worth a value in above 0 to 1`);
+  }
+  if (!row.needs.some(n => n.minimum)) bad('a segment has at least one minimum need');
+}
+
+/**
+ * How well the product serves the segment, in [0, 1]. Zero until every minimum need has a feature
+ * that fits it at all; then the value-weighted share of the segment's needs the best features answer.
+ */
+export function fitOf(row: SegmentRow, features: readonly Feature[]): number {
+  const best = new Map<number, number>();
+  for (const f of features) if (f.need !== undefined) best.set(f.need, Math.max(best.get(f.need) ?? 0, f.fit));
+  if (row.needs.some(n => n.minimum && !((best.get(n.need) ?? 0) > 0))) return 0;
+  let got = 0;
+  let all = 0;
+  for (const n of row.needs) {
+    got += n.value * (best.get(n.need) ?? 0);
+    all += n.value;
+  }
+  return got / all;
+}
+
+/** The defects the segment meets: the mean of what is missing from the quality of features that answer its needs. */
+export function defectsOf(row: SegmentRow, features: readonly Feature[]): number {
+  let sum = 0;
+  let count = 0;
+  for (const f of features) {
+    if (f.need === undefined || !row.needs.some(n => n.need === f.need)) continue;
+    sum += 1 - f.quality;
+    count += 1;
+  }
+  return count === 0 ? 0 : sum / count;
+}

@@ -123,11 +123,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a ledger: starting cash; credits for models, cloud and CI that expire; costs billed as they happen, credits first; rent for every placed part; fixed overhead every month whatever the player does; runway as cash over net monthly burn. The run ends when cash goes below zero. Balance and runway are readings.
   *Done when:* a run in which nothing is ever done goes broke on overhead alone.
   *Proof:* `bun run play --days 720 --seed 1` → `ended: out of cash` and `day:` under 720.
-- [ ] **M1 — Product, market and revenue** (after: 12, 18)
+- [x] **M1 — Product, market and revenue** (after: 12, 18)
   *Change:* the product is the set of shipped features, each with a true value per segment, a quality and an upkeep cost; shipped means merged until bullet 22 changes it. Segments have a size, needs that start hidden, a price they bear and a patience for defects. A funnel runs from awareness through visit, signup, activation and payment to retention. Nobody signs up until the product covers one segment's minimum needs, and growth stops at the segment's size. The player sets the price, as an input. Subscribers bill monthly as revenue.
   *Done when:* features no segment needs bring no subscribers; one segment's minimum needs bring subscribers up to that segment's size and never past it; a higher price converts fewer.
   *Proof:* `bun run play --layout ship-misfit --days 120 --seed 1` → `subscribers: 0`; `--layout ship-fit` → `subscribers:` and `revenue:` above 0.
-- [ ] **T1 — Triggers, templates and rework loops** (after: 14, 15, 16)
+- [x] **T1 — Triggers, templates and rework loops** (after: 14, 15, 16)
   *Change:* wiring that replaces acts. A dispatch trigger on a `worker` pulls a ticket when a slot is free and runs it from the worker's prompt template, a clarity number below a hand prompt's; `improve template` is an act that raises it. A gate's `failed` port wired back to a `worker` rerolls the change, helped by the precision of the failure report. `merge` takes changes straight from a gate's `done`. Add the layout `loop`.
   *Done when:* a wired dispatch, verify, rework and merge loop ships tickets with no acts, at lower quality than the same tickets prompted by hand.
   *Proof:* `bun run play --layout loop --days 5 --seed 1` → `merged:` above 0 and `acts: 0`.
@@ -167,7 +167,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* lead time, deploy frequency, change failure rate and time to restore, computed from the event log alone, as readings and summary lines. Add the layout `deploy-every-2-days`.
   *Done when:* halving deploy frequency on the same factory and seed raises time to restore.
   *Proof:* `bun run play --layout deploy-every-2-days --days 90 --seed 1` prints a larger `time to restore:` than `--layout deploy-nightly`.
-- [ ] **S1 — Costs that arrive with scale** [lite] (after: 19)
+- [x] **S1 — Costs that arrive with scale** [lite] (after: 19)
   *Change:* one table of thresholds: infrastructure cost steps up with users, and support, compliance and marketing bills start at set user counts. The ledger bills them.
   *Done when:* monthly burn rises in steps as subscribers cross each threshold.
   *Proof:* `bun run play --layout ship-fit --days 360 --seed 1` → `burn by month:` with at least one jump between neighboring months.

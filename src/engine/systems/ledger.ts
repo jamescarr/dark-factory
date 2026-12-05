@@ -3,6 +3,7 @@
  * Every cost event is billed as it happens, credits first, the rest from cash. Rent bills daily for
  * each placed part and fixed overhead bills every month, whatever the player does. Revenue lands in
  * cash. The run ends when cash goes below zero. Runway is cash over net monthly burn.
+ * Cash out also adds up for each calendar month, shown as `burn by month`.
  *
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
@@ -39,6 +40,8 @@ interface Ledger {
   out: number[];
   inn: number[];
   stamp: number[];
+  /** Cash out by calendar month, indexed by how many whole months have passed. */
+  months: number[];
 }
 
 function slot(state: Ledger, day: number): number {
@@ -64,6 +67,13 @@ function month(state: Ledger, day: number): { out: number; inn: number } {
   return { out, inn };
 }
 
+/** Cash out for each calendar month the run has reached, as the reading shows it. */
+function burnByMonth(t: number, state: Ledger): string {
+  const months = t === 0 ? 0 : Math.floor(dayOf(t) / CLOCK.daysPerMonth) + 1;
+  if (months === 0) return 'none';
+  return Array.from({ length: months }, (_, index) => Math.round(state.months[index] ?? 0)).join(', ');
+}
+
 export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
   const creditsEnd = tuning.creditDays * CLOCK.minutesPerDay;
   return {
@@ -75,6 +85,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       out: new Array<number>(WINDOW).fill(0),
       inn: new Array<number>(WINDOW).fill(0),
       stamp: new Array<number>(WINDOW).fill(-WINDOW),
+      months: [],
     }),
     tick(world, state) {
       if (minuteOfDay(world.t) !== 0) return;
@@ -105,6 +116,8 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
           }
           state.cash -= owed;
           state.out[slot(state, dayOf(event.t))]! += owed;
+          const index = Math.floor(dayOf(event.t) / CLOCK.daysPerMonth);
+          state.months[index] = (state.months[index] ?? 0) + owed;
           if (state.cash < 0) end(world, 'out of cash');
           break;
         }
@@ -121,6 +134,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
         { key: 'model credits', value: credit('tokens') },
         { key: 'cloud credits', value: credit('cloud') },
         { key: 'ci credits', value: credit('ci') },
+        { key: 'burn by month', value: burnByMonth(world.t, state) },
       ];
     },
   };
