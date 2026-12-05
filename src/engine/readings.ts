@@ -233,7 +233,7 @@ function rows(world: World, ids: readonly number[], place: 'desk' | 'held', part
 
 /**
  * Everything that waits for a hand, and where: the desk, then each output nothing is wired to, in
- * placement and port order, then the incidents that are past detection and wait for a response.
+ * placement and port order, then the incidents that are past detection and wait for a response from the player: one a part is working is not listed.
  */
 export function waitingReadings(world: World): WaitingReading[] {
   const out = rows(world, world.hand.desk, 'desk', 0, '');
@@ -244,7 +244,7 @@ export function waitingReadings(world: World): WaitingReading[] {
     }
   }
   for (let stage = 1; stage < STAGES.length; stage++) {
-    const ids = [...world.production.incidents.values()].filter(i => i.stage === stage).map(i => i.id);
+    const ids = [...world.production.incidents.values()].filter(i => i.stage === stage && i.responder === null).map(i => i.id);
     if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, ids });
   }
   return out;
