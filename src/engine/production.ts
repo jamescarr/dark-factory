@@ -21,11 +21,19 @@ export interface Defect {
   readonly day: number;
 }
 
+/** A release that failed the moment it went live: no defect of its own, only the release that crashed and how many changes it held. */
+export interface Crash {
+  readonly release: number;
+  readonly size: number;
+}
+
 export interface Incident {
   readonly id: number;
-  /** The defect that fired; null for an incident an outside event opened. */
+  /** The defect that fired; null for an incident an outside event or a crashed deploy opened. */
   readonly defect: Defect | null;
-  /** The kind of outside event that opened it; null for a defect that fired. */
+  /** The release that crashed on going live; null for any other incident. */
+  readonly crash: Crash | null;
+  /** The kind of outside event that opened it; null for a defect that fired or a deploy that crashed. */
   readonly outside: string | null;
   /** The minute it opened. */
   readonly opened: number;

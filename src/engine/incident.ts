@@ -1,26 +1,31 @@
 /**
  * The arithmetic of incidents. A latent defect fires on a day with a chance that grows with the
  * users, with the features in the product (they interact) and with the size of the release that
- * carried it. A fired defect opens an incident. Each stage lasts a number of minutes that the
+ * carried it. A release can also crash the moment it goes live, with a chance that grows with the
+ * features already live, the size of the release and the hidden defects it carries, and with no
+ * users in it. A fired defect or a crash opens an incident. Each stage lasts a number of minutes that the
  * parts placed on the board can cut; the first stage ends by itself, the rest wait for a hand or for a part that responds.
- * Nothing here names a part kind: a part cuts a stage because its row says so.
  *
  * Placeholder numbers until the balance bullet.
  */
 import { isDown, spike } from './effect';
-import { QUALITY, type QualityField } from './item';
+import { QUALITY, defective, type Quality, type QualityField } from './item';
 import { STAGES, defectKey, type Defect, type Incident, type Stage } from './production';
 import { emit, type World } from './world';
 
 export const INCIDENT = {
   /** Chance per user per day that a defect of weight 1 fires, before the product and the release add to it. */
   perUserDay: 0.000002,
-  /** Added to the rate for each feature beyond the first. */
-  perFeature: 0.02,
+  /** Added to the rate for each feature beyond the first, for a defect that fires and for a release that crashes alike. */
+  perFeature: 0.1,
   /** Added to the rate for each change beyond the first in the release that carried the defect. */
   batchHazard: 0.05,
   /** Added to the diagnose stage for each change beyond the first in the release. */
   batchDiagnose: 0.1,
+  /** The chance a release of one change with no defect crashes going live onto an empty product, as a rate per deploy. */
+  crash: 0.002,
+  /** Added to a crash's rate for each hidden correctness or operability defect the release carries. */
+  crashPerDefect: 4,
   /** Minutes each stage lasts with no part cutting it. Detect ends on its own; the others take a hand. */
   detect: 2880,
   diagnose: 120,
@@ -63,6 +68,29 @@ export function fireChance(users: number, features: number, defect: Pick<Defect,
   return 1 - Math.exp(-rate);
 }
 
+/** Hidden defects in a release's changes that make it crash: the correctness and operability ones. */
+export function crashDefects(changes: readonly { readonly quality: Quality }[]): number {
+  let count = 0;
+  for (const { quality } of changes) {
+    if (defective(quality, 'correctness')) count += 1;
+    if (defective(quality, 'operability')) count += 1;
+  }
+  return count;
+}
+
+/**
+ * The chance, in [0, 1), that a release crashes the moment it goes live: `features` are live
+ * already, it holds `size` changes and they carry `defects` crashing defects. The users do not enter it.
+ */
+export function crashChance(features: number, size: number, defects: number): number {
+  const rate =
+    INCIDENT.crash *
+    (1 + INCIDENT.perFeature * features) *
+    (1 + INCIDENT.batchHazard * Math.max(0, size - 1)) *
+    (1 + INCIDENT.crashPerDefect * defects);
+  return 1 - Math.exp(-rate);
+}
+
 /** The first placed part, in the order they were placed, whose row cuts `stage`; null when none does. */
 export function cutter(world: World, stage: Stage): string | null {
   for (const part of world.parts.values()) {
@@ -79,7 +107,8 @@ export function cutter(world: World, stage: Stage): string | null {
 export function stageMinutes(world: World, incident: Incident): number {
   const stage = STAGES[incident.stage]!;
   let minutes: number = INCIDENT[stage];
-  if (stage === 'diagnose' && incident.defect) minutes *= 1 + INCIDENT.batchDiagnose * (incident.defect.size - 1);
+  const carried = incident.defect ?? incident.crash;
+  if (stage === 'diagnose' && carried) minutes *= 1 + INCIDENT.batchDiagnose * (carried.size - 1);
   const seen = new Set<string>();
   for (const part of world.parts.values()) {
     if (seen.has(part.kind)) continue;
@@ -89,18 +118,18 @@ export function stageMinutes(world: World, incident: Incident): number {
   return Math.max(1, Math.round(minutes));
 }
 
-/** An incident from a defect that fired takes production down until it is mitigated: while it is in a stage before this one. */
+/** An incident an outside event opened ends production's outage by its own effect; every other one takes production down until mitigated. */
 const OUTAGE_ENDS = STAGES.indexOf('mitigate') + 1;
 
 /**
  * True when the users cannot use production now: inside a scripted outage, while an incident a
- * defect opened is unmitigated, or while an outside event's effect has it down (see `isDown`).
- * An outside event that does not take production down, such as a cost spike, leaves it up.
+ * defect or a crashed deploy opened is unmitigated, or while an outside event's effect has it down
+ * (see `isDown`). An outside event that does not take production down, such as a cost spike, leaves it up.
  */
 export function down(world: World): boolean {
   const { scripted, incidents } = world.production;
   if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return true;
-  for (const incident of incidents.values()) if (incident.defect !== null && incident.stage < OUTAGE_ENDS) return true;
+  for (const incident of incidents.values()) if (incident.outside === null && incident.stage < OUTAGE_ENDS) return true;
   return world.outside.effects.size > 0 && isDown(world, trafficOf(world));
 }
 
@@ -109,7 +138,7 @@ export function open(world: World, defect: Defect): void {
   const { production } = world;
   production.latent.delete(defectKey(defect.change, defect.field));
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.incidents.set(id, { id, defect, crash: null, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', {
     op: 'opened',
@@ -122,11 +151,20 @@ export function open(world: World, defect: Defect): void {
   });
 }
 
+/** A release crashes the moment it goes live: it opens an incident in its first stage, and production is down from now. */
+export function openCrash(world: World, release: number, size: number): void {
+  const { production } = world;
+  const id = production.nextIncident++;
+  production.incidents.set(id, { id, defect: null, crash: { release, size }, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.opened += 1;
+  emit(world, 'incident', { op: 'opened', id, release, size, crash: true, users: trafficOf(world) });
+}
+
 /** An outside event lands: it opens an incident in its first stage. Returns its id. */
 export function openOutside(world: World, kind: string): number {
   const { production } = world;
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect: null, outside: kind, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.incidents.set(id, { id, defect: null, crash: null, outside: kind, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', { op: 'opened', id, outside: kind, users: trafficOf(world) });
   return id;
@@ -145,12 +183,14 @@ export function advance(world: World, id: number, by: string): void {
   }
   production.incidents.delete(id);
   production.closed += 1;
-  const { defect } = incident;
+  const { defect, crash } = incident;
   emit(
     world,
     'incident',
     defect
       ? { op: 'closed', id, change: defect.change, field: defect.field, minutes: world.t - incident.opened }
-      : { op: 'closed', id, outside: incident.outside!, minutes: world.t - incident.opened },
+      : crash
+        ? { op: 'closed', id, release: crash.release, crash: true, minutes: world.t - incident.opened }
+        : { op: 'closed', id, outside: incident.outside!, minutes: world.t - incident.opened },
   );
 }

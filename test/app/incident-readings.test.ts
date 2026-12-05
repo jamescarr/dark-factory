@@ -13,6 +13,9 @@ function started(name: string, extra: Parameters<Run['submit']>[0][] = []): Run 
 
 const find = (run: Run, id: number): IncidentReading | undefined => incidentReadings(run.world).find(i => i.id === id);
 
+/** The incident an outside event opened. A deploy that crashed can open incidents before it, so its id is not fixed. */
+const landed = (run: Run): IncidentReading | undefined => incidentReadings(run.world).find(i => i.event !== '');
+
 /** Steps until `done` holds, for at most `days` days. */
 function until(run: Run, days: number, done: () => boolean): void {
   for (let i = 0; i < days * CLOCK.minutesPerDay && !done(); i++) run.step();
@@ -31,8 +34,9 @@ describe('production and incidents as readings', () => {
 
   test('an outside event opens an incident that churn finds; the player responds by hand and it closes', () => {
     const run = started('live');
-    until(run, 30, () => find(run, 1) !== undefined);
-    const opened = find(run, 1)!;
+    until(run, 30, () => landed(run) !== undefined);
+    const { id } = landed(run)!;
+    const opened = find(run, id)!;
     expect(Object.keys(opened).sort()).toEqual(KEYS);
     expect(opened).toMatchObject({ stage: 'detect', event: 'bad dependency', inForce: true, release: 0, changes: 0, who: 'churn', by: '', part: 0 });
     expect(opened.left).toBeGreaterThan(0);
@@ -40,14 +44,14 @@ describe('production and incidents as readings', () => {
 
     const seen: string[] = [];
     const states = new Set<string>();
-    while (find(run, 1)) {
-      const now = find(run, 1)!;
+    while (find(run, id)) {
+      const now = find(run, id)!;
       if (seen.at(-1) !== now.stage) seen.push(now.stage);
       states.add(now.who);
       if (now.who === 'nobody') {
-        expect(run.submit({ type: 'act', act: 'respond', args: { incident: 1 } })).toBe(true);
+        expect(run.submit({ type: 'act', act: 'respond', args: { incident: id } })).toBe(true);
         // Issued and not yet in hand: the player has it, with no clock on it yet.
-        expect(find(run, 1)).toMatchObject({ who: 'queued', left: null });
+        expect(find(run, id)).toMatchObject({ who: 'queued', left: null });
       }
       run.step();
       expect(run.world.t).toBeLessThan(60 * CLOCK.minutesPerDay);
@@ -55,18 +59,19 @@ describe('production and incidents as readings', () => {
     expect(seen).toEqual(['detect', 'diagnose', 'mitigate', 'fix', 'learn']);
     expect(states).toEqual(new Set(['churn', 'nobody', 'hand']));
 
-    const news = newsReadings(run.world, 0).filter(n => n.incident === 1);
+    const news = newsReadings(run.world, 0).filter(n => n.incident === id);
     expect(news.map(n => [n.what, n.by])).toEqual([['landed', ''], ['found', 'churn'], ['closed', 'hand']]);
     expect(run.world.hand.issued).toBe(4);
   });
 
   test('a wired responder takes the same incident from found to closed with no act', () => {
     const run = started('live-responder');
-    until(run, 30, () => find(run, 1) !== undefined);
-    expect(find(run, 1)).toMatchObject({ event: 'bad dependency', who: 'detector', by: 'monitoring' });
+    until(run, 30, () => landed(run) !== undefined);
+    const { id } = landed(run)!;
+    expect(find(run, id)).toMatchObject({ event: 'bad dependency', who: 'detector', by: 'monitoring' });
     const who = new Set<string>();
-    while (find(run, 1)) {
-      const now = find(run, 1)!;
+    while (find(run, id)) {
+      const now = find(run, id)!;
       who.add(now.who);
       if (now.who === 'part') {
         expect(now.by).toBe('responder');
@@ -78,14 +83,15 @@ describe('production and incidents as readings', () => {
     expect(who.has('part')).toBe(true);
     expect(who.has('hand')).toBe(false);
     expect(run.world.hand.issued).toBe(0);
-    expect(newsReadings(run.world, 0).filter(n => n.incident === 1).map(n => [n.what, n.by])).toEqual([['landed', ''], ['found', 'monitoring'], ['closed', 'responder']]);
+    expect(newsReadings(run.world, 0).filter(n => n.incident === id).map(n => [n.what, n.by])).toEqual([['landed', ''], ['found', 'monitoring'], ['closed', 'responder']]);
   });
 
-  test('a defect incident names no release until diagnosed, and production reads down exactly while it is unmitigated', () => {
+  test('an incident names no release until diagnosed, and production reads down exactly while it is unmitigated', () => {
     const run = started('live', [{ type: 'deck', dealt: false }, { type: 'traffic', users: 10000 }]);
     until(run, 30, () => find(run, 1) !== undefined);
-    expect(run.world.production.incidents.get(1)!.defect).not.toBeNull();
     expect(find(run, 1)).toMatchObject({ event: '', inForce: false });
+    // A defect that fired and a deploy that crashed are both known by the release that carried them.
+    until(run, 30, () => [...run.world.production.incidents.values()].some(i => i.defect !== null));
 
     const unmitigated = ['detect', 'diagnose', 'mitigate'];
     for (let i = 0; i < 20 * CLOCK.minutesPerDay; i++) {
@@ -94,9 +100,10 @@ describe('production and incidents as readings', () => {
       const open = incidentReadings(run.world);
       expect(productionReadings(run.world)[0]).toEqual({ key: 'production', value: open.some(o => unmitigated.includes(o.stage)) ? 'down' : 'up' });
       for (const o of open) {
-        const defect = run.world.production.incidents.get(o.id)!.defect!;
+        const incident = run.world.production.incidents.get(o.id)!;
+        const carried = incident.defect ?? incident.crash!;
         const known = !['detect', 'diagnose'].includes(o.stage);
-        expect([o.release, o.changes]).toEqual(known ? [defect.release, defect.size] : [0, 0]);
+        expect([o.release, o.changes]).toEqual(known ? [carried.release, carried.size] : [0, 0]);
       }
       for (const o of open) if (o.who === 'nobody') run.submit({ type: 'act', act: 'respond', args: { incident: o.id } });
     }
