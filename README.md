@@ -17,6 +17,8 @@ bun test                         # invariants, plus tests 1 and 2 as regression 
 bun run check                    # tsc for the simulator (no DOM) and the board
 bun run shift --factory manager  # play a bot factory on contract 7, one report per shift
 bun run shift --factory ci-only --economy --shifts 20
+bun run scenario                 # play the three-knobs scenario, one report per shift
+bun run gif                      # render docs/gif/*.gif; needs Chrome and the animated-flow-gif renderer
 bun run sweep                    # test 1
 bun run economy                  # test 2
 bun run dev                      # the board at http://localhost:3000
@@ -24,6 +26,37 @@ bun run build                    # static site in dist/
 ```
 
 Merges to `main` deploy `dist/` to GitHub Pages at https://james-carr.org/dark-factory/.
+
+## A scenario: three knobs, four shifts
+
+Seed 1 is the board's default. Each GIF is one shift at the game's 16x, 09:00 to 17:00, followed by its report card, drawn by the same board code the game uses. Knob changes happen at 09:00 of the shift they are listed under. `bun run scenario` plays the same four shifts headless and prints each report with its events; `bun run gif` renders the GIFs.
+
+| Shift | Knobs | Merged | Median lead time | Tokens | Attention spent | Backlog at close | Waited most on |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | concurrency 2, 1 environment, human review on | 6 | 4h 39m | $156 | 13.3 of 16 | 7 | wip limit, 26h 39m |
+| 2 | concurrency 6 | 8 | 6h 11m | $301 | 14.8 of 16 | 5 | attention, 17h 46m |
+| 3 | 2 environments, human review off | 22 | 2h 46m | $349 | 0.0 of 16 | 0 | dependency, 13h 18m |
+| 4 | unchanged | 17 | 1h 05m | $248 | 6.0 of 16 | 0 | environment, 43m |
+
+**Shift 1.** Two workers, and every change waits for the one human: 6 merge and the backlog ends at 7.
+
+![Shift 1 at 16x. Two workers build while the backlog stays full at WIP 2 of 2; one change at a time sits in human review. The MERGED TODAY tile climbs to 6, then the report card shows a 4h 39m median lead time, $156 of $500 spent, 13.3 of 16 attention and a backlog of 7.](docs/gif/three-knobs-shift-1.gif)
+
+**Shift 2.** Concurrency 6: the line fills, but attention runs out and changes queue at human review; 8 merge.
+
+![Shift 2 at 16x. The line fills to WIP 6 of 6 across workers, checks, CI and the review agent; the attention bar at human review drains to 1.3 of 16 and changes wait there. The report card reads 8 merged (+2 vs last shift), 6h 11m median lead time, 14.8 of 16 attention, backlog 5.](docs/gif/three-knobs-shift-2.gif)
+
+**Shift 3.** Human review off and a second test environment: 22 merge and the backlog empties. At 10:09 feature #10 merges with a major defect no gate caught, and nothing on the board shows it.
+
+![Shift 3 at 16x. With human review off, changes skip the human and go from CI and the review agent straight to merge, two test environments run in parallel and the backlog drains to zero. The SATISFACTION tile stays a question mark. The report card reads 22 merged (+14 vs last shift), 2h 46m median lead time, $349 of $500, 0.0 of 16 attention.](docs/gif/three-knobs-shift-3.gif)
+
+**Shift 4.** Same settings: at 14:20 that change comes back as an incident costing 6 of 16 attention points.
+
+![Shift 4 at 16x. The line runs light with an empty backlog. Around 14:20 an INCIDENT marker appears at human review, attention drops, and the INCIDENTS tile turns red at 1. The report card reads 17 merged (-5 vs last shift), 1h 05m median lead time, 6.0 of 16 attention.](docs/gif/three-knobs-shift-4.gif)
+
+On seed 3 the same third shift turns `main` red twice, 10:15 to 11:05 and 11:55 to 13:27: merges hold while an expedited fix goes through.
+
+![Shift 3 on seed 3 at 16x. At 10:15 MAIN turns red, MERGE shows HELD and the MAIN RED tile counts up in red; main goes green at 11:05, red again at 11:55 and green at 13:27. The report card reads 25 merged, 7h 04m median lead time, main red 2h 22m.](docs/gif/red-main-shift-3.gif)
 
 ## The simulator
 
@@ -94,7 +127,10 @@ Not run. It needs playtesters, as do tests 3 and 5.
 | `src/sim/score.ts` | scoring, DORA five, Pareto front |
 | `src/sim/experiments.ts` | tests 1 and 2 |
 | `src/sim/presets.ts` | bot factories and the board's factory |
+| `src/sim/scenario.ts` | the board's factory as one function, and the scripted scenarios |
 | `src/sim/report.ts` | text shift reports |
-| `src/cli/` | `shift`, `sweep`, `economy` |
+| `src/gif/scene.ts` | one shift of a scenario drawn by the board, as a GIF scene |
+| `src/cli/` | `shift`, `sweep`, `economy`, `scenario`, `gif` |
 | `src/web/` | the board |
+| `docs/gif/` | the scenario GIFs, written by `bun run gif` |
 | `test/` | invariants and the balance guards |

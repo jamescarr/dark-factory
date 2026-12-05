@@ -10,6 +10,12 @@ export function minutes(m: number): string {
   return h > 0 ? `${h}h ${String(r).padStart(2, '0')}m` : `${r}m`;
 }
 
+/** Wall-clock time of a shift minute: the shift starts at 09:00. */
+export function clock(shiftMinute: number): string {
+  const total = 9 * 60 + shiftMinute;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 function delta(now: number, before: number | undefined, fmt: (n: number) => string = n => String(Math.round(n * 10) / 10)): string {
   if (before === undefined || !Number.isFinite(now) || !Number.isFinite(before) || now === before) return '';
   return now > before ? `  (+${fmt(now - before)})` : `  (-${fmt(before - now)})`;

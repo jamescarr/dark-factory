@@ -31,8 +31,8 @@ export const CLASS_COLORS: Record<WorkClass, string> = {
   incident: '#ff3355',
 };
 
-const MONO = '"JetBrains Mono", monospace';
-const CAPS = '"Share Tech Mono", monospace';
+export const MONO = '"JetBrains Mono", monospace';
+export const CAPS = '"Share Tech Mono", monospace';
 const SQ = 8;
 const PITCH = 11;
 const RAIL_Y = 34;
