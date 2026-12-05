@@ -182,4 +182,17 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     expect(Number(out['response tokens'])).toBeGreaterThan(0);
     expect(out['incidents waiting for a hand']).toBe('0');
   }, 60000);
+
+  test('the clicker on prompt-deploy is alive on day 120 with its incidents per month rising, every seed', () => {
+    const layout = LAYOUTS.find(l => l.name === 'prompt-deploy')!;
+    for (let seed = 1; seed <= 5; seed++) {
+      const out = summary(play(RULES, { layout, bot: bot('clicker'), days: 120, seed }).lines);
+      expect(out.ended).toBe('no');
+      const months = out['incidents by month']!.split(', ').map(Number);
+      expect(months).toHaveLength(4);
+      months.forEach((count, i) => {
+        if (i > 0) expect(count).toBeGreaterThan(months[i - 1]!);
+      });
+    }
+  }, 60000);
 });
