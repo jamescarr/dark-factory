@@ -10,7 +10,7 @@ import { dollars, sentence, text, tokens } from './format';
 export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
 
 /** Shown first in the strip, in this order, when the engine returns them. */
-const STRIP_FIRST: readonly string[] = ['burn', 'revenue', 'subscribers'];
+const STRIP_FIRST: readonly string[] = ['burn', 'revenue', 'subscribers', 'reputation'];
 
 /** Shown by a control of their own, not in the strip. */
 const OWN_CONTROL: readonly string[] = ['price'];
@@ -19,7 +19,7 @@ export function bankReadings(all: readonly Reading[]): Reading[] {
   return all.filter(r => BANK_KEYS.includes(r.key));
 }
 
-/** Burn, revenue and subscribers, then every other reading in the engine's order; never the bank's or the price. */
+/** Burn, revenue, subscribers and reputation, then every other reading in the engine's order; never the bank's or the price. */
 export function stripReadings(all: readonly Reading[]): Reading[] {
   const first = STRIP_FIRST.flatMap(key => all.filter(r => r.key === key));
   const rest = all.filter(r => !STRIP_FIRST.includes(r.key) && !BANK_KEYS.includes(r.key) && !OWN_CONTROL.includes(r.key));
@@ -36,6 +36,8 @@ export function written({ key, value }: Reading): string {
       return dollars(value);
     case 'burn':
       return `${dollars(value)} a month`;
+    case 'reputation':
+      return `${Math.round(value * 100)}%`;
     case 'runway':
       return value === Infinity ? '\u221e months' : `${text(value)} ${value === 1 ? 'month' : 'months'}`;
     case 'root tank':

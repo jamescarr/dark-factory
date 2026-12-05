@@ -1,0 +1,110 @@
+import { describe, expect, test } from 'bun:test';
+import { RULES } from '../../src/engine/catalog';
+import { describeIncident, describeLive, describeNews, NEWS, RESPOND } from '../../src/app/incidents';
+import { bankReadings, stripReadings, written } from '../../src/app/money';
+import { readings, type IncidentReading, type NewsReading } from '../../src/engine/readings';
+import { Run } from '../../src/engine/run';
+
+const name = (part: number) => `responder ${part}`;
+
+const incident = (over: Partial<IncidentReading>): IncidentReading => ({
+  id: 3,
+  stage: 'diagnose',
+  event: '',
+  inForce: false,
+  release: 0,
+  changes: 0,
+  age: 200,
+  minutes: 120,
+  who: 'nobody',
+  by: '',
+  part: 0,
+  left: null,
+  ...over,
+});
+
+const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'opened', incident: 3, event: '', release: 0, changes: 0, by: '', minutes: 0, day: 20, minute: 89, ...over });
+
+describe('the words of an incident', () => {
+  test('the five stages are listed in order with the current one marked and the earlier ones done', () => {
+    const note = describeIncident(incident({ stage: 'fix' }), name);
+    expect(note.stages.map(s => [s.name, s.state])).toEqual([
+      ['Detect', 'done'],
+      ['Diagnose', 'done'],
+      ['Mitigate', 'done'],
+      ['Fix', 'current'],
+      ['Learn', 'to come'],
+    ]);
+    expect(describeIncident(incident({ stage: 'detect', who: 'churn', left: 10 }), name).stages.map(s => s.state)).toEqual(['current', 'to come', 'to come', 'to come', 'to come']);
+  });
+
+  test('what is known is the outside event, the release or nothing, and never more', () => {
+    expect(describeIncident(incident({ event: 'expired certificate', inForce: true }), name).known).toBe('Expired certificate, in force');
+    expect(describeIncident(incident({ event: 'cost spike', inForce: false }), name).known).toBe('Cost spike, over');
+    expect(describeIncident(incident({ release: 7, changes: 4 }), name).known).toBe('Release 7, 4 changes');
+    expect(describeIncident(incident({ release: 7, changes: 1 }), name).known).toBe('Release 7, 1 change');
+    expect(describeIncident(incident({}), name).known).toBe('Cause not known');
+  });
+
+  test('who has the stage is told in words, with the time left where a clock runs', () => {
+    const who = (over: Partial<IncidentReading>) => describeIncident(incident(over), name);
+    expect(who({ stage: 'detect', who: 'churn', left: 2880 }).who).toBe('Found through churn in 2,880 min');
+    expect(who({ stage: 'detect', who: 'detector', by: 'monitoring', left: 57 }).who).toBe('Monitoring finds it in 57 min');
+    expect(who({ who: 'part', part: 8, by: 'responder', left: 90 }).who).toBe('responder 8, 90 min left');
+    expect(who({ who: 'hand', left: 30 }).who).toBe('You, 30 min left');
+    expect(who({ who: 'queued' }).who).toBe('You, queued');
+    expect(who({ who: 'nobody' }).who).toBe('Waiting for you');
+    expect(who({ age: 1234 }).age).toBe('Open 1,234 min');
+  });
+
+  test('a part or the hand at work reads as working, and anything that waits reads as waiting', () => {
+    const tone = (over: Partial<IncidentReading>) => describeIncident(incident(over), name).tone;
+    expect(['detector', 'part', 'hand'].map(w => tone({ who: w as IncidentReading['who'], left: 1 }))).toEqual(['working', 'working', 'working']);
+    expect(['churn', 'queued', 'nobody'].map(w => tone({ who: w as IncidentReading['who'] }))).toEqual(['waiting', 'waiting', 'waiting']);
+  });
+
+  test('Respond is offered only while nobody has the stage, and says what it would do', () => {
+    expect(describeIncident(incident({ stage: 'mitigate', minutes: 180 }), name)).toMatchObject({ canRespond: true, respond: 'Respond: incident 3, mitigate, 180 min' });
+    for (const who of ['churn', 'detector', 'part', 'hand', 'queued'] as const) {
+      expect(describeIncident(incident({ who, left: 1 }), name)).toMatchObject({ canRespond: false, respond: 'Respond: not possible now' });
+    }
+    // The button's verb is the act the engine registers.
+    expect(RULES.acts.has(RESPOND)).toBe(true);
+  });
+});
+
+describe('the words of the announcements', () => {
+  test('each kind of news reads as one plain line with its day and time', () => {
+    const line = (over: Partial<NewsReading>) => describeNews(news(over));
+    expect(line({ what: 'landed', event: 'flaky ci', incident: 2, day: 21, minute: 123 })).toEqual({ when: 'Day 21 02:03', text: 'Outside event: flaky ci. Incident 2 is open.' });
+    expect(line({ what: 'opened' })?.text).toBe('Incident 3 is open.');
+    expect(line({ what: 'found', by: 'churn' })?.text).toBe('Incident 3 found through churn.');
+    expect(line({ what: 'found', by: 'monitoring' })?.text).toBe('Incident 3 found by monitoring.');
+    expect(line({ what: 'closed', by: 'hand', minutes: 1500 })?.text).toBe('Incident 3 closed by you after 1,500 min.');
+    expect(line({ what: 'closed', by: 'responder', minutes: 658 })?.text).toBe('Incident 3 closed by responder after 658 min.');
+    expect(line({ what: 'live', release: 4, changes: 3 })).toBeNull();
+  });
+
+  test('what is live names the state and the last release, and says nothing with nothing placed to serve', () => {
+    const up = [{ key: 'production', value: 'up' }, { key: 'changes live', value: 80 }];
+    expect(describeLive(up, null)).toEqual({ state: 'Production up', down: false, facts: [{ key: 'changes live', value: 80 }] });
+    expect(describeLive(up, news({ what: 'live', changes: 1, day: 9, minute: 600 })).facts).toEqual([
+      { key: 'changes live', value: 80 },
+      { key: 'last release', value: 'day 9 10:00, 1 change' },
+    ]);
+    expect(describeLive([{ key: 'production', value: 'down' }, { key: 'changes live', value: 0 }], null)).toMatchObject({ state: 'Production down', down: true });
+    expect(describeLive([], null)).toEqual({ state: '', down: false, facts: [] });
+    expect(NEWS.lines).toBeGreaterThan(0);
+  });
+});
+
+describe('reputation on screen', () => {
+  test('it is written as a whole percent and leads the strip after the money', () => {
+    expect(written({ key: 'reputation', value: 1 })).toBe('100%');
+    expect(written({ key: 'reputation', value: 0.974 })).toBe('97%');
+    expect(written({ key: 'reputation', value: 0 })).toBe('0%');
+    const all = readings(new Run(RULES, 1).world);
+    expect(stripReadings(all).map(r => r.key).slice(0, 4)).toEqual(['burn', 'revenue', 'subscribers', 'reputation']);
+    expect(bankReadings(all).map(r => r.key)).toEqual(['balance', 'runway']);
+  });
+});
