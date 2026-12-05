@@ -1,4 +1,7 @@
 /** Acts, one line per entry, sorted by name. */
 import type { Act } from '../act';
+import { writeTicket } from './write-ticket';
 
-export const ACTS: readonly Act[] = [];
+export const ACTS: readonly Act[] = [
+  writeTicket,
+];
