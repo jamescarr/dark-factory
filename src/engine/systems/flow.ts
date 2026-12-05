@@ -9,17 +9,23 @@
  * by `failed` with a failure report; any other leaves by `done`. A part that merges marks each
  * change it finishes merged, once.
  *
+ * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
+ * `dispatch` on, a part pulls a ticket whenever a slot is free; off, tickets wait for a hand. Each
+ * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
+ * row's port order is served first, so work in progress (a rework) goes before a new ticket.
+ *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
  * start new work. Taps read last and only report; they never touch an item.
  */
-import { copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
+import { copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Queue, type Station, type Wire } from '../factory';
 import { ITEM_TYPES, QUALITY, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
 import { look } from '../lens';
 import type { ModelRow } from '../part';
 import { ROLL, roll } from '../roll';
 import { meets } from '../route';
 import type { System } from '../system';
+import { DISPATCH, TEMPLATE } from '../trigger';
 import { emit, type World } from '../world';
 
 /** True when an output with wires still holds items: the line behind it is stalled. */
@@ -41,15 +47,16 @@ interface Tally {
 /**
  * The run: the item that worked in a part with a model comes out as a change whose quality fields
  * are rolled. A ticket becomes a change with the same id on attempt 1; a change worked again is a
- * reroll on the next attempt, with no report. The `run` event carries everything the roll was
- * keyed and capped by.
+ * reroll on the next attempt, helped by the failure report on the attempt before it. The `run`
+ * event carries everything the roll was keyed, capped and lifted by.
  */
 function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
   const item = world.items.get(entry.item);
   if (!item || item.type === 'release') return;
   const attempt = item.type === 'change' ? item.attempt + 1 : 1;
   const { difficulty } = item;
-  const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity });
+  const report = item.type === 'change' ? item.report : null;
+  const quality = roll(world.seed, model, { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report });
   world.items.set(item.id, newChange(item.id, quality, difficulty, attempt));
   const data: Record<string, number | string> = {
     id: item.id,
@@ -59,6 +66,8 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     difficulty,
     effort: entry.effort,
     clarity: entry.clarity,
+    precision: report?.attempt === attempt - 1 ? report.precision : 0,
+    named: report?.attempt === attempt - 1 ? report.fields.join(' ') : '',
   };
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
@@ -217,12 +226,23 @@ function emitScripted(world: World, id: number, station: Station): void {
   station.last = world.t;
 }
 
+/** The first queue, in the row's port order, that holds an item the part may start on: a ticket only while its dispatch is on. */
+function next(station: Station): Queue | undefined {
+  const dispatching = station.settings[DISPATCH.name] !== 0;
+  for (const port of station.row.ports) {
+    if (port.dir !== 'in' || (port.carries === 'ticket' && !dispatching)) continue;
+    const queue = station.queues.get(port.name)!;
+    if (queue.items.length > 0) return queue;
+  }
+}
+
 function start(world: World, id: number, station: Station, tally: Tally): void {
-  const { row, work, queues } = station;
+  const { row, work } = station;
+  const clarity = station.settings[TEMPLATE.name] ?? ROLL.wiredClarity;
   while (work.length < row.capacity) {
-    const queue = [...queues.values()].find(q => q.items.length > 0);
+    const queue = next(station);
     if (!queue) return;
-    const tokens = startWork(world, id, station, queue.items.shift()!, ROLL.wiredClarity);
+    const tokens = startWork(world, id, station, queue.items.shift()!, clarity);
     if (row.role === 'gate') tally.gateCost += tokens;
   }
 }
