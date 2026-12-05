@@ -5,6 +5,7 @@ import { flow } from './flow';
 import { ledger } from './ledger';
 import { market } from './market';
 import { runs } from './runs';
+import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
   deck,
@@ -12,4 +13,5 @@ export const SYSTEMS: readonly AnySystem[] = [
   ledger,
   market,
   runs,
+  tanks,
 ];

@@ -6,6 +6,8 @@ import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
 import { loop } from './loop';
+import { loopStrictLargeTanks } from './loop-strict-large-tanks';
+import { loopStrictSmallTanks } from './loop-strict-small-tanks';
 import { shipFit } from './ship-fit';
 import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
@@ -18,6 +20,8 @@ export const LAYOUTS: readonly Layout[] = [
   gateTwice,
   gateTwoLenses,
   loop,
+  loopStrictLargeTanks,
+  loopStrictSmallTanks,
   shipFit,
   shipMisfit,
   tiers,

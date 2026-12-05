@@ -73,6 +73,8 @@ export interface PartRow {
   readonly precision: number;
   /** Merges the changes it finishes. */
   readonly merges: boolean;
+  /** Discards the items it finishes: work taken off the board, for good. */
+  readonly drops: boolean;
   readonly settings: readonly SettingRow[];
   /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
   readonly scripted: boolean;
@@ -96,6 +98,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     falsePositiveRate: 0,
     precision: 0,
     merges: false,
+    drops: false,
     settings: [],
     scripted: false,
     model: null,
@@ -134,10 +137,10 @@ export function checkRow(row: PartRow): void {
     ports.add(port.name);
   }
   const outs = new Map(row.ports.filter(p => p.dir === 'out').map(p => [p.name, p]));
-  if ((outs.has('failed') || outs.has('gave up')) && !OUTCOMES.every(name => outs.has(name))) {
+  if (outs.has('failed') && !OUTCOMES.every(name => outs.has(name))) {
     bad('a part that can fail has done, failed and gave up ports');
   }
-  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !outs.has('done')) {
+  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !outs.has('done') && !row.drops) {
     bad('a part that takes work has a done port');
   }
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');

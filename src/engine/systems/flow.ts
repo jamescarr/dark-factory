@@ -14,13 +14,18 @@
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
  * row's port order is served first, so work in progress (a rework) goes before a new ticket.
  *
+ * Every pass a part starts on its own drains the item's token tank (see `tank.ts`). An item with
+ * nothing left leaves by the part's `gave up` port; a part that discards what it finishes takes
+ * it off the board. Passes made by hand drain nothing.
+ *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
  * start new work. Taps read last and only report; they never touch an item.
  */
-import { copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Queue, type Station, type Wire } from '../factory';
+import { discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { ITEM_TYPES, QUALITY, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
 import { look } from '../lens';
+import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { ROLL, roll } from '../roll';
 import { meets } from '../route';
@@ -109,18 +114,27 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
       continue;
     }
     work.splice(i, 1);
+    if (row.drops) {
+      discard(world, id, entry.item);
+      continue;
+    }
     if (row.model) run(world, id, row.model, entry);
     const item = world.items.get(entry.item);
     const change = item?.type === 'change' ? item : null;
     const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
     const port = failed ? 'failed' : 'done';
-    station.outlets.get(port)?.items.push(entry.item);
+    const outlet = station.outlets.get(port);
+    outlet?.items.push(entry.item);
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
+    let merged = false;
     if (change && !failed && row.merges && !change.merged) {
+      merged = true;
       change.merged = true;
       tally.merged += 1;
       emit(world, 'item', { op: 'merged', id: change.id, part: id });
     }
+    // Done, or held for the player: what is left of the item's tank goes back to the root.
+    if (merged || outlet?.wires.length === 0) release(world, entry.item);
   }
 }
 
@@ -233,24 +247,42 @@ function emitScripted(world: World, id: number, station: Station): void {
   station.last = world.t;
 }
 
-/** The first queue, in the row's port order, that holds an item the part may start on: a ticket only while its dispatch is on. */
-function next(station: Station): Queue | undefined {
-  const dispatching = station.settings[DISPATCH.name] !== 0;
-  for (const port of station.row.ports) {
-    if (port.dir !== 'in' || (port.carries === 'ticket' && !dispatching)) continue;
-    const queue = station.queues.get(port.name)!;
-    if (queue.items.length > 0) return queue;
-  }
+/** An item that gave up leaves by the part's `gave up` port. When nothing is wired to take it, the player holds it and its tank goes back to the root. */
+function giveUp(world: World, id: number, station: Station, item: number): void {
+  const outlet = station.outlets.get('gave up')!;
+  outlet.items.push(item);
+  world.tanks.gaveUp += 1;
+  emit(world, 'item', { op: 'gave up', id: item, part: id });
+  if (outlet.wires.length === 0) release(world, item);
 }
 
+/**
+ * Starts what the part may: the first queue, in the row's port order, whose head can pay for the
+ * pass (see `budget.ts`), a ticket only while dispatch is on. A head that cannot pay yet waits and
+ * the next queue is tried; a head with nothing left gives up and takes no slot.
+ */
 function start(world: World, id: number, station: Station, tally: Tally): void {
   const { row, work } = station;
   const clarity = station.settings[TEMPLATE.name] ?? ROLL.wiredClarity;
-  while (work.length < row.capacity) {
-    const queue = next(station);
-    if (!queue) return;
-    const tokens = startWork(world, id, station, queue.items.shift()!, clarity);
-    if (row.role === 'gate') tally.gateCost += tokens;
+  const dispatching = station.settings[DISPATCH.name] !== 0;
+  for (let moved = true; moved && work.length < row.capacity; ) {
+    moved = false;
+    for (const port of row.ports) {
+      if (port.dir !== 'in' || (port.carries === 'ticket' && !dispatching)) continue;
+      const queue = station.queues.get(port.name)!;
+      const item = queue.items[0];
+      if (item === undefined) continue;
+      const verdict = pass(world, id, station, item);
+      if (verdict === 'wait') continue;
+      queue.items.shift();
+      if (verdict === 'gave up') giveUp(world, id, station, item);
+      else {
+        const tokens = startWork(world, id, station, item, clarity);
+        if (row.role === 'gate') tally.gateCost += tokens;
+      }
+      moved = true;
+      break;
+    }
   }
 }
 
@@ -259,6 +291,7 @@ export const flow: System<Tally> = {
   tuning: ROLL,
   init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0 }),
   tick(world, tally) {
+    refill(world);
     for (const [id, station] of world.stations) finish(world, id, station, tally);
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {

@@ -1,6 +1,8 @@
 /**
  * The company ledger. The run starts with cash and credits for models, cloud and CI that expire.
- * Every cost event is billed as it happens, credits first, the rest from cash. Rent bills daily for
+ * Every cost event is billed as it happens, credits first, the rest from cash. Funding a token tank
+ * pays for its tokens when the player funds it: the cash leaves then, and later token costs draw on
+ * what was paid before they touch cash. Rent bills daily for
  * each placed part and fixed overhead bills every month, whatever the player does. Revenue lands in
  * cash. The run ends when cash goes below zero. Runway is cash over net monthly burn.
  *
@@ -35,6 +37,8 @@ const WINDOW = CLOCK.daysPerMonth;
 interface Ledger {
   cash: number;
   credits: Record<CreditAccount, number>;
+  /** Tokens paid for by funding a tank, not yet spent. They pay for token costs once the credits are gone. */
+  prepaid: number;
   /** Cash out and in by day, one slot per day of the trailing month. */
   out: number[];
   inn: number[];
@@ -72,6 +76,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
     init: () => ({
       cash: tuning.cash,
       credits: { tokens: tuning.tokenCredit, cloud: tuning.cloudCredit, ci: tuning.ciCredit },
+      prepaid: 0,
       out: new Array<number>(WINDOW).fill(0),
       inn: new Array<number>(WINDOW).fill(0),
       stamp: new Array<number>(WINDOW).fill(-WINDOW),
@@ -103,8 +108,23 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
             state.credits[account] -= used;
             owed -= used;
           }
+          if (account === 'tokens') {
+            const used = Math.min(state.prepaid, owed);
+            state.prepaid -= used;
+            owed -= used;
+          }
           state.cash -= owed;
           state.out[slot(state, dayOf(event.t))]! += owed;
+          if (state.cash < 0) end(world, 'out of cash');
+          break;
+        }
+        case 'tank': {
+          if (event.data.op !== 'fund') break;
+          // Funding a tank pays for its tokens now: the cash leaves, and the tokens are billed to what was paid.
+          const amount = event.data.amount as number;
+          state.cash -= amount;
+          state.prepaid += amount;
+          state.out[slot(state, dayOf(event.t))]! += amount;
           if (state.cash < 0) end(world, 'out of cash');
           break;
         }
@@ -121,6 +141,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
         { key: 'model credits', value: credit('tokens') },
         { key: 'cloud credits', value: credit('cloud') },
         { key: 'ci credits', value: credit('ci') },
+        { key: 'prepaid tokens', value: state.prepaid },
       ];
     },
   };
