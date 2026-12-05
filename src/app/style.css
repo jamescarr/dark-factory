@@ -63,6 +63,95 @@ h1 {
   margin: 0;
 }
 
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.controls {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+button {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 0;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  color: var(--bright);
+  border-color: var(--cyan);
+}
+
+button[aria-pressed='true'] {
+  color: var(--bg);
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 24px;
+}
+
+.clock {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  font-family: var(--caps);
+  color: var(--cyan);
+}
+
+.waiting {
+  color: var(--amber);
+}
+
+.readings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+}
+
+.readings div {
+  display: flex;
+  gap: 8px;
+}
+
+.readings dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.readings dd {
+  margin: 0;
+  color: var(--bright);
+}
+
+.notice {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--amber);
+  color: var(--bright);
+  font-size: 13px;
+}
+
 .stage {
   position: relative;
   flex: 1;
