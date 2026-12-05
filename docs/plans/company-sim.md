@@ -115,7 +115,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the player is one worker with one pair of hands. An act is an input that takes game time; acts queue and run only inside the player's working hours, which are the day's attention budget. Acts are one file each; the first is `write ticket`. A day with no act is a dark day. Hours left and the dark-day streak are readings. Add a `scribe` bot that writes tickets all day.
   *Done when:* more acts than a day holds finish across several days, and a run with no acts counts every day dark.
   *Proof:* `bun run play --days 5 --seed 1` → `dark days in a row: 5`; with `--bot scribe` → `dark days in a row: 0`.
-- [ ] **H2 — Building by hand** (after: 14, 15, 16)
+- [x] **H2 — Building by hand** (after: 14, 15, 16)
   *Change:* the acts that move work: `prompt` (pick a ticket and a worker; the run gets full spec clarity), `read result` (the player's lens: it catches the most and takes the longest), `re-prompt` after a failure, `merge`, `move item`. Lead time splits into time in work and time waiting for the player. Add the layout `one-worker` and a `hand` bot that uses only these acts.
   *Done when:* the `hand` bot ships changes, runs out of hours every day, and spends most of its lead time waiting on itself; its save replays.
   *Proof:* `bun run play --layout one-worker --bot hand --days 10 --seed 1` → `merged:` above 0, `lead time waiting for player:` above 50%, `replay: match`.

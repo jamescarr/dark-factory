@@ -15,7 +15,7 @@
  */
 import { copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { ITEM_TYPES, QUALITY, newChange, type Change, type ItemType, type NewItem, type Quality } from '../item';
-import { look } from '../lens';
+import { look, noted } from '../lens';
 import type { ModelRow } from '../part';
 import { ROLL, roll } from '../roll';
 import { meets } from '../route';
@@ -35,6 +35,7 @@ interface Tally {
   falsePositives: number;
   /** What gates billed for starting work. */
   gateCost: number;
+  /** Changes merged, by a part or by hand. */
   merged: number;
 }
 
@@ -70,12 +71,7 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
   const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate, change);
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
   const before = change.report?.attempt === change.attempt ? change.report : null;
-  const named = new Set([...(before?.fields ?? []), ...seen.fields]);
-  change.report = {
-    attempt: change.attempt,
-    precision: Math.max(before?.precision ?? 0, row.precision),
-    fields: QUALITY.filter(field => named.has(field)),
-  };
+  const named = noted(change, row.precision, seen);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
   if (seen.falsePositive && !before) tally.falsePositives += 1;
   const data: Record<string, number | string | boolean> = {
@@ -83,7 +79,7 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
     id: change.id,
     part: id,
     attempt: change.attempt,
-    precision: change.report.precision,
+    precision: change.report!.precision,
     falsePositive: seen.falsePositive,
   };
   for (const field of QUALITY) data[field] = named.has(field);
@@ -109,7 +105,6 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
     if (change && !failed && row.merges && !change.merged) {
       change.merged = true;
-      tally.merged += 1;
       emit(world, 'item', { op: 'merged', id: change.id, part: id });
     }
   }
@@ -231,6 +226,12 @@ export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
   init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0 }),
+  on(_world, tally, event) {
+    switch (event.kind) {
+      case 'item':
+        if (event.data.op === 'merged') tally.merged += 1;
+    }
+  },
   tick(world, tally) {
     for (const [id, station] of world.stations) finish(world, id, station, tally);
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);

@@ -29,7 +29,7 @@ export interface World {
   /** Taps by id: each reads a part or a wire onto a signal input port. */
   readonly taps: Map<number, Tap>;
   nextTapId: number;
-  /** Every item alive: in a queue, in work or at an output. */
+  /** Every item alive: on the desk, in a queue, in work or at an output. */
   readonly items: Map<number, Item>;
   nextItemId: number;
   /** The player's hands: the queue of acts and the day's working hours. */

@@ -252,9 +252,9 @@ export function copyItem(world: World, of: number, part: number, port: string): 
   return id;
 }
 
-/** Items sitting at an output port nothing is wired to: the player's to move. */
+/** Items the player holds: on the desk, and sitting at an output port nothing is wired to. */
 export function heldForPlayer(world: World): number {
-  let held = 0;
+  let held = world.hand.desk.length;
   for (const station of world.stations.values()) {
     for (const outlet of station.outlets.values()) if (outlet.wires.length === 0) held += outlet.items.length;
   }

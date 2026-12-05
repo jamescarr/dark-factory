@@ -31,3 +31,19 @@ export function look(seed: number, lens: string, catchRates: Quality, falsePosit
   if (fields.length > 0) return { fields, falsePositive: false };
   return { fields, falsePositive: draw(seed, key.flake, change.id, change.attempt) < falsePositiveRate };
 }
+
+/**
+ * Writes what a look saw into the change's failure report for its current attempt: the report
+ * grows by the fields seen and keeps the best precision of those who wrote it. Returns the fields
+ * the report now names.
+ */
+export function noted(change: Change, precision: number, seen: Look): ReadonlySet<QualityField> {
+  const before = change.report?.attempt === change.attempt ? change.report : null;
+  const named = new Set([...(before?.fields ?? []), ...seen.fields]);
+  change.report = {
+    attempt: change.attempt,
+    precision: Math.max(before?.precision ?? 0, precision),
+    fields: QUALITY.filter(field => named.has(field)),
+  };
+  return named;
+}
