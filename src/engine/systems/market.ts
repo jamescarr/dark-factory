@@ -1,10 +1,10 @@
 /**
- * The market. The product is the set of features shipped so far; a change ships when a `merged`
- * item event names it. Each segment is a funnel of people: unaware, aware, signed up, active and
- * paying. Nobody signs up until the product covers every minimum need of the segment, and the
- * people of a segment only move between stages, so paying never passes its size. A day's movement
- * is computed from the stocks the day began with. Subscribers bill monthly as revenue; features
- * cost upkeep every day.
+ * The market. The product is the set of features shipped so far; a change ships when the release
+ * that carries it goes live, never when it merges. Each segment is a funnel of people: unaware,
+ * aware, signed up, active and paying. Nobody signs up until the product covers every minimum
+ * need of the segment, and the people of a segment only move between stages, so paying never
+ * passes its size. A day's movement is computed from the stocks the day began with. Subscribers
+ * bill monthly as revenue; features cost upkeep every day.
  *
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
@@ -104,19 +104,22 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
     }),
     on(world, state, event) {
       switch (event.kind) {
-        case 'item': {
-          if (event.data.op !== 'merged') return;
-          const id = event.data.id as number;
-          const item = world.items.get(id);
-          if (item?.type !== 'change' || state.shipped.has(id)) return;
-          state.shipped.add(id);
-          state.features.push({
-            id,
-            need: item.need,
-            fit: item.quality.fit,
-            quality: item.quality.correctness,
-            upkeep: tuning.upkeepPerMonth * (2 - item.quality.maintainability),
-          });
+        case 'deploy': {
+          if (event.data.op !== 'live') return;
+          // The release is still in the world while its `live` event is handled.
+          const release = world.items.get(event.data.id as number);
+          if (release?.type !== 'release') return;
+          for (const change of release.changes) {
+            if (state.shipped.has(change.id)) continue;
+            state.shipped.add(change.id);
+            state.features.push({
+              id: change.id,
+              need: change.need,
+              fit: change.quality.fit,
+              quality: change.quality.correctness,
+              upkeep: tuning.upkeepPerMonth * (2 - change.quality.maintainability),
+            });
+          }
           refit(state);
         }
       }

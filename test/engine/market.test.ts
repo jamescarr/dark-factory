@@ -3,6 +3,7 @@ import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import { CLOCK } from '../../src/engine/clock';
 import type { Command } from '../../src/engine/input';
+import type { Change } from '../../src/engine/item';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { checkSegment, defectsOf, fitOf, NEEDS, type Feature, type SegmentRow } from '../../src/engine/market';
 import { play } from '../../src/engine/play';
@@ -10,6 +11,7 @@ import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { SEGMENTS } from '../../src/engine/segments';
+import { deploy } from '../../src/engine/systems/deploy';
 import { flow } from '../../src/engine/systems/flow';
 import { MARKET, marketOf, type MarketTuning } from '../../src/engine/systems/market';
 import { emit } from '../../src/engine/world';
@@ -43,7 +45,11 @@ const quick: MarketTuning = {
 };
 
 const rulesOf = (rows: readonly SegmentRow[], tuning: MarketTuning = MARKET) =>
-  makeRules({ parts: [RULES.parts.get('fixture')!], systems: [flow, marketOf(rows, tuning)], acts: [] });
+  makeRules({
+    parts: ['fixture', 'deploy', 'merge', 'production'].map(kind => RULES.parts.get(kind)!),
+    systems: [deploy, flow, marketOf(rows, tuning)],
+    acts: [],
+  });
 
 const read = (run: Run) => Object.fromEntries(readings(run.world).map(r => [r.key, r.value]));
 const events = (run: Run, kind: string) => run.world.log.events.filter(e => e.kind === kind);
@@ -62,8 +68,28 @@ interface Shipped {
   maintainability?: number;
 }
 
-/** Places a fixture that makes one change, which counts as merged unless told otherwise. */
+/** Per run, the deploy part that ships what `ship` makes; a deploy and a production are placed the first time. */
+const depots = new WeakMap<Run, number>();
+
+function depot(run: Run): number {
+  let id = depots.get(run);
+  if (id === undefined) {
+    id = run.world.nextPartId;
+    send(
+      run,
+      { type: 'place', kind: 'deploy', x: 240, y: 0 },
+      { type: 'set', id, setting: 'fires', value: 1 },
+      { type: 'place', kind: 'production', x: 480, y: 0 },
+      { type: 'wire', from: id, fromPort: 'done', to: id + 1, toPort: 'in' },
+    );
+    depots.set(run, id);
+  }
+  return id;
+}
+
+/** Places a fixture that makes one change, which counts as merged unless told otherwise, and sends it to the run's deploy. */
 function ship(run: Run, { need, merged = true, ...quality }: Shipped = {}) {
+  const to = depot(run);
   const id = run.world.nextPartId;
   const set = (setting: string, value: number): Command => ({ type: 'set', id, setting, value });
   send(run, { type: 'place', kind: 'fixture', x: 0, y: id * 160 }, set('item', 1), set('count', 1));
@@ -71,6 +97,7 @@ function ship(run: Run, { need, merged = true, ...quality }: Shipped = {}) {
   if (merged) send(run, set('merged', 1));
   // A fixture's quality settings start at 1, and a setting set to its current value is refused.
   for (const [field, value] of Object.entries(quality)) if (value !== 1) send(run, set(field, value));
+  send(run, { type: 'wire', from: id, fromPort: 'changes', to, toPort: 'in' });
 }
 
 function layoutRun(name: string, rules = RULES, seed = 1): Run {
@@ -94,28 +121,36 @@ describe('the product and the funnel', () => {
     expect(replayMatches).toBe(true);
   });
 
-  test('a change nobody merged is no feature, and one that merged twice counts once', () => {
+  test('a change nobody merged is no feature, and a change in two releases counts once', () => {
     const run = new Run(rulesOf([small], quick), 1);
     ship(run, { need: 0, merged: false });
     runTo(run, 2 * DAY);
     expect(read(run).features).toBe(0);
-    const change = [...run.world.items.values()].find(i => i.type === 'change')!;
-    emit(run.world, 'item', { op: 'merged', id: change.id, part: 1 });
-    emit(run.world, 'item', { op: 'merged', id: change.id, part: 1 });
+    expect(read(run).deploys).toBe(0);
+    const change = [...run.world.items.values()].find((i): i is Change => i.type === 'change')!;
+    for (const id of [900, 901]) {
+      run.world.items.set(id, { id, type: 'release', changes: [change] });
+      emit(run.world, 'deploy', { op: 'live', id, part: 2, changes: 1 });
+    }
     expect(read(run).features).toBe(1);
-    emit(run.world, 'item', { op: 'merged', id: 999, part: 1 });
+    emit(run.world, 'deploy', { op: 'live', id: 999, part: 2, changes: 1 });
     expect(read(run).features).toBe(1);
   });
 
-  test('a change ships when the merge part merges it, and only then', () => {
-    const run = new Run(RULES, 1);
+  test('a change ships when the release that carries it goes live, and not when the merge part merges it', () => {
+    const run = new Run(rulesOf([small], quick), 1);
     ship(run, { need: 0, merged: false });
-    send(run, { type: 'place', kind: 'merge', x: 240, y: 0 }, { type: 'wire', from: 1, fromPort: 'changes', to: 2, toPort: 'in' });
-    runTo(run, 30);
+    const to = depot(run);
+    // The change goes through the merge part instead of straight into the deploy.
+    send(run, { type: 'unwire', id: 2 }, { type: 'place', kind: 'merge', x: 240, y: 0 }, { type: 'wire', from: 3, fromPort: 'changes', to: 4, toPort: 'in' });
+    send(run, { type: 'wire', from: 4, fromPort: 'done', to, toPort: 'in' });
+    while (!events(run, 'item').some(e => e.data.op === 'merged')) run.step();
     expect(read(run).features).toBe(0);
     runTo(run, DAY);
-    expect(read(run).features).toBe(1);
-    expect(read(run).merged).toBe(1);
+    expect(read(run)).toMatchObject({ features: 1, deploys: 1 });
+    const merged = events(run, 'item').find(e => e.data.op === 'merged')!;
+    const live = events(run, 'deploy').find(e => e.data.op === 'live')!;
+    expect(live.t).toBeGreaterThan(merged.t);
   });
 
   test('the need a ticket answers survives the run that turns it into a change', () => {
@@ -333,7 +368,7 @@ describe('segments', () => {
     const needs = (name: string) => {
       const run = layoutRun(name);
       runTo(run, DAY);
-      return [...run.world.items.values()].flatMap(i => (i.type === 'change' && i.need !== undefined ? [i.need] : []));
+      return events(run, 'item').flatMap(e => (e.data.op === 'made' && e.data.type === 'change' && e.data.need !== undefined ? [e.data.need] : []));
     };
     expect(needs('ship-fit')).toEqual([0, 1]);
     expect(needs('ship-misfit')).toEqual([7]);

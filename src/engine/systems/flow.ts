@@ -226,7 +226,8 @@ function emitScripted(world: World, id: number, station: Station): void {
 
 function start(world: World, id: number, station: Station, tally: Tally): void {
   const { row, work, queues } = station;
-  while (work.length < row.capacity) {
+  // A deploying part takes its changes in a deploy, never one at a time.
+  while (!row.deploys && work.length < row.capacity) {
     const queue = [...queues.values()].find(q => q.items.length > 0);
     if (!queue) return;
     const tokens = startWork(world, id, station, queue.items.shift()!, ROLL.wiredClarity);
