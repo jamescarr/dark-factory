@@ -1,0 +1,119 @@
+/**
+ * The words of production and its incidents: what is live, what is known of an open incident, who
+ * has its stage, and what is announced as it happens. Pure: readings in, strings out. It names no
+ * part kind; a part is called by the name the engine gives its row or by its number on the board.
+ */
+import { STAGES } from '../engine/production';
+import type { IncidentReading, NewsReading, Reading } from '../engine/readings';
+import { clockTime, sentence, text } from './format';
+import { refused } from './queue';
+
+/** The act that works an incident's stage. */
+export const RESPOND = 'respond';
+
+/** Placeholder until the balance bullet: how many announcements stay on screen. */
+export const NEWS = { lines: 4 } as const;
+
+export type StageState = 'done' | 'current' | 'to come';
+
+export interface IncidentNote {
+  readonly title: string;
+  /** What is known of the cause: the outside event, the release, or nothing yet. */
+  readonly known: string;
+  /** The five stages in order, each marked. */
+  readonly stages: readonly { readonly name: string; readonly state: StageState }[];
+  readonly who: string;
+  /** `working` when a part or the player is on the stage; `waiting` when it waits for someone. */
+  readonly tone: 'working' | 'waiting';
+  readonly age: string;
+  /** What the Respond button says it would do now, or that it cannot. */
+  readonly respond: string;
+  readonly canRespond: boolean;
+}
+
+function minutes(value: number): string {
+  return `${text(value)} min`;
+}
+
+export function describeIncident(incident: IncidentReading, nameOf: (part: number) => string): IncidentNote {
+  const known =
+    incident.event !== ''
+      ? `${sentence(incident.event)}, ${incident.inForce ? 'in force' : 'over'}`
+      : incident.release > 0
+        ? `Release ${incident.release}, ${incident.changes} ${incident.changes === 1 ? 'change' : 'changes'}`
+        : 'Cause not known';
+  const left = incident.left === null ? '' : minutes(incident.left);
+  let who: string;
+  switch (incident.who) {
+    case 'churn':
+      who = `Found through churn in ${left}`;
+      break;
+    case 'detector':
+      who = `${sentence(incident.by)} finds it in ${left}`;
+      break;
+    case 'part':
+      who = `${nameOf(incident.part)}, ${left} left`;
+      break;
+    case 'hand':
+      who = `You, ${left} left`;
+      break;
+    case 'queued':
+      who = 'You, queued';
+      break;
+    case 'nobody':
+      who = 'Waiting for you';
+  }
+  const canRespond = incident.who === 'nobody';
+  const at = STAGES.indexOf(incident.stage as (typeof STAGES)[number]);
+  return {
+    title: `Incident ${incident.id}`,
+    known,
+    stages: STAGES.map((name, i) => ({ name: sentence(name), state: i < at ? 'done' : i === at ? 'current' : 'to come' })),
+    who,
+    tone: incident.who === 'detector' || incident.who === 'part' || incident.who === 'hand' ? 'working' : 'waiting',
+    age: `Open ${minutes(incident.age)}`,
+    respond: canRespond ? `${sentence(RESPOND)}: incident ${incident.id}, ${incident.stage}, ${minutes(incident.minutes)}` : refused(RESPOND),
+    canRespond,
+  };
+}
+
+export interface NewsNote {
+  readonly when: string;
+  readonly text: string;
+}
+
+/** One announcement, or null for news that is not announced as a line (a release going live is shown as what is live). */
+export function describeNews(news: NewsReading): NewsNote | null {
+  const when = `Day ${text(news.day)} ${clockTime(news.minute)}`;
+  switch (news.what) {
+    case 'landed':
+      return { when, text: `Outside event: ${news.event}. Incident ${news.incident} is open.` };
+    case 'opened':
+      return { when, text: `Incident ${news.incident} is open.` };
+    case 'found':
+      return { when, text: news.by === 'churn' ? `Incident ${news.incident} found through churn.` : `Incident ${news.incident} found by ${news.by}.` };
+    case 'closed':
+      return { when, text: `Incident ${news.incident} closed by ${news.by === 'hand' ? 'you' : news.by} after ${minutes(news.minutes)}.` };
+    case 'live':
+      return null;
+  }
+}
+
+export interface LiveNote {
+  /** `Production up`, `Production down`, or empty when nothing is placed to serve users. */
+  readonly state: string;
+  readonly down: boolean;
+  /** What is live, as readings the readout writes. */
+  readonly facts: readonly Reading[];
+}
+
+/** What production is doing now, and the last release that went live. */
+export function describeLive(production: readonly Reading[], last: NewsReading | null): LiveNote {
+  const state = production.find(r => r.key === 'production')?.value;
+  if (typeof state !== 'string') return { state: '', down: false, facts: [] };
+  const facts: Reading[] = production.filter(r => r.key !== 'production');
+  if (last) {
+    facts.push({ key: 'last release', value: `day ${text(last.day)} ${clockTime(last.minute)}, ${text(last.changes)} ${last.changes === 1 ? 'change' : 'changes'}` });
+  }
+  return { state: `Production ${state}`, down: state === 'down', facts };
+}

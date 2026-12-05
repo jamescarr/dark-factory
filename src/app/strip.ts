@@ -4,13 +4,8 @@
  * with no change; the strip adds the clock's two, and the bank line is a second readout.
  */
 import type { Reading } from '../engine/readings';
+import { clockTime } from './format';
 import { written } from './money';
-
-function clockTime(value: number | string): string {
-  if (typeof value !== 'number') return String(value);
-  const hours = Math.floor(value / 60);
-  return `${String(hours).padStart(2, '0')}:${String(value - hours * 60).padStart(2, '0')}`;
-}
 
 interface Cell {
   key: string;

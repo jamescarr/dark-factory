@@ -4,9 +4,10 @@
  */
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { handReadings } from './hand';
+import { cutter, down, stageMinutes } from './incident';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
-import { STAGES } from './production';
+import { STAGES, type Incident } from './production';
 import { TANK, TANKS } from './tank';
 import type { World } from './world';
 
@@ -316,6 +317,139 @@ export function offerReadings(world: World, waiting: readonly WaitingReading[], 
     }
     const args = tries.find(t => act.accepts(world, t));
     if (args) out.push({ act: act.name, args, minutes: act.minutes(world, args) });
+  }
+  return out;
+}
+
+/** What runs for the users: whether production is up, and the changes that have gone live. Empty when nothing is placed to serve them. */
+export function productionReadings(world: World): Reading[] {
+  let serves = false;
+  for (const station of world.stations.values()) serves ||= station.row.serves;
+  if (!serves) return [];
+  return [
+    { key: 'production', value: down(world) ? 'down' : 'up' },
+    { key: 'changes live', value: world.production.features },
+  ];
+}
+
+/**
+ * Who has an incident's current stage: `churn` finds it when no part cuts detect, `detector` is a
+ * part that does, `part` works a later stage, `hand` is the player (in hand now, or `queued`), and
+ * `nobody` means it waits for a response.
+ */
+export type Who = 'churn' | 'detector' | 'part' | 'hand' | 'queued' | 'nobody';
+
+/** What a player may know of an open incident. Never the change or the quality field behind a defect. */
+export interface IncidentReading {
+  readonly id: number;
+  /** The name of the stage it is in, from `STAGES`. */
+  readonly stage: string;
+  /** The kind of outside event that opened it; empty for a defect that fired. */
+  readonly event: string;
+  /** True while that event's effect is in force. */
+  readonly inForce: boolean;
+  /** The release that carried the fault, and the changes in it: known only once diagnosing is done; 0 before. */
+  readonly release: number;
+  readonly changes: number;
+  /** Minutes since it opened. */
+  readonly age: number;
+  /** Minutes the stage takes as the parts on the board leave it. */
+  readonly minutes: number;
+  readonly who: Who;
+  /** The kind of part named by `who`: the detector or the part working the stage; empty otherwise. */
+  readonly by: string;
+  /** The placed part working the stage; 0 when it is not `part`. */
+  readonly part: number;
+  /** Minutes left on the stage for `churn`, `detector`, `part` and a `hand` act in hand; null when no clock runs on it. */
+  readonly left: number | null;
+}
+
+function whoOf(world: World, incident: Incident, minutes: number): Pick<IncidentReading, 'who' | 'by' | 'part' | 'left'> {
+  if (incident.stage === 0) {
+    const kind = cutter(world, 'detect');
+    return { who: kind === null ? 'churn' : 'detector', by: kind ?? '', part: 0, left: Math.max(0, minutes - (world.t - incident.since)) };
+  }
+  if (incident.responder !== null) {
+    return { who: 'part', by: world.stations.get(incident.responder)?.row.kind ?? '', part: incident.responder, left: Math.max(0, incident.until - world.t) };
+  }
+  const { hand } = world;
+  if (hand.current?.act === 'respond' && hand.current.args.incident === incident.id) return { who: 'hand', by: '', part: 0, left: hand.current.left };
+  if (hand.queue.some(job => job.act === 'respond' && job.args.incident === incident.id)) return { who: 'queued', by: '', part: 0, left: null };
+  return { who: 'nobody', by: '', part: 0, left: null };
+}
+
+/** Every open incident, oldest first. */
+export function incidentReadings(world: World): IncidentReading[] {
+  const out: IncidentReading[] = [];
+  for (const incident of world.production.incidents.values()) {
+    const minutes = stageMinutes(world, incident);
+    const diagnosed = incident.stage > STAGES.indexOf('diagnose');
+    out.push({
+      id: incident.id,
+      stage: STAGES[incident.stage]!,
+      event: incident.outside ?? '',
+      inForce: world.outside.effects.has(incident.id),
+      release: diagnosed && incident.defect ? incident.defect.release : 0,
+      changes: diagnosed && incident.defect ? incident.defect.size : 0,
+      age: world.t - incident.opened,
+      minutes,
+      ...whoOf(world, incident, minutes),
+    });
+  }
+  return out;
+}
+
+/** Something the player is told as it happens: an outside event landing, an incident opening, being found or closing, a release going live. */
+export interface NewsReading {
+  readonly what: 'landed' | 'opened' | 'found' | 'closed' | 'live';
+  /** The incident it is about; 0 for a release. */
+  readonly incident: number;
+  /** The kind of outside event, for `landed`. */
+  readonly event: string;
+  /** The release that went live, for `live`. */
+  readonly release: number;
+  readonly changes: number;
+  /** Who found or closed the incident: `churn`, `hand`, or the kind of the part that did. */
+  readonly by: string;
+  /** Minutes an incident was open, for `closed`. */
+  readonly minutes: number;
+  readonly day: number;
+  readonly minute: number;
+}
+
+/** Everything announced from minute `since` on, oldest first. */
+export function newsReadings(world: World, since: number): NewsReading[] {
+  const events = world.log.events;
+  let from = events.length;
+  while (from > 0 && events[from - 1]!.t >= since) from--;
+  const out: NewsReading[] = [];
+  // The stage that ends an incident is logged just before it closes: it says who closed it.
+  const last = new Map<number, string>();
+  for (let i = from; i < events.length; i++) {
+    const { t, kind, data } = events[i]!;
+    const news = (what: NewsReading['what'], over: Partial<NewsReading>): void => {
+      out.push({ what, incident: 0, event: '', release: 0, changes: 0, by: '', minutes: 0, day: dayOf(t), minute: minuteOfDay(t), ...over });
+    };
+    switch (kind) {
+      case 'incident': {
+        const id = data.id as number;
+        switch (data.op) {
+          case 'opened':
+            if (typeof data.outside === 'string') news('landed', { incident: id, event: data.outside });
+            else news('opened', { incident: id });
+            break;
+          case 'stage':
+            last.set(id, data.by as string);
+            if (data.stage === STAGES[0]) news('found', { incident: id, by: data.by as string });
+            break;
+          case 'closed':
+            news('closed', { incident: id, by: last.get(id) ?? '', minutes: data.minutes as number });
+        }
+        break;
+      }
+      case 'deploy':
+        if (data.op === 'live') news('live', { release: data.id as number, changes: data.changes as number });
+    }
   }
   return out;
 }

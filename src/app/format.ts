@@ -21,3 +21,10 @@ export function tokens(value: number): string {
 export function sentence(name: string): string {
   return `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
+
+/** Minutes into a day as `hh:mm`. */
+export function clockTime(value: number | string): string {
+  if (typeof value !== 'number') return String(value);
+  const hours = Math.floor(value / 60);
+  return `${String(hours).padStart(2, '0')}:${String(value - hours * 60).padStart(2, '0')}`;
+}
