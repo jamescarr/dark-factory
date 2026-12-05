@@ -151,7 +151,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each deck event gets its effect and enters the incident lifecycle. A provider outage stops runs on that provider's `worker` rows until it ends. A bad dependency plants a defect that review on the same model's lens cannot see. A traffic spike multiplies traffic and becomes an outage past production's headroom. An expired certificate takes production down until someone responds. A cost spike bills the ledger. Flaky CI raises the integration suite's false positive rate for a while. Add a `--no-deck` option.
   *Done when:* a run with the deck has more incidents than the same run with `--no-deck`, every kind moves at least one summary line, and an event nobody responds to keeps costing.
   *Proof:* `bun run play --layout live --days 90 --seed 1` prints a larger `incidents:` than the same command with `--no-deck`.
-- [ ] **P3 — Reputation and churn** (after: 23)
+- [x] **P3 — Reputation and churn** (after: 23)
   *Change:* reputation rises slowly with uptime and falls fast with outage minutes. Churn follows reputation after a lag, through the funnel's retention step. Add the layout `live-outage`.
   *Done when:* a long outage costs subscribers weeks later and not the same day, and the recovery takes longer than the fall.
   *Proof:* `bun run play --layout live-outage --days 120 --seed 1` → `subscribers by month:` falling in the month after the outage and not back two months later.
