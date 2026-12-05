@@ -1,4 +1,119 @@
-/** A part is a row. Later bullets add the fields; the kernel only needs the name. */
+/**
+ * A part is a row of numbers and names. The engine reads behavior from the row: ports, capacity,
+ * time, cost and the rest. No code branches on a part's kind.
+ */
+import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type Quality } from './item';
+
+export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
+
+/** An input port. Items queue here; a full queue holds work upstream. */
+export interface InPort {
+  readonly name: string;
+  readonly dir: 'in';
+  readonly carries: Carries;
+  /** Items the queue holds. */
+  readonly queue: number;
+}
+
+export interface OutPort {
+  readonly name: string;
+  readonly dir: 'out';
+  readonly carries: Carries;
+}
+
+export type PortRow = InPort | OutPort;
+
+/** A setting the player may change: a number on a grid. `options` names the values, when it picks one. */
+export interface SettingRow {
+  readonly name: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly value: number;
+  readonly options?: readonly string[];
+}
+
 export interface PartRow {
   readonly kind: string;
+  readonly role: Role;
+  /** In port order: the order a part takes from its queues and pushes from its outputs. */
+  readonly ports: readonly PortRow[];
+  /** Items in work at once. */
+  readonly capacity: number;
+  /** Game minutes an item spends in work. */
+  readonly time: number;
+  /** Billed when an item enters work. */
+  readonly cost: number;
+  /** What `cost` is spent on. */
+  readonly account: string;
+  /** Per month, while the part is placed. */
+  readonly rent: number;
+  /** What the part sees with; parts that share a lens share a draw. */
+  readonly lens: string | null;
+  /** Chance of catching a defect, per quality field. */
+  readonly catchRates: Quality;
+  readonly falsePositiveRate: number;
+  readonly settings: readonly SettingRow[];
+  /** Emits items from its own settings, for headless layouts. Never offered in a palette. */
+  readonly scripted: boolean;
+}
+
+const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
+
+/** A row with every field not given set to its idle value. */
+export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>): PartRow {
+  return {
+    ports: [],
+    capacity: 0,
+    time: 0,
+    cost: 0,
+    account: 'tokens',
+    rent: 0,
+    lens: null,
+    catchRates: NONE,
+    falsePositiveRate: 0,
+    settings: [],
+    scripted: false,
+    ...spec,
+  };
+}
+
+/** True when `value` is on the setting's grid: in range and a whole number of steps from `min`. */
+export function fits(setting: SettingRow, value: number): boolean {
+  if (!Number.isFinite(value) || value < setting.min || value > setting.max) return false;
+  const steps = (value - setting.min) / setting.step;
+  return Math.abs(steps - Math.round(steps)) < 1e-9;
+}
+
+/** Throws when a row cannot be played. Run once for every row when the rules are made. */
+export function checkRow(row: PartRow): void {
+  const bad = (why: string): never => {
+    throw new Error(`part ${row.kind}: ${why}`);
+  };
+  const ports = new Set<string>();
+  for (const port of row.ports) {
+    if (ports.has(port.name)) bad(`two ports named ${port.name}`);
+    ports.add(port.name);
+  }
+  const outs = new Map(row.ports.filter(p => p.dir === 'out').map(p => [p.name, p]));
+  if ((outs.has('failed') || outs.has('gave up')) && !OUTCOMES.every(name => outs.has(name))) {
+    bad('a part that can fail has done, failed and gave up ports');
+  }
+  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !outs.has('done')) {
+    bad('a part that takes work has a done port');
+  }
+  const settings = new Map<string, SettingRow>();
+  for (const setting of row.settings) {
+    if (settings.has(setting.name)) bad(`two settings named ${setting.name}`);
+    settings.set(setting.name, setting);
+    if (!(setting.step > 0) || !fits(setting, setting.value)) bad(`setting ${setting.name} starts off its grid`);
+  }
+  if (row.scripted) {
+    for (const name of ['item', 'every', 'count', ...QUALITY]) {
+      if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
+    }
+    for (const type of ITEM_TYPES) {
+      if (![...outs.values()].some(p => p.carries === type)) bad(`a scripted part has an output that carries ${type}`);
+    }
+  }
 }

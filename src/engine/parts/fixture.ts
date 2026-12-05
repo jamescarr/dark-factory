@@ -1,0 +1,29 @@
+import { ITEM_TYPES } from '../item';
+import { partRow, type SettingRow } from '../part';
+
+const quality = (name: string): SettingRow => ({ name, min: 0, max: 1, step: 0.05, value: 1 });
+
+/**
+ * Emits scripted items from its own settings: `item` picks the type, `every` is the minutes
+ * between items, `count` how many in all, and a change gets the four quality settings. For
+ * headless layouts only; a palette never lists it.
+ */
+export const fixture = partRow({
+  kind: 'fixture',
+  role: 'source',
+  scripted: true,
+  ports: [
+    { name: 'tickets', dir: 'out', carries: 'ticket' },
+    { name: 'changes', dir: 'out', carries: 'change' },
+    { name: 'releases', dir: 'out', carries: 'release' },
+  ],
+  settings: [
+    { name: 'item', min: 0, max: ITEM_TYPES.length - 1, step: 1, value: 0, options: ITEM_TYPES },
+    { name: 'every', min: 1, max: 1440, step: 1, value: 60 },
+    { name: 'count', min: 0, max: 10000, step: 1, value: 12 },
+    quality('correctness'),
+    quality('fit'),
+    quality('operability'),
+    quality('maintainability'),
+  ],
+});

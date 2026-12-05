@@ -1,12 +1,12 @@
 /** A small rules set for kernel tests: one part row, two drawing systems, one act. Numbers only. */
 import type { Act } from '../../src/engine/act';
 import { draw, drawKey } from '../../src/engine/draw';
-import type { PartRow } from '../../src/engine/part';
+import { partRow, type PartRow } from '../../src/engine/part';
 import { cost, revenue } from '../../src/engine/money';
 import { makeRules } from '../../src/engine/rules';
 import type { AnySystem, System } from '../../src/engine/system';
 
-export const box: PartRow = { kind: 'box' };
+export const box: PartRow = partRow({ kind: 'box', role: 'worker' });
 
 const NOISE = drawKey('fixture.noise');
 const WIND = drawKey('fixture.wind');
