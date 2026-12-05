@@ -118,6 +118,21 @@ describe('the product and the funnel', () => {
     expect(read(run).merged).toBe(1);
   });
 
+  test('the need a ticket answers survives the run that turns it into a change', () => {
+    const run = new Run(RULES, 1);
+    send(
+      run,
+      { type: 'place', kind: 'worker cheap', x: 0, y: 0 },
+      { type: 'place', kind: 'fixture', x: 0, y: 160 },
+      { type: 'set', id: 2, setting: 'count', value: 1 },
+      { type: 'set', id: 2, setting: 'need', value: 3 },
+      { type: 'wire', from: 2, fromPort: 'tickets', to: 1, toPort: 'tickets' },
+    );
+    runTo(run, DAY);
+    const changes = [...run.world.items.values()].filter(i => i.type === 'change');
+    expect(changes.map(i => i.need)).toEqual([3]);
+  });
+
   test('nobody signs up until every minimum need is covered, then people come', () => {
     const one = new Run(rulesOf([small], quick), 1);
     ship(one, { need: 0 });

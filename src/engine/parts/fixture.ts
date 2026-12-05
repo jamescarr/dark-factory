@@ -33,6 +33,7 @@ export const fixture = partRow({
     quality('fit'),
     quality('operability'),
     quality('maintainability'),
+    { name: 'difficulty', min: 0, max: 1, step: 0.05, value: 0.5 },
     { name: 'need', min: -1, max: NEEDS - 1, step: 1, value: -1 },
     { name: 'merged', min: 0, max: 1, step: 1, value: 0, options: ['no', 'yes'] },
   ],

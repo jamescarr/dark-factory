@@ -3,9 +3,11 @@
  * the items in queues, in work and at outputs. Everything here changes the world only by emitting
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
-import type { Carries, ItemType, Quality } from './item';
-import { QUALITY } from './item';
+import type { Carries, NewItem } from './item';
+import { newChange, QUALITY } from './item';
+import { cost } from './money';
 import { fits, type PartRow } from './part';
+import { EFFORT, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { emit, type World } from './world';
 
@@ -61,7 +63,7 @@ export interface Station {
   readonly row: PartRow;
   readonly settings: Record<string, number>;
   readonly queues: Map<string, Queue>;
-  readonly work: { readonly item: number; readonly until: number }[];
+  readonly work: { readonly item: number; readonly until: number; readonly effort: number; readonly clarity: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -211,23 +213,40 @@ export function load(station: Station): number {
 }
 
 /**
- * A new item, at the end of an output port's line. A change carries its four hidden quality fields
- * and, when it answers one, the need it is for (a hidden number, like the quality fields).
+ * A new item, at the end of an output port's line. A change carries its four hidden quality fields.
+ * A ticket or a change may carry the need it answers, a hidden number like the quality fields.
  */
-export function makeItem(world: World, part: number, port: string, type: ItemType, quality?: Quality, need?: number): number {
+export function makeItem(world: World, part: number, port: string, spec: NewItem): number {
   const id = world.nextItemId++;
-  const data: Record<string, number | string> = { op: 'made', id, type, part, port };
-  if (type === 'change') {
-    const q = quality!;
-    world.items.set(id, { id, type, quality: q, attempt: 1, report: null, merged: false, ...(need === undefined ? {} : { need }) });
-    if (need !== undefined) data.need = need;
-    for (const field of QUALITY) data[field] = q[field];
+  const data: Record<string, number | string> = { op: 'made', id, type: spec.type, part, port };
+  if (spec.type !== 'release') {
+    data.difficulty = spec.difficulty;
+    if (spec.need !== undefined) data.need = spec.need;
+  }
+  if (spec.type === 'change') {
+    world.items.set(id, newChange(id, spec.quality, spec.difficulty, 1, spec.need));
+    for (const field of QUALITY) data[field] = spec.quality[field];
   } else {
-    world.items.set(id, { id, type });
+    world.items.set(id, { id, ...spec });
   }
   world.stations.get(part)!.outlets.get(port)!.items.push(id);
   emit(world, 'item', data);
   return id;
+}
+
+/**
+ * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
+ * effort now. `clarity` is how much of the work was written down for the run: a hand prompt
+ * passes 1, wiring passes `ROLL.wiredClarity`. Returns the tokens billed.
+ */
+export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
+  const { row } = station;
+  const effort = station.settings[EFFORT.name] ?? EFFORT.value;
+  const { minutes, tokens } = terms(row, effort);
+  station.work.push({ item, until: world.t + minutes, effort, clarity });
+  emit(world, 'item', { op: 'started', id: item, part: id });
+  if (tokens > 0) cost(world, row.account, tokens, row.kind);
+  return tokens;
 }
 
 /** A new item like `of`, with the same type, quality and history, in no line yet. A copy of a change is not merged until it is merged itself. */
