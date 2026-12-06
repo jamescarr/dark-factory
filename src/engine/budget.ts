@@ -8,7 +8,8 @@
 import type { Station } from './factory';
 import { REASONS, type Reason } from './reasons';
 import { EFFORT, terms } from './roll';
-import { isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
+import { holding } from './signal';
+import { FLOOR, isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
 import { emit, type World } from './world';
 
 /** Why a tank cannot be funded: it must be one that exists and the amount above zero. */
@@ -20,6 +21,7 @@ export function fundRefusal(tank: unknown, amount: number): Reason | null {
 /** The player funds a tank from cash. The ledger moves the money when it sees the event. The caller has checked `fundRefusal`. */
 export function fund(world: World, tank: TankName, amount: number): void {
   world.tanks[tank] += amount;
+  if (tank === 'root') world.tanks.filled += amount;
   emit(world, 'tank', { op: 'fund', tank, amount });
 }
 
@@ -37,7 +39,17 @@ function setPart(world: World, id: number, level: number): void {
   else world.tanks.parts.delete(id);
 }
 
-/** Tops every part's tank up to its `tank` setting from the root; what a lowered setting leaves over goes back. */
+/** What a part that gauges the root tank sends: 1 while the root holds less than its `floor` share of what it has been filled with, else 0. */
+export function gauge(world: World, station: Station): number {
+  const floor = station.settings[FLOOR.name] ?? FLOOR.value;
+  return world.tanks.root < floor * world.tanks.filled ? 1 : 0;
+}
+
+/**
+ * Tops every part's tank up to its `tank` setting from the root; what a lowered setting leaves over
+ * goes back. A part whose `hold` input reads 1 or more is not topped up: it starts nothing, so it
+ * draws nothing from the root.
+ */
 export function refill(world: World): void {
   const { tanks } = world;
   for (const [id, station] of world.stations) {
@@ -47,7 +59,7 @@ export function refill(world: World): void {
     if (level > want) {
       tanks.root += level - want;
       setPart(world, id, want);
-    } else if (level < want && tanks.root > 0) {
+    } else if (level < want && tanks.root > 0 && !holding(station)) {
       const take = Math.min(want - level, tanks.root);
       tanks.root -= take;
       setPart(world, id, level + take);

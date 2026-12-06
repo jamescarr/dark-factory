@@ -11,6 +11,7 @@ import { SCENARIOS } from './holdout';
 import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
+import { FLOOR } from './tank';
 import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
@@ -120,6 +121,8 @@ export interface PartRow {
   readonly reports: readonly Group[];
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
+  /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
+  readonly gauges: boolean;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -159,6 +162,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     responds: false,
     reports: [],
     compares: false,
+    gauges: false,
     ...spec,
   };
 }
@@ -296,6 +300,15 @@ export function checkRow(row: PartRow): void {
       if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
         bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
       }
+    }
+  }
+  if (row.gauges) {
+    if (row.ports.length !== 1 || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that gauges the root tank has one signal output and no input');
+    }
+    const own = settings.get(FLOOR.name);
+    if (!own || own.min !== FLOOR.min || own.max !== FLOOR.max || own.step !== FLOOR.step) {
+      bad(`a part that gauges the root tank has a ${FLOOR.name} setting from ${FLOOR.min} to ${FLOOR.max} in steps of ${FLOOR.step}`);
     }
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
