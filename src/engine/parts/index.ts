@@ -24,6 +24,7 @@ import { integrationSuite } from './integration-suite';
 import { join } from './join';
 import { lint } from './lint';
 import { merge } from './merge';
+import { mergeQueue } from './merge-queue';
 import { metrics } from './metrics';
 import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
@@ -70,6 +71,7 @@ export const PARTS: readonly PartRow[] = [
   join,
   lint,
   merge,
+  mergeQueue,
   metrics,
   modelRouter,
   monitoring,

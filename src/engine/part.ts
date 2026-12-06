@@ -234,6 +234,8 @@ export interface PartRow {
    * the player, the questions they post; see `questions.ts`.
    */
   readonly chats: boolean;
+  /** Is sure to catch a conflict between changes, as a correctness defect, in every change it looks at; see `conflict.ts`. */
+  readonly seesConflicts: boolean;
 }
 
 /** True when a part's runs are dice rolls that make a change: it has a model and neither refines nor plans. */
@@ -302,6 +304,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     joins: false,
     connects: false,
     chats: false,
+    seesConflicts: false,
     ...spec,
   };
 }
@@ -392,7 +395,7 @@ export function checkRow(row: PartRow): void {
     if (!(row.perCheck.time >= 0 && row.perCheck.cost >= 0)) bad('a permanent check adds time and cost of at least 0');
   }
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'kind', 'need', 'merged']) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'kind', 'modules', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of SCRIPTED_TYPES) {
@@ -432,6 +435,7 @@ export function checkRow(row: PartRow): void {
   if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
   if (!(row.perGate >= 0) || !Number.isFinite(row.perGate)) bad('perGate is a number of dollars of at least 0');
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
+  if (row.seesConflicts && (row.role !== 'gate' || row.lens === null)) bad('a part that sees conflicts is a gate with a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
   if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);

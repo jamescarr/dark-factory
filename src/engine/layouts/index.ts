@@ -62,6 +62,8 @@ import { unplanned } from './unplanned';
 import { unwired } from './unwired';
 import { vagueTop } from './vague-top';
 import { wideFrontNarrowGate } from './wide-front-narrow-gate';
+import { wideLoop } from './wide-loop';
+import { wideLoopQueued } from './wide-loop-queued';
 
 export const LAYOUTS: readonly Layout[] = [
   advisedCheap,
@@ -126,4 +128,6 @@ export const LAYOUTS: readonly Layout[] = [
   unwired,
   vagueTop,
   wideFrontNarrowGate,
+  wideLoop,
+  wideLoopQueued,
 ];

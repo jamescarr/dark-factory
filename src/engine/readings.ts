@@ -320,6 +320,7 @@ export function itemReadings(world: World, id: number): Reading[] {
     if (item.report?.attempt === item.attempt) out.push({ key: 'failed at', value: item.report.gates?.[0] ?? 0 });
   }
   if (item.type === 'ticket' || item.type === 'change') out.push({ key: 'kind', value: item.kind });
+  if ((item.type === 'ticket' || item.type === 'change') && item.modules !== undefined) out.push({ key: 'modules', value: item.modules });
   if (item.type === 'release') out.push({ key: 'changes', value: item.changes.length });
   if (item.type === 'request') out.push({ key: 'kind', value: item.kind }, { key: 'source', value: item.source }, { key: 'wanted', value: item.wanted }, { key: 'arrived', value: item.arrived });
   const plan = line.items.find(i => i.id === id)?.plan;

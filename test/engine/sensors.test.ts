@@ -45,6 +45,7 @@ const HIDDEN = [
   'bounced while flaky',
   'bugs filed as requests',
   'checks removed',
+  'conflicts merged',
   'cost per good merge',
   'defects past a permanent check',
   'duplicates',

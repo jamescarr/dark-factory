@@ -110,6 +110,10 @@ export interface Change {
   steered?: number;
   /** The plan its ticket was a piece of; absent for a change that came from a ticket nobody planned. */
   plan?: Plan;
+  /** The modules its work adds to the codebase when it merges; set only on debt work (see `conflict.ts`). */
+  modules?: number;
+  /** Hidden. True when this attempt's run collided with other runs in work; its correctness is left defective (see `conflict.ts`). */
+  conflict?: boolean;
 }
 
 /** The changes merged since the last deploy, shipped together. A release holds them until production takes it live. */
@@ -158,6 +162,8 @@ export interface Ticket {
   readonly injected?: boolean;
   /** The plan this ticket is a piece of; absent for a ticket nobody split. */
   readonly plan?: Plan;
+  /** The modules the codebase gains when its change merges: set only on debt work the player (or a layout) said splits it; absent adds none. */
+  readonly modules?: number;
 }
 
 export type Item = Ticket | Change | Release | Request;
@@ -165,7 +171,7 @@ export type Item = Ticket | Change | Release | Request;
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
   | Omit<Ticket, 'id'>
-  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly clarity: number; readonly kind: Kind; readonly need?: number }
+  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly clarity: number; readonly kind: Kind; readonly need?: number; readonly modules?: number }
   | { readonly type: 'release' };
 
 /**

@@ -4,6 +4,7 @@ import { advice } from './advice';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
 import { competitors } from './competitors';
+import { conflicts } from './conflicts';
 import { deck } from './deck';
 import { deploy } from './deploy';
 import { dora } from './dora';
@@ -42,6 +43,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   chaos,
   codebase,
   competitors,
+  conflicts,
   deck,
   deploy,
   dora,
