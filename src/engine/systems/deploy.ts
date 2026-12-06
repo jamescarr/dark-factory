@@ -12,7 +12,7 @@
  */
 import { TRIGGERS, EVERY, FIRES, STRATEGY_TUNING } from '../deploy';
 import { draw, drawKey } from '../draw';
-import { canDeploy, startDeploy, type Station } from '../factory';
+import { canDeploy, changesWaiting, startDeploy, type Station } from '../factory';
 import { released } from '../hand';
 import { crashChance, crashDefects, found, openCrash, redeployed } from '../incident';
 import type { System } from '../system';
@@ -60,6 +60,13 @@ function fire(world: World, id: number, station: Station): void {
   if (due && canDeploy(world, id)) startDeploy(world, id, trigger!);
 }
 
+/** Merged changes waiting at the parts that deploy, for the next release. */
+function waiting(world: World): number {
+  let count = 0;
+  for (const station of world.stations.values()) if (station.row.deploys) count += changesWaiting(world, station).length;
+  return count;
+}
+
 export const deploy: System<Deployed> = {
   name: 'deploy',
   tuning: STRATEGY_TUNING,
@@ -70,10 +77,11 @@ export const deploy: System<Deployed> = {
       else if (station.row.deploys) fire(world, id, station);
     }
   },
-  readings: (_world, state) => [
+  readings: (world, state) => [
     { key: 'deploys', value: state.releases },
     { key: 'deploys failed', value: state.failed },
     { key: 'deploys during a found incident', value: state.during },
+    { key: 'changes waiting', value: waiting(world) },
     { key: 'changes deployed', value: state.changes },
     { key: 'changes per deploy', value: state.releases === 0 ? 0 : Math.round((state.changes / state.releases) * 10) / 10 },
   ],

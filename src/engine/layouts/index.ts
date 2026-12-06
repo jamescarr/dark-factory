@@ -9,6 +9,7 @@ import { fuelStopLayout } from './fuel-stop';
 import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
+import { holdOnBurn } from './hold-on-burn';
 import { live } from './live';
 import { liveAutoscaled } from './live-autoscaled';
 import { liveChaos } from './live-chaos';
@@ -48,6 +49,7 @@ export const LAYOUTS: readonly Layout[] = [
   gateOnce,
   gateTwice,
   gateTwoLenses,
+  holdOnBurn,
   live,
   liveAutoscaled,
   liveChaos,

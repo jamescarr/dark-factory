@@ -11,7 +11,7 @@ import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
 import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
 import { COOLDOWN, HOLD, LEVEL, SCALE, TEST } from './signal';
-import { GROUPS, type Group } from './sight';
+import { GROUPS, signalReading, type Group } from './sight';
 import { EFFORT } from './roll';
 import { FLOOR } from './tank';
 import { TEMPLATE } from './trigger';
@@ -432,6 +432,13 @@ export function checkRow(row: PartRow): void {
     if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that estimates bills tokens for each ticket');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
+  if (row.reports.length > 0) {
+    for (const port of row.ports) {
+      if (port.dir === 'out' && port.carries === 'signal' && signalReading(row, port.name) === null && !row.alerts) {
+        bad(`${port.name} is a signal output of a sensor, so it is named for a reading in a group the sensor reports`);
+      }
+    }
+  }
   if (row.responds) {
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'signal')) bad('a part that responds takes signals');
     if (!(row.capacity >= 1)) bad('a part that responds works at least one incident at a time');

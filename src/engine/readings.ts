@@ -48,6 +48,28 @@ export function readings(world: World): Reading[] {
 
 const NOISE = drawKey('sensor.noise');
 
+/** What a sensor with this `noise` says of a number whose truth was sampled at minute `t`: off by up to `noise` of itself, by a draw keyed by the reading and the minute. */
+export function said(world: World, key: string, truth: number, t: number, noise: number): number {
+  if (!(noise > 0)) return truth;
+  const stray = 1 + noise * (2 * draw(world.seed, NOISE, fingerprint(key), t) - 1);
+  return Number.isInteger(truth) ? Math.round(truth * stray) : truth * stray;
+}
+
+/**
+ * What a sensor with this `lag` and `noise` says of `key` now: the newest sample at least `lag` old,
+ * as `said` roughens it, and the minute it was sampled. Undefined while no sample is old enough, or
+ * the sample holds no such number.
+ */
+export function sensed(world: World, samples: readonly Sample[] | undefined, key: string, lag: number, noise: number): { value: number; t: number } | undefined {
+  for (let i = (samples?.length ?? 0) - 1; i >= 0; i--) {
+    const sample = samples![i]!;
+    if (sample.t > world.t - lag) continue;
+    const truth = sample.values.get(key);
+    return truth === undefined ? undefined : { value: said(world, key, truth, sample.t, noise), t: sample.t };
+  }
+  return undefined;
+}
+
 /**
  * What the player may see of `readings`, in the same order. The always-visible readings and the text
  * readings of a reported group pass through as they are. A number in a reported group is the newest
@@ -75,22 +97,8 @@ export function seenReadings(world: World): Reading[] {
       out.push(reading);
       continue;
     }
-    const samples = state.samples.get(sight);
-    let sample: Sample | undefined;
-    for (let i = (samples?.length ?? 0) - 1; i >= 0; i--) {
-      if (samples![i]!.t <= world.t - how.lag) {
-        sample = samples![i];
-        break;
-      }
-    }
-    const truth = sample?.values.get(reading.key);
-    if (!sample || truth === undefined) continue;
-    let value = truth;
-    if (how.noise > 0) {
-      const stray = 1 + how.noise * (2 * draw(world.seed, NOISE, fingerprint(reading.key), sample.t) - 1);
-      value = Number.isInteger(truth) ? Math.round(truth * stray) : truth * stray;
-    }
-    out.push({ key: reading.key, value, age: world.t - sample.t, noise: how.noise });
+    const heard = sensed(world, state.samples.get(sight), reading.key, how.lag, how.noise);
+    if (heard) out.push({ key: reading.key, value: heard.value, age: world.t - heard.t, noise: how.noise });
   }
   return out;
 }
