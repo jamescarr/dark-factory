@@ -26,6 +26,7 @@
           <button id="speed-16" type="button" aria-pressed="false" title="Key: 3" aria-keyshortcuts="3">16x</button>
         </div>
         <dl id="bank" class="readings bar-readings" aria-label="Always shown"></dl>
+        <button id="news-line" class="news-line" type="button" title="Outside events, newest first" hidden></button>
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
       <div class="work">
@@ -53,6 +54,7 @@
           <div id="side-tabs" class="tabs" role="tablist" aria-label="Panels">
             <button id="tab-queue" type="button" role="tab" aria-selected="true" aria-controls="panel-queue">Queue</button>
             <button id="tab-production" type="button" role="tab" aria-selected="false" aria-controls="panel-production" tabindex="-1">Production</button>
+            <button id="tab-news" type="button" role="tab" aria-selected="false" aria-controls="panel-news" tabindex="-1">News</button>
             <button id="tab-readings" type="button" role="tab" aria-selected="false" aria-controls="panel-readings" tabindex="-1">Readings</button>
             <button id="tab-money" type="button" role="tab" aria-selected="false" aria-controls="panel-money" tabindex="-1">Money</button>
             <button id="tab-score" type="button" role="tab" aria-selected="false" aria-controls="panel-score" tabindex="-1">Score</button>
@@ -63,6 +65,10 @@
           <div id="panel-production" class="panel" role="tabpanel" aria-labelledby="tab-production" hidden>
             <section id="production" class="production" aria-label="Production" tabindex="-1" hidden></section>
             <p class="empty">Nothing serves users yet.</p>
+          </div>
+          <div id="panel-news" class="panel" role="tabpanel" aria-labelledby="tab-news" hidden>
+            <section id="news" class="news-tab" aria-label="News" tabindex="-1" hidden></section>
+            <p class="empty">No outside event has landed.</p>
           </div>
           <div id="panel-readings" class="panel" role="tabpanel" aria-labelledby="tab-readings" hidden>
             <div id="sensor-groups" class="groups"></div>

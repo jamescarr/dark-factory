@@ -53,7 +53,8 @@ export interface FailureReport {
 export interface Change {
   readonly id: number;
   readonly type: 'change';
-  readonly quality: Quality;
+  /** Rolled by each run; a change that waits loses correctness to rot (see `systems/wip.ts`), so the whole record is replaced, never edited. */
+  quality: Quality;
   /** The need it answers, a hidden number like the quality fields; absent when it answers none. */
   readonly need?: number;
   /** How hard the work is, in [0, 1]. A run's result depends on it; a player may not read it. */

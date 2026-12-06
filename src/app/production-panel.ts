@@ -120,6 +120,13 @@ export class ProductionPanel {
     if (this.pending.length > NEWS.lines) this.pending = this.pending.slice(-NEWS.lines);
   }
 
+  /** The row of an open incident, drawn now so it is there to take the focus; null when the incident is not open. */
+  reveal(incident: number): HTMLElement | null {
+    this.shown = '';
+    this.render();
+    return this.rows.get(incident)?.item ?? null;
+  }
+
   /** Draw again when the run, or what was announced, changed. */
   render(): void {
     const stamp = `${this.host.stamp()}|${this.told}`;
@@ -181,6 +188,8 @@ export class ProductionPanel {
 
   private row(id: number): Row {
     const item = element('li');
+    item.id = `${this.root.id}-incident-${id}`;
+    item.tabIndex = -1;
     const title = element('p', undefined, 'title');
     const known = document.createTextNode('');
     const who = document.createTextNode('');
