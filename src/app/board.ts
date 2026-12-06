@@ -8,8 +8,9 @@
  * part's kind. It redraws only when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
-import type { LineReading, StateReading, TankReading } from '../engine/readings';
+import type { ControlReading, LineReading, StateReading, TankReading } from '../engine/readings';
 import { drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
+import { tileLine } from './control';
 import { Flights, type Flying } from './flights';
 import {
   CELL,
@@ -75,6 +76,10 @@ export interface BoardHost {
   tank(part: number): TankReading | null;
   /** What a placed part is doing, or null when no such part is placed. */
   state(part: number): StateReading | null;
+  /** The signals that steer a placed part, or null when no such part is placed. */
+  control(part: number): ControlReading | null;
+  /** What a part is called on screen. */
+  name(part: number): string;
   /** The number a signal wire carries, written with its unit, or null for a wire that carries none. */
   signal(wire: number): string | null;
   /** What an item's tank holds, or null when no part has filled it. */
@@ -143,6 +148,7 @@ const TAKEN_WORD = 'taken';
 /** Port names are written at this zoom and above, and always on the selected part. */
 const LABEL_ZOOM = 0.7;
 const NO_STATES: ReadonlyMap<string, PortState> = new Map();
+const NO_LIT: ReadonlySet<string> = new Set();
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -992,8 +998,8 @@ export class Board {
       drawWire(ctx, route(from, to, [...bodies.values(), { x: carry.at.x, y: carry.at.y, w: PART.w, h: PART.h }]), joined.carries, true, theme, k);
     }
     ctx.globalAlpha = GHOST_ALPHA;
-    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, theme, k);
-    drawPorts(ctx, carry.at, row, link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES, true, theme, k);
+    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, null, theme, k);
+    drawPorts(ctx, carry.at, row, link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES, NO_LIT, true, theme, k);
     ctx.globalAlpha = 1;
   }
 
@@ -1028,8 +1034,9 @@ export class Board {
       // Port names reach past the body, so a part just off screen still draws.
       if (!row || px > far.x + PART.w || py > far.y || px + 2 * PART.w < x || py + PART.h < y) return;
       const selected = id === this.selectedPart;
-      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), this.theme, k);
-      drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, selected || k >= LABEL_ZOOM, this.theme, k);
+      const control = this.host.control(id);
+      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), this.theme, k);
+      drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, selected || k >= LABEL_ZOOM, this.theme, k);
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);
     const dragged = drag && this.host.part(drag.id);

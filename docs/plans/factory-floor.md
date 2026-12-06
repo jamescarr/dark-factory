@@ -90,7 +90,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the Readings tab draws each placed sensor as an instrument: its icon, its readings with units, how old each one is ("as of 2 h ago"), its spread where the sensor is noisy (the row's figure, never the truth) and its bill per month. A signal wire shows its current value at its midpoint. Selecting a sensor lists its signal ports and what each carries.
   *Done when:* with `monitoring` placed, a reading's age on screen matches the sensor's lag, and removing the sensor removes its instrument and its numbers in the same frame.
   *Proof:* PR body shows the Readings tab with two sensors, a signal wire with its value, and the tab after one sensor is removed.
-- [ ] **H1 — Controllers on the floor** (after: 9, 19, 21, 22, 23)
+- [x] **H1 — Controllers on the floor** (after: 9, 19, 21, 22, 23)
   *Change:* a held part shows a hold mark and the word held, and the inspector names what holds it. A router shows which output is live. A controller's tile shows its level and whether its input is over or under it. The inspector offers a keyboard path to wire a signal to a `hold`, `select` or `trigger` port.
   *Done when:* on `?layout=freeze-on-alert` a player sees `deploy` go held when an incident is found and let go when it closes, and builds the same wiring from `?layout=live` with the keyboard alone.
   *Proof:* PR body shows `deploy` held and released, a router switching outputs, and names the keys.

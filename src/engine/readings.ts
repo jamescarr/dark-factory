@@ -15,7 +15,8 @@ import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
-import { compare, holding, triggered } from './signal';
+import { selected } from './route';
+import { HOLD, LEVEL, compare, holding, triggered } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
@@ -308,6 +309,72 @@ export function itemTankReading(world: World, id: number): TankReading | null {
     if (station) size += station.settings[TANK.name] ?? TANKS.item;
   }
   return { level: tank.level, size: Math.max(size, tank.level) };
+}
+
+/** Where a controller's input stands against its level: strictly over, exactly at, or strictly under. */
+export type Side = 'over' | 'at' | 'under';
+
+/** What a controller's tile shows of the number it is fed: the level, and where the input stands against it. */
+export interface LevelReading {
+  readonly level: number;
+  /** The number on its signal input, as the wires and taps into it say it; null while none of them has said anything. */
+  readonly input: number | null;
+  readonly side: Side | null;
+}
+
+/** What a part shows of the signals that steer it. Every number is one the wire into the part carries. */
+export interface ControlReading {
+  /** The parts whose signal wires or taps hold this part, by `hold`, while it is held; empty when it is not held. */
+  readonly heldBy: readonly number[];
+  /** The output a part that switches sends its items out of now (`a` or `b`); null for any other part. */
+  readonly live: 'a' | 'b' | null;
+  /** The level of a part that compares or autoscales; null for any other part. */
+  readonly level: LevelReading | null;
+  /** The signal inputs that read 1 or more now, in port order. */
+  readonly on: readonly string[];
+}
+
+/**
+ * The signals that steer a placed part: what holds it, which output a router has open, and where a
+ * controller's input stands against its level. A signal wire out of a sensor counts only once the
+ * sensor has said something (see `signalValueReading`). Null when no such part is placed.
+ */
+export function controlReading(world: World, id: number): ControlReading | null {
+  const station = world.stations.get(id);
+  if (!station) return null;
+  const { row } = station;
+  const feeding = (port: string): number[] => {
+    const values: number[] = [];
+    for (const wire of world.wires.values()) {
+      if (wire.carries !== 'signal' || wire.to !== id || wire.toPort !== port) continue;
+      const value = signalValueReading(world, wire.id);
+      if (value !== null) values.push(value);
+    }
+    for (const tap of world.taps.values()) if (tap.to === id && tap.toPort === port && tap.sent >= 0) values.push(tap.sent);
+    return values;
+  };
+  const heldBy: number[] = [];
+  if (holding(station)) {
+    for (const wire of world.wires.values()) {
+      if (wire.carries === 'signal' && wire.to === id && wire.toPort === HOLD.name && wire.value >= 1 && !heldBy.includes(wire.from)) heldBy.push(wire.from);
+    }
+    for (const tap of world.taps.values()) {
+      if (tap.to !== id || tap.toPort !== HOLD.name || tap.sent < 1) continue;
+      // A tap on a work wire reads that wire; the part it names is the one the wire leads into.
+      const from = tap.on === 'part' ? tap.target : world.wires.get(tap.target)?.to;
+      if (from !== undefined && !heldBy.includes(from)) heldBy.push(from);
+    }
+  }
+  let level: LevelReading | null = null;
+  if (row.compares || row.autoscales) {
+    const port = row.ports.find(p => p.dir === 'in' && p.carries === 'signal');
+    const values = port ? feeding(port.name) : [];
+    const input = values.length === 0 ? null : Math.max(...values);
+    const at = station.settings[LEVEL.name] ?? LEVEL.value;
+    level = { level: at, input, side: input === null ? null : input > at ? 'over' : input < at ? 'under' : 'at' };
+  }
+  const on = row.ports.filter(p => p.dir === 'in' && p.carries === 'signal' && (station.signals.get(p.name) ?? 0) >= 1).map(p => p.name);
+  return { heldBy, live: row.switches ? selected(station.signals) : null, level, on };
 }
 
 /** What a part is doing, in the words a tile shows. */

@@ -42,7 +42,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, conditionReadings, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, conditionReadings, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { Board, type Grip, type Pointed, type Selection } from './board';
@@ -297,6 +297,7 @@ const inspector = new Inspector(inspectorRoot, {
   setCondition: (id: number, condition: Condition | null) => submit({ type: 'condition', id, condition }),
   aim: port => board.aim(port),
   tank: id => partTankReading(run.world, id),
+  control: id => controlReading(run.world, id),
   carried: (kind, port) => {
     const row = RULES.parts.get(kind);
     return row ? carried(row, port) : '';
@@ -326,6 +327,8 @@ const board: Board = new Board(canvas, {
   lines: limit => lineReadings(run.world, limit),
   tank: id => partTankReading(run.world, id),
   state: id => partStateReading(run.world, id),
+  control: id => controlReading(run.world, id),
+  name: nameOf,
   signal: id => {
     const wire = run.world.wires.get(id);
     const value = signalValueReading(run.world, id);
