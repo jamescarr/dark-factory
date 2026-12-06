@@ -8,6 +8,7 @@ import { drop } from './drop';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
+import { gateway } from './gateway';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
@@ -35,6 +36,7 @@ export const PARTS: readonly PartRow[] = [
   evaluator,
   featureFlags,
   fixture,
+  gateway,
   holdoutScenarios,
   integrationSuite,
   lint,

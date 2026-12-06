@@ -165,7 +165,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `digital twin` (gate on releases, lens `twin`, a high rent and no cost per item): it runs a release against copies of the outside services, so it sees what review cannot: a defect planted by a bad dependency, and operability defects. A release it fails goes back as changes, as `staging` does. Layout `live-twin`. Summary line: `planted defects caught:`.
   *Done when:* on a seed that deals a bad dependency, `live-twin` catches the planted defect before production and `live` does not.
   *Proof:* `bun run play --layout live-twin --days 60 --seed 1` → `planted defects caught:` above 0 and a smaller `incidents:` than `--layout live`.
-- [ ] **A4 — Gateway with fallback** (after: 13)
+- [x] **A4 — Gateway with fallback** (after: 13)
   *Change:* new row `gateway` (controller, with a rent): while it is placed, a run on a worker whose provider is out moves to another provider and goes on, at `premium` times the tokens and a lower reach (both in the row); and a run from an unchanged template bills tokens at a `cache` discount. Layout `live-gateway`. Summary line: `runs on fallback:`.
   *Done when:* on a seed that deals a provider outage, `live-gateway` stalls no run and `live` does; outside an outage it spends fewer tokens for each run than `live`.
   *Proof:* on the first seed from 1 up whose `outside events:` line names a provider outage within 180 days, `bun run play --layout live-gateway --days 180 --seed <n>` → `run minutes stalled: 0` and `runs on fallback:` above 0.
