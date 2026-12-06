@@ -254,8 +254,9 @@ function placeAt(kind: string, x: number, y: number, link: Hookup | null): boole
 /** How much of the canvas the inspector covers, as screen pixels at one edge. */
 function cover(): Inset {
   const none = { left: 0, top: 0, right: 0, bottom: 0 };
-  if (inspectorRoot.hidden) return none;
   const over = inspectorRoot.getBoundingClientRect();
+  // A narrow screen hides the inspector under an open drawer: it covers nothing then.
+  if (over.width === 0) return none;
   const under = canvas.getBoundingClientRect();
   return over.width >= under.width * 0.9
     ? { ...none, bottom: Math.max(0, under.bottom - over.top) }
@@ -442,15 +443,15 @@ const palette = new Palette(
 /** The parts, the queue and the board each have a key that takes the focus there, so a keyboard player does not tab past the rest. */
 const tabs = new Tabs($('side-tabs'));
 const drawers = new Drawers(matchMedia('(max-width: 900px)'), [
-  { toggle: $<HTMLButtonElement>('open-palette'), rail: $('palette') },
-  { toggle: $<HTMLButtonElement>('open-side'), rail: $('side') },
+  { toggle: $<HTMLButtonElement>('open-palette'), rail: $('palette'), enter: () => palette.stop() },
+  { toggle: $<HTMLButtonElement>('open-side'), rail: $('side'), enter: () => document.querySelector<HTMLElement>('#side-tabs [aria-selected="true"]') },
 ]);
 const REGIONS: Readonly<Record<string, { root: string; find: () => HTMLElement | null; heading: string | null }>> = {
   p: {
     root: '#palette',
     find: () => {
       drawers.open($('palette'));
-      return document.querySelector<HTMLElement>('#palette button');
+      return palette.stop();
     },
     heading: '#palette h2',
   },

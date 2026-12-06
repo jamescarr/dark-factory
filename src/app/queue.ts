@@ -10,9 +10,10 @@ import { failedBy, gaveUp } from './items';
 /** The verb a player sees first. */
 export const FIRST_VERB = 'prompt';
 
-/** The word on an act's button: the act's first word, in sentence case. */
-export function verb(act: string): string {
-  return sentence(act.split(' ')[0]!);
+/** The word on an act's button: the act's first word in sentence case, or the whole name when another act of `names` starts with the same word, so no two buttons read alike. */
+export function verb(act: string, names: Iterable<string>): string {
+  const first = act.split(' ')[0]!;
+  return [...names].some(other => other !== act && other.split(' ')[0] === first) ? sentence(act) : sentence(first);
 }
 
 /** The first verb first, then the rest in the order given. */
