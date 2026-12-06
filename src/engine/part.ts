@@ -5,6 +5,7 @@
 import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
+import { RATE } from './chaos';
 import { PROTECTED } from './check';
 import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
@@ -126,6 +127,8 @@ export interface PartRow {
   readonly compares: boolean;
   /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
   readonly gauges: boolean;
+  /** Fires the latent defects in production on purpose, each night at the quietest hour, each at the chance its `rate` setting names; see `chaos.ts`. */
+  readonly provokes: boolean;
   /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
   readonly switches: boolean;
   /**
@@ -174,6 +177,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     reports: [],
     compares: false,
     gauges: false,
+    provokes: false,
     switches: false,
     estimates: null,
     ...spec,
@@ -323,6 +327,13 @@ export function checkRow(row: PartRow): void {
     const own = settings.get(FLOOR.name);
     if (!own || own.min !== FLOOR.min || own.max !== FLOOR.max || own.step !== FLOOR.step) {
       bad(`a part that gauges the root tank has a ${FLOOR.name} setting from ${FLOOR.min} to ${FLOOR.max} in steps of ${FLOOR.step}`);
+    }
+  }
+  if (row.provokes) {
+    if (row.ports.length !== 0) bad('a part that provokes has no ports');
+    const own = settings.get(RATE.name);
+    if (!own || own.min !== RATE.min || own.max !== RATE.max || own.step !== RATE.step) {
+      bad(`a part that provokes has a ${RATE.name} setting from ${RATE.min} to ${RATE.max} in steps of ${RATE.step}`);
     }
   }
   if (row.switches) {
