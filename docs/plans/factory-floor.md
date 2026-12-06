@@ -54,7 +54,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### UI track: one bullet at a time
 
-- [ ] **F1 — The floor fills the window**
+- [x] **F1 — The floor fills the window**
   *Change:* `src/app/index.html`, `src/app/style.css` and the panel modules. The page is exactly one viewport high. A top bar, one line, holds the clock, the speed controls and what is always shown (balance, hours left, dark days, what waits). A left rail holds the parts and scrolls inside itself. A right rail shows one panel at a time behind tabs: Queue, Production, Readings, Money (price and fund), Score. The production panel and the sensor readings move into that rail. The board takes the rest. At 390 px the two rails become bottom drawers, closed at first. The region keys (`P`, `Q`) keep working.
   *Done when:* at 1440 by 900 on `?layout=prompt-deploy-monitored` with `analytics`, `metrics` and `cost meter` also placed, the page does not scroll and the board covers at least 60% of the viewport; every part button is reachable by wheel and by Tab.
   *Proof:* PR body has that board at 1440 px and 390 px, and the pasted values of `document.documentElement.scrollHeight`, `innerHeight` and the canvas's width and height.
