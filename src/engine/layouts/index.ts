@@ -11,6 +11,7 @@ import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
 import { live } from './live';
 import { liveAutoscaled } from './live-autoscaled';
+import { liveGateway } from './live-gateway';
 import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
 import { livePostmortem } from './live-postmortem';
@@ -47,6 +48,7 @@ export const LAYOUTS: readonly Layout[] = [
   gateTwoLenses,
   live,
   liveAutoscaled,
+  liveGateway,
   liveInstrumented,
   liveOutage,
   livePostmortem,

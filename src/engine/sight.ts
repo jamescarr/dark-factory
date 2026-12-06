@@ -104,6 +104,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'routed': 'delivery',
   'run minutes stalled': 'health',
   'runs': 'delivery',
+  'runs on fallback': 'health',
   'runway': 'spend',
   'scale costs': 'spend',
   'sensor cost': 'spend',
