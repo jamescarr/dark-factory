@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const costMeter = partRow({
   kind: 'cost meter',
   role: 'sensor',
+  icon: 'cost-meter',
+  says: 'Reads the money going out: cost, burn, runway and tanks.',
   rent: 30,
   reports: ['spend'],
 });

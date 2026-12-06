@@ -5,6 +5,8 @@ import { partRow, passPorts } from '../part';
 export const unitTests = partRow({
   kind: 'unit tests',
   role: 'gate',
+  icon: 'unit-tests',
+  says: 'Checks a change for logic faults, quickly and cheaply.',
   ports: passPorts('change', 4, true),
   capacity: 1,
   time: 5,

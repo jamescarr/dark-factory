@@ -9,6 +9,8 @@ import { partRow } from '../part';
 export const staging = partRow({
   kind: 'staging',
   role: 'gate',
+  icon: 'staging',
+  says: 'Runs a release in a copy of production before it goes live.',
   ports: [
     { name: 'in', dir: 'in', carries: 'release', queue: 4 },
     { name: 'done', dir: 'out', carries: 'release' },

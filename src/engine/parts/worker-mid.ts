@@ -7,6 +7,8 @@ import { DISPATCH, TEMPLATE } from '../trigger';
 export const workerMid = partRow({
   kind: 'worker mid',
   role: 'worker',
+  icon: 'worker-mid',
+  says: 'A middle model tier: steadier than cheap, cheaper than top.',
   ports: [
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
