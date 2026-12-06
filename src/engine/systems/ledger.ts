@@ -38,13 +38,15 @@ const isCreditAccount = (account: unknown): account is CreditAccount =>
   typeof account === 'string' && Object.hasOwn(CREDIT_ACCOUNTS, account);
 
 const WINDOW = CLOCK.daysPerMonth;
+/** One slot more than the window: a bill landing on the day after the last one billed must not reuse a day still in the window. */
+const SLOTS = WINDOW + 1;
 
 interface Ledger {
   cash: number;
   credits: Record<CreditAccount, number>;
   /** Tokens paid for by funding a tank, not yet spent. They pay for token costs once the credits are gone. */
   prepaid: number;
-  /** Cash out and in by day, one slot per day of the trailing month. */
+  /** Cash out and in by day, one slot per day of the trailing month and one spare. */
   out: number[];
   inn: number[];
   stamp: number[];
@@ -55,7 +57,7 @@ interface Ledger {
 }
 
 function slot(state: Ledger, day: number): number {
-  const i = day % WINDOW;
+  const i = day % SLOTS;
   if (state.stamp[i] !== day) {
     state.stamp[i] = day;
     state.out[i] = 0;
@@ -68,8 +70,8 @@ function slot(state: Ledger, day: number): number {
 function month(state: Ledger, last: number): { out: number; inn: number } {
   let out = 0;
   let inn = 0;
-  for (let i = 0; i < WINDOW; i++) {
-    if (state.stamp[i]! > last - WINDOW) {
+  for (let i = 0; i < SLOTS; i++) {
+    if (state.stamp[i]! > last - WINDOW && state.stamp[i]! <= last) {
       out += state.out[i]!;
       inn += state.inn[i]!;
     }
@@ -120,9 +122,9 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       cash: tuning.cash,
       credits: { tokens: tuning.tokenCredit, cloud: tuning.cloudCredit, ci: tuning.ciCredit },
       prepaid: 0,
-      out: new Array<number>(WINDOW).fill(0),
-      inn: new Array<number>(WINDOW).fill(0),
-      stamp: new Array<number>(WINDOW).fill(-WINDOW),
+      out: new Array<number>(SLOTS).fill(0),
+      inn: new Array<number>(SLOTS).fill(0),
+      stamp: new Array<number>(SLOTS).fill(-SLOTS),
       months: [],
       earned: [],
     }),
