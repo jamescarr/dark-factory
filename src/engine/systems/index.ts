@@ -18,6 +18,7 @@ import { response } from './response';
 import { routing } from './routing';
 import { runs } from './runs';
 import { scale } from './scale';
+import { sensors } from './sensors';
 import { signals } from './signals';
 import { tanks } from './tanks';
 
@@ -40,6 +41,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   routing,
   runs,
   scale,
+  sensors,
   signals,
   tanks,
 ];

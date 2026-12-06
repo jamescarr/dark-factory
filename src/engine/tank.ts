@@ -4,7 +4,9 @@
  * the root. An item holds a tank under the parts it has been through: its first pass through a part
  * fills it from that part's tank (or, in a part with no tank of its own, from the root, once). Every
  * automated pass drains the item's tank; an item whose tank is empty leaves by `gave up`. The reserve
- * tank is held back for incident response and no flow draws on it.
+ * tank is held back for incident response and no flow draws on it. A part held by a signal is not
+ * topped up. A `fuel stop` gauges the root against its `floor` share of what the root has been filled
+ * with, and tells the parts wired to it to stop before the root is dry.
  *
  * Pure numbers and records: the mechanics are in `budget.ts`.
  */
@@ -23,6 +25,12 @@ export const TANKS = {
 /** The setting of a part that holds a tank: how many tokens the part keeps topped up from the root. */
 export const TANK: SettingRow = { name: 'tank', min: 0, max: 5000, step: 5, value: 40 };
 
+/**
+ * The setting of a part that gauges the root tank: the share of what the root has been filled with
+ * (the start and every fund since) under which the part's output reads 1.
+ */
+export const FLOOR: SettingRow = { name: 'floor', min: 0.02, max: 0.5, step: 0.01, value: 0.1 };
+
 /** The tanks a player funds. */
 export const TANK_NAMES = ['root', 'reserve'] as const;
 export type TankName = (typeof TANK_NAMES)[number];
@@ -40,6 +48,8 @@ export interface ItemTank {
 
 export interface Tanks {
   root: number;
+  /** Everything the root has been filled with: the start and every fund since. */
+  filled: number;
   reserve: number;
   /** Tokens in each part's tank, by part id; a part with nothing in it has no entry. */
   readonly parts: Map<number, number>;
@@ -51,5 +61,5 @@ export interface Tanks {
 }
 
 export function newTanks(): Tanks {
-  return { root: TANKS.start, reserve: 0, parts: new Map(), items: new Map(), spent: 0, gaveUp: 0 };
+  return { root: TANKS.start, filled: TANKS.start, reserve: 0, parts: new Map(), items: new Map(), spent: 0, gaveUp: 0 };
 }

@@ -5,11 +5,13 @@ import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
 import { fanInTurn } from './fan-in-turn';
 import { freezeOnAlert } from './freeze-on-alert';
+import { fuelStopLayout } from './fuel-stop';
 import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
 import { live } from './live';
 import { liveAutoscaled } from './live-autoscaled';
+import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
 import { livePostmortem } from './live-postmortem';
 import { liveResponder } from './live-responder';
@@ -39,11 +41,13 @@ export const LAYOUTS: readonly Layout[] = [
   empty,
   fanInTurn,
   freezeOnAlert,
+  fuelStopLayout,
   gateOnce,
   gateTwice,
   gateTwoLenses,
   live,
   liveAutoscaled,
+  liveInstrumented,
   liveOutage,
   livePostmortem,
   liveResponder,

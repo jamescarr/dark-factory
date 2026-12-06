@@ -71,6 +71,20 @@ describe('the registry', () => {
     expect(pips).toEqual([1, 2, 3]);
   });
 
+  test('each part the I2 table names has an icon of its own, named as its row says', () => {
+    const named = [
+      'analytics', 'cost meter', 'deploy', 'drop', 'feature flags', 'fixture', 'integration suite', 'lint', 'merge',
+      'metrics', 'monitoring', 'postmortem', 'production', 'responder', 'review', 'rollback', 'staging', 'unit tests',
+    ];
+    const rows = PARTS.filter(row => named.includes(row.kind));
+    expect(rows.map(row => row.kind).sort()).toEqual([...named].sort());
+    for (const row of rows) {
+      expect(row.icon).toBe(row.kind.replace(/ /g, '-'));
+      expect(onRoleIcon(row)).toBe(false);
+    }
+    expect(new Set(rows.map(row => iconFor(row).d)).size).toBe(rows.length);
+  });
+
   test('the five roles have five different icons', () => {
     expect(new Set(Object.values(ROLE_ICONS).map(icon => icon.d)).size).toBe(5);
   });
