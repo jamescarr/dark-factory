@@ -1,5 +1,7 @@
 /** Headless layouts, one line per entry, sorted by name. */
 import type { Layout } from '../layout';
+import { autoRollback } from './auto-rollback';
+import { budgetFreeze } from './budget-freeze';
 import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
@@ -42,6 +44,8 @@ import { twoStrikes } from './two-strikes';
 import { unwired } from './unwired';
 
 export const LAYOUTS: readonly Layout[] = [
+  autoRollback,
+  budgetFreeze,
   deployEvery2Days,
   deployNightly,
   empty,
