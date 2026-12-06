@@ -14,6 +14,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 - Before every push: `bun run check && bun test && bun run build`.
 - The PR body shows each Proof command with its output pasted. UI bullets add what `docs/product/taste.md` asks for under "Review by demo".
+- A UI bullet pushes its screenshots as PNG files to a branch `shots/factory-growth-<bullet>` that is never merged, and shows each in the PR body as `<img src="https://github.com/jamescarr/dark-factory/blob/shots/factory-growth-<bullet>/<file>.png?raw=true">`. A screenshot described in words, or committed to `main`, has not been shown.
 - If a Proof line cannot print as written because another bullet named something differently, or because seed 1 does not deal the event it needs, print the nearest honest line (for an event, the first seed from 1 up that deals it) and say what changed. Never special-case a layout, a bot or a seed.
 
 ### Scope
