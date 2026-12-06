@@ -10,6 +10,13 @@
  * change it finishes merged, once. A part with a lens that takes releases looks at each change in a
  * release it finishes and pulls the ones it catches back out (see `inspect`).
  *
+ * A gate with a model and a `rounds` setting reworks what it fails (see `rework.ts`). Its first
+ * look is at the change as the worker left it; a change it fails with rounds left goes to the head
+ * of its own queue and is worked again, which rolls the change on the next attempt, helped by the
+ * report it just wrote, and is looked at again. Each round pays tokens from the item's tank like
+ * any pass, so a tank that runs dry gives the item up. A round that passes leaves by `done`; the
+ * last round that fails leaves by `failed`.
+ *
  * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
  * `dispatch` on, a part pulls a ticket whenever a slot is free; off, tickets wait for a hand. Each
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
@@ -33,6 +40,7 @@ import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
+import { ROUNDS } from '../rework';
 import { meets } from '../route';
 import { holding } from '../signal';
 import type { System } from '../system';
@@ -66,6 +74,8 @@ interface Tally {
   burned: number;
   /** Defects of a class with a permanent check that passed a part that runs them. */
   past: number;
+  /** Looks made by gates that rework: one for each round of each change. */
+  rounds: number;
   /** Minutes parts were held by their `hold` input, summed over parts. */
   held: number;
 }
@@ -232,7 +242,8 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
       discard(world, id, entry.item);
       continue;
     }
-    if (row.model) run(world, id, row.model, entry);
+    // A gate with a model looks at the change as it came, and works it again only in the rounds after the first.
+    if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry);
     const item = world.items.get(entry.item);
     if (item?.type === 'release' && row.lens !== null && station.outlets.has('failed')) {
       inspect(world, id, station, item, tally);
@@ -240,6 +251,15 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     }
     const change = item?.type === 'change' ? item : null;
     const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
+    const rounds = station.settings[ROUNDS.name];
+    if (rounds !== undefined && change) tally.rounds += 1;
+    if (failed && rounds !== undefined && entry.round < rounds) {
+      station.rounds.set(entry.item, entry.round + 1);
+      station.queues.get('in')!.items.unshift(entry.item);
+      emit(world, 'item', { op: 'round', id: entry.item, part: id, round: entry.round + 1 });
+      continue;
+    }
+    station.rounds.delete(entry.item);
     const port = failed ? 'failed' : 'done';
     const outlet = station.outlets.get(port);
     outlet?.items.push(entry.item);
@@ -371,6 +391,7 @@ function emitScripted(world: World, id: number, station: Station): void {
 /** An item that gave up leaves by the part's `gave up` port. When nothing is wired to take it, the player holds it and its tank goes back to the root. */
 function giveUp(world: World, id: number, station: Station, item: number): void {
   const outlet = station.outlets.get('gave up')!;
+  station.rounds.delete(item);
   outlet.items.push(item);
   world.tanks.gaveUp += 1;
   emit(world, 'item', { op: 'gave up', id: item, part: id });
@@ -411,7 +432,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0 }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
@@ -447,6 +468,7 @@ export const flow: System<Tally> = {
     { key: 'removals blocked', value: tally.blocked },
     { key: 'tokens burned by false positives', value: tally.burned },
     { key: 'defects past a permanent check', value: tally.past },
+    { key: 'evaluator rounds', value: tally.rounds },
     { key: 'caught by holdout', value: tally.holdout },
     { key: 'planted defects caught', value: tally.planted },
     { key: 'minutes held', value: tally.held },

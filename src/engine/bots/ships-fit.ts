@@ -46,7 +46,7 @@ function find(world: World, has: (kind: string) => boolean): number {
 
 /** The loop: dispatch, verify (unit tests, then review), rework, merge, deploy on a schedule, and a responder fed by monitoring. */
 function build(world: World): Command[] {
-  const worker = find(world, kind => world.rules.parts.get(kind)!.model !== null);
+  const worker = find(world, kind => world.rules.parts.get(kind)!.role === 'worker');
   const deploy = find(world, kind => world.rules.parts.get(kind)!.deploys);
   const production = find(world, kind => world.rules.parts.get(kind)!.serves);
   const first = world.nextPartId;

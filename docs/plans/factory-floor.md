@@ -157,7 +157,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `holdout scenarios` (gate, lens `holdout`): a gate on changes whose checks the worker's run never sees, so the removed-check flag never applies to this lens and its draw is shared with no other gate. Its catch rates on correctness and fit start low and rise one step with each `write scenario` act (a new act that takes the player's time), up to a cap. Layout `loop-holdout`: `loop-unprotected` with this gate before `merge`. Summary line: `caught by holdout:`.
   *Done when:* changes whose checks were removed are still caught by this gate, and ten `write scenario` acts raise what it catches.
   *Proof:* `bun run play --layout loop-holdout --days 30 --seed 1` → `caught by holdout:` above 0 and `checks removed:` above 0.
-- [ ] **A2 — Evaluator: a gate that reworks** (after: 13)
+- [x] **A2 — Evaluator: a gate that reworks** (after: 13)
   *Change:* new row `evaluator` (gate with a model, lens `evaluator`): when it fails a change it reworks the change itself and looks again, up to its `rounds` setting (1 to 5), drawing the item's tank each round. Out of `done` when a round passes, `failed` when the rounds are spent, `gave up` when the tank is. Layout `loop-evaluator`: `loop` with the gate and its rework wire replaced by one `evaluator`. Summary line: `evaluator rounds:`.
   *Done when:* `loop-evaluator` merges with no rework wire and no acts, at more tokens for each merged change than `loop`.
   *Proof:* `bun run play --layout loop-evaluator --days 10 --seed 1` → `evaluator rounds:` above `merged:` and `acts: 0`.

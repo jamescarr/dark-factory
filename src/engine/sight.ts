@@ -51,6 +51,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'deploys failed': 'health',
   'ended': 'always',
   'effects in force': 'health',
+  'evaluator rounds': 'delivery',
   'false positives': 'never',
   'features': 'market',
   'first month in profit': 'spend',

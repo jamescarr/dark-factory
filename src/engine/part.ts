@@ -6,6 +6,7 @@ import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { PROTECTED } from './check';
+import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
 import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
@@ -224,6 +225,13 @@ export function checkRow(row: PartRow): void {
     if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${PROTECTED.name} setting`);
     if (protectedPaths.min !== PROTECTED.min || protectedPaths.max !== PROTECTED.max || protectedPaths.step !== PROTECTED.step) {
       bad(`${PROTECTED.name} runs from ${PROTECTED.min} to ${PROTECTED.max} in steps of ${PROTECTED.step}`);
+    }
+  }
+  const rounds = settings.get(ROUNDS.name);
+  if (rounds) {
+    if (row.role !== 'gate' || row.lens === null || row.model === null) bad(`only a gate with a lens and a model has a ${ROUNDS.name} setting`);
+    if (rounds.min !== ROUNDS.min || rounds.max !== ROUNDS.max || rounds.step !== ROUNDS.step) {
+      bad(`${ROUNDS.name} runs from ${ROUNDS.min} to ${ROUNDS.max} in steps of ${ROUNDS.step}`);
     }
   }
   const scenarios = settings.get(SCENARIOS.name);
