@@ -6,6 +6,7 @@
 import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
 import { contextFor } from './codebase';
+import { burdenFor } from './debt';
 import { STRATEGY, strategyOf } from './deploy';
 import { gatewayOf, priceOf } from './gateway';
 import type { Carries, Change, NewItem } from './item';
@@ -78,8 +79,9 @@ export interface Station {
    * `reach` is the share of its model's reach the run keeps: 1 at its own provider, less once a gateway has moved it.
    * `advice` is the reach the advisor wired to the worker sent when the run started: 0 with none.
    * `context` is what the run carries of the codebase when it began; 0 for a part without a model.
+   * `burden` is what debt adds to the price of the run, as a multiple of the price with none; 1 for a part without a model.
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number; readonly burden: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -353,12 +355,13 @@ export function load(station: Station): number {
 }
 
 /**
- * A new item, at the end of an output port's line. A change carries its four hidden quality fields.
+ * A new item, at the end of an output port's line, or in no line yet when `queued` is false: the part
+ * that made it is about to start work on it. A change carries its four hidden quality fields.
  * A ticket or a change may carry the need it answers, a hidden number like the quality fields.
  */
-export function makeItem(world: World, part: number, port: string, spec: NewItem): number {
+export function makeItem(world: World, part: number, port: string, spec: NewItem, queued = true): number {
   const id = world.nextItemId++;
-  const data: Record<string, number | string> = { op: 'made', id, type: spec.type, part, port };
+  const data: Record<string, number | string | boolean> = { op: 'made', id, type: spec.type, part, port };
   if (spec.type !== 'release') {
     data.difficulty = spec.difficulty;
     data.size = spec.size;
@@ -366,6 +369,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
     data.kind = spec.kind;
     if (spec.need !== undefined) data.need = spec.need;
     if (spec.type === 'ticket' && spec.plan) data.plan = spec.plan.id;
+    if (spec.type === 'ticket' && spec.gardened) data.gardened = true;
   }
   if (spec.type === 'change') {
     world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need));
@@ -375,7 +379,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
   } else {
     world.items.set(id, { id, ...spec });
   }
-  world.stations.get(part)!.outlets.get(port)!.items.push(id);
+  if (queued) world.stations.get(part)!.outlets.get(port)!.items.push(id);
   emit(world, 'item', data);
   return id;
 }
@@ -383,7 +387,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 /**
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
  * effort now and, for a part with a model, at the context the codebase gives the run (see
- * `codebase.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
+ * `codebase.ts`) and the burden debt gives it (see `debt.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
  * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
  * the price and the reach of the run (see `gateway.ts`), and an advisor wired to the part bills its
  * own tokens and lifts the run (see `advice.ts`). Returns the tokens the part billed, the advisor's not among them.
@@ -392,11 +396,12 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const { row } = station;
   const effort = effortOf(station.settings);
   const context = contextFor(world, row);
-  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context, sizeOf(world.items.get(item)));
+  const burden = burdenFor(world, row);
+  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context, sizeOf(world.items.get(item)), burden);
   const price = priceOf(world, station, own ? clarity : null);
   const tokens = base * price.rate;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context, burden });
   emit(world, 'item', { op: 'started', id: item, part: id, tokens });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
   for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);

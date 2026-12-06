@@ -9,6 +9,7 @@ import { chatConnector } from './chat-connector';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
+import { docGardener } from './doc-gardener';
 import { drop } from './drop';
 import { errorBudget } from './error-budget';
 import { evalSuite } from './eval-suite';
@@ -55,6 +56,7 @@ export const PARTS: readonly PartRow[] = [
   costMeter,
   deploy,
   digitalTwin,
+  docGardener,
   drop,
   errorBudget,
   evalSuite,
