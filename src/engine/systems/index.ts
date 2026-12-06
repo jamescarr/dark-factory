@@ -1,6 +1,7 @@
 /** Systems in tick order, one line per entry, sorted by name. */
 import type { AnySystem } from '../system';
 import { advice } from './advice';
+import { backlog } from './backlog';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
 import { competitors } from './competitors';
@@ -41,6 +42,7 @@ import { work } from './work';
 
 export const SYSTEMS: readonly AnySystem[] = [
   advice,
+  backlog,
   chaos,
   codebase,
   competitors,
