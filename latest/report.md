@@ -1,50 +1,47 @@
-# Playtest: commit 1eda1b7e, 35 of 42 plan bullets merged
+# Playtest: commit 896ce8ff, 40 of 42 plan bullets merged
 
-## How I ran it
-`bun install --frozen-lockfile`; `bun src/app/index.html --port 4335` (new app exists) -> http://localhost:4335/?seed=1. Headless WebKit tab, 1440x900. Pointer, keyboard, no state edits. Server stopped at the end. Browser console errors: none.
+## How it ran
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4340` (the `dev` script) at http://localhost:4340/?seed=1; headless WebKit, 1440x900. Server stopped at the end. Played about 14 game days in one run, mostly at 16x.
 
 ## Screenshots
-- 01-opening-1440.png: empty board, one hint line "First move: place a worker.", parts palette, queue panel, balance $40,000, runway ∞.
-- 02-worker-placed-1440.png: a worker mid placed; balance $36,000, burn $4,000 a month, runway 9 months.
-- 03-first-merge-1440.png: change 2 merged (waiting list shows "Change 2, merged"), day 2.
-- 04-dark-day-counted-1440.png: deploy and production wired, change live; day 6, "Dark days in a row 2 days".
-- 05-incident-1440.png: day 22, two incidents (bad dependency, flaky ci) with Detect/Diagnose/Mitigate/Fix/Learn stages and Respond buttons.
+- 01-opening-1440.png: empty board, hint "First move: place a worker.", balance $36,000, runway 9 months, queue panel.
+- 02-first-deploy-1440.png: worker, deploy and production wired; Release 3 live, features live 1; production panel.
+- 03-dark-days-money-1440.png: day 11, dark days 2, runway 8.9 months, revenue $0; monitoring, responder, unit tests placed.
+- 04-loop-wired-1440.png: day 14, unit tests gate wired to worker; changes stacked on the worker-to-deploy wire.
+(Only 4 shots: no incident ever appeared.)
 
-## What a player can do
-- Place parts: click palette, click board (also P to parts, Q to queue, B board, F centre).
-- Write a ticket (30 min), Prompt (ticket -> worker), Read result, Re-prompt after a failed read (change 2 showed "failed" after Read, Re-prompt produced a new run), Merge, Deploy (only possible after wiring worker `done` -> deploy `in` by dragging between ports).
-- Wire parts by drag; the wire shows a count (1/20).
-- Clock: 1x/4x/16x/Pause. Money/runway/burn in header; "More readings" expands a large readings grid.
-- Production panel: "Production up", changes live, last release.
-- Incidents appear at day 20 and 21 (same days as the headless run); monitoring "found" them; Respond advanced Incident 1 Diagnose -> done, Mitigate next. Responding reset Dark days to 0.
-- Keyboard-only task done: Q, Tab to "Re-prompt: change 2", Enter queued it.
-- Day counted dark: Dark days in a row rises (18 by day 22) and Score "longest run of dark days" tracks it.
+## What a player can do (observed)
+- Place parts from the palette (click a button; the part lands near board centre, not where I clicked). Select a part and wire through the panel's "Wire from"/"Wire to" selects and buttons; Unwire/Delete exist.
+- Write ticket, Prompt, Read result, Re-prompt, Merge, Deploy all worked via the queue panel. A first change read as "failed"; Re-prompt then Read gave "not read"->"read"; Merge worked even with no merge gate placed; Deploy needed a deploy part wired to production.
+- Production panel appears after a production part is placed (up, features live, release list).
+- Money: balance falls with burn $4,000 a month, runway 9 -> 8.9 months, Fund adds tokens to the root tank.
+- Dark days counter and Score panel update (longest run 2 days).
+- Keyboard: Q focuses the queue; Enter on the focused Prompt started a prompt. Space pauses, 1/2/3 set speed (3 used).
+- Headless: `bun run play --days 30 --seed 1` ran, replay match, digest fc66e08f, "incidents waiting for a hand: 2", score dark days 30, runway Infinity (full output in play-30d-seed1.txt).
 
-## Not reached / missing
-- Revenue stayed $0 and subscribers 0 through day 22 with one change live (price 20, no features beyond 1). I did not write more tickets after the first loop, so I cannot say if revenue starts.
-- I did not finish Mitigate/Fix/Learn, nor place responder/rollback/postmortem, gates, or feature flags.
-- Tickets are not wired into the worker automatically; Write puts a ticket on "Your desk" and Prompt is manual.
-- No win/end screen seen (none expected per taste).
+## Missing / not reached
+- No incident or response appeared in 14 game days, so Respond stayed disabled; I did not see an incident in the UI. (Headless reports 2 incidents waiting.)
+- Revenue stayed $0 and subscribers 0 after a feature went live (More readings: aware 104, visits 15, signed up 0).
+- I did not get a working reviewed loop (gate-fail rework path was only half wired).
 
 ## Bugs and rough edges
-1. Placing production (and an incident) inserts a panel above the board, shifting the board down ~118 px; a second click placed with stale coordinates lands elsewhere (deploy/production/monitoring snapped adjacent at one spot: deploy out port and production in port touch with overlapping labels "drop"/"in"). Repro: place deploy at (900,300), production at (1050,450).
-2. After placing parts the board view scrolls: the worker ended off-left until F pressed; production part is clipped at the board's right edge after F (label "pr", "con").
-3. Action buttons labelled "not possible now" with no reason; clicking Read/Merge with no target selected queues nothing visible except a line "Read result: not possible now".
-4. Clicking Read on "Change 2, not read" first time gave failure outcome revealed at the same time; hard to tell the cause. Re-prompt then took ~hours of game time with nothing shown on the board for it.
-5. Clock speed seemed to vary: day 5 to 10 took ~100 s at 16x while earlier days were ~6 s each. Not measured precisely.
-6. Dark days reached 18 while the only waiting item was Ticket 1 on the desk; nothing prompts the player (fine per taste, noted).
-7. Opening header jumps height by ~118 px when the Production panel appears (layout shift).
+1. Readings leak: "More readings" (click it at any time, even with no sensors placed) shows dozens of raw engine numbers: "planted defects", "latent defects", "hidden defects, hard tickets 0 1 0", "hidden defects, easy tickets", "model credits", etc. Breaks taste Never rules (numbers without a placed sensor; hidden quality).
+2. Palette buttons below the fold: with the page at 900 px high, "Place production" is "outside the viewport"; the page scrolls (scrollHeight 1121). Needed window scroll to reach Controllers.
+3. Layout shift: placing production inserts a full-width Production panel above the board, moving the board down ~120 px; the board shrinks and parts render tiny (labels about 6 px, unreadable).
+4. Clock runs from load: balance dropped before I could act; no pause at the start.
+5. Placed part lands at board centre, ignoring the click point.
+6. Two screenshots captured the page with all text missing (blank boxes) right after a merge; may be a headless WebKit font/repaint artifact, seen twice at 16x.
+7. Changes pile up on the worker->deploy wire (yellow markers) when deploy fires by hand; no cue says what to do.
+8. "Waiting for you" showed "Ticket 1 Your desk" persisting for days after the ticket was consumed by Enter/Prompt in one case.
 
-## Taste breaks
-- "More readings" shows ~60 numbers (hidden defects by tier, lead time in work %, round targets, tank spend...) with only a placed monitoring part that was not wired to anything; taste says every number but the always-on five appears only while a monitor reports it. I had placed monitoring (unwired) before expanding. Labels such as "hidden defects, hard tickets" also come close to showing hidden quality.
-- Part labels in lowercase fragments ("integration suite") fine; "Fund" and others are one verb. No exclamation marks or emoji seen.
-- Timestamp in log "Day 20 01:29 Outside event: bad dependency." fine.
+## Taste notes
+- Layout, colors, square corners and mono type match taste.md. Copy is mostly plain; "Production up"/"Release 3 is live." fine. No exclamation marks or emoji seen.
+- "Nothing waits for you." and the empty-board hint comply.
+- Breaks: bug 1; the parts list and the readings strip are dense text dumps, not instrument-panel readings.
 
-## Headless run
-`bun run play --days 30 --seed 1` (default layout empty, bot idle) output saved in play-30d-seed1.txt: balance 36000, 0 deploys, 30 dark days, 2 incidents open, runway Infinity.
-
-## Addendum: repro for the readings taste break
-1. Open the app with `?seed=1`, place a worker mid, deploy, production and monitoring (monitoring left unwired, as in 04/05).
-2. Click "More readings". About 60 numbers show (cost, acts, acts by name, reworks, tank spend, gave up, hidden defects by tier ...).
-I did not test the same click with no monitor on the board, so I cannot say whether the grid also shows then. The monitoring part was on the board in my run.
-Deploy: it became possible only after wiring worker `done` -> deploy `in` (by drag); I did not try Move or the keyboard "Wire to" control.
+## Corrections after review
+- Scrolling: I reached "Place production" with `window.scrollTo` in a script, not as a player. I did not try P then Tab/Enter or the mouse wheel over the parts panel, so whether a player can reach off-screen parts at 1440x900 is untested. Rough edge 2 only states that the button is below the fold.
+- Tab continuity: the 30 s cell timeout killed the JS worker, not the tab. I reattached with `browser.tab("g")`; the clock read Day 6 17:06 and the run continued (no fresh tab).
+- Blank-text screenshot: seen twice at 16x, not reproduced with a second capture, and an earlier capture lagged the DOM clock (showed 00:09 when the DOM read 00:20). Treat bug 6 as a possible capture artifact, not a confirmed game bug.
+- More readings strings seen with no sensor part placed (exact): "deploy frequency 0.12", "change failure rate 0%", "change lead time 5,701", "latent defects 0", "planted defects 0", "hidden defects, hard tickets 0 1 0", "hidden defects, easy tickets 0 0 0". I did not compare against the panel after placing monitoring; monitoring and a responder were placed before the second look, and the panel text was not re-read after that.
+- 02-first-deploy-1440.png was opened after capture and shows Day 4 09:16, Release 3 live, the stage intended.
