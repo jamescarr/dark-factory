@@ -1,60 +1,49 @@
-# Playtest: commit 34831c9f, 20 of 33 bullets merged
+# Playtest: factory-floor, commit c473166b, 25 of 33 bullets merged
 
 ## How I ran it
-`bun install --frozen-lockfile`; `bun src/app/index.html --port 4320` (same as `bun run dev` plus a port); headless WebKit at 1440x900, `?seed=1`. Pointer and keyboard only. Server stopped afterwards.
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4325` (the `dev` script's command); headless Chromium at 1440x900, `http://localhost:4325/?seed=1`. Pointer and keyboard only, about 4 game days. Server stopped at the end.
+Headless: `bun run play --days 30 --seed 1` (layout empty, bot idle), full 108-line output in `play-30d-seed1.txt`. It reaches 'first incident' (incidents 2, open 2, waiting for a hand 2), balance 36000, burn 4000, 12 of 34 parts unlocked, dark days 0, replay: match. In the UI no incident appeared in about 4 game days.
 
 ## Screenshots
-- 01-opening-1440.png: Day 0, empty board, one hint line "First move: place a worker.", parts shelf left, queue rail right.
-- 02-first-part-placed-1440.png: worker cheap placed (clock has started, 00:24); a dim "unit tests" ghost is the pick-up preview following the pointer.
-- 03-change-waiting-1440.png: worker "waiting", "1 for you" on its done port, Change 2 and Ticket 1 in "Waiting for you".
-- 04-loop-wired-1440.png: worker -> deploy -> production wired, monitoring placed and self-wired to production "scale"; production/monitoring "working" in green.
-- 05-incident-response-1440.png: Day 20, "Incident 1, diagnose" in Waiting for you, Respond taken (In hand "Respond, 70 min left"), the selected incident card is a solid cyan block.
+- 01-opening-1440.png: empty board, hint "First move: place a worker.", parts shelf left, queue panel right, Day 0 00:00.
+- 02-first-part-1440.png: worker cheap placed (idle, tank bar, ports), Prompt and Write ticket enabled.
+- 03-change-awaiting-read-1440.png: worker waiting, "Change 1, not read" on the desk, amber "1 for you".
+- 04-wired-loop-live-1440.png: worker -> deploy -> production wired, production "working", the shelf now shows merge and the gates.
+- 05-day3-monitoring-1440.png: Day 3, monitoring placed, Readings tab shows incidents 0, outage minutes 0, reputation 100%.
 
 ## What a player can do
-- Opening view, place parts (click shelf then board, or Enter on shelf + arrows + Enter), Write ticket, Prompt, Read result (change came back "failed" once, later "merged" after Merge), Merge, Deploy ("Release 3 is live"), wire by hand with the inspector's Wire buttons, ran the clock 16x to Day 13.
-- Keyboard-alone task done: N selects parts, arrows move the selected part, Enter on Merge/Deploy buttons, Wire buttons in the panel.
-- Money tab has price and Fund; balance fell $40,000 -> $38,054 over 13 days.
+Place a part (shelf button then click the board), write a ticket (30 min), prompt a worker (50 min), read the result, merge, deploy; drag from an output port to an input port to wire; auto-wire when a part is placed next to another; change speed; read sensor panels. First deploy to production happened on Day 0 (~19:02). Merge unlocked after it (merge, lint, review etc. were on the shelf and placeable afterwards).
 
-## Missing / not seen
-- No dark day (counter stayed 0 days through Day 21 with no release after Day 7), no runway figure (cost meter locked), no sensor reading with an age.
-- Headless `bun run play --days 30 --seed 1` uses the empty layout and idle bot: 0 acts, 0 revenue, cost 4000, score "months of runway 9". Full output in play-30d-seed1.txt.
+Not reached: an incident (none occurred in the UI in 4 days, because no incident source was in play), a responder (stayed locked), cost meter placement (refused as locked), runway display (Money panel shows only price and tank inputs; no runway number), a dark day counted (0 throughout).
 
 ## Bugs and rough edges
-1. Refused placement says "the part is not unlocked yet" with no unlock condition. Repro: place merge, metrics, cost meter or review after the first deploy. Breaks taste ("After the first deploy.").
-2. Locked parts look identical to unlocked ones on the shelf (all 31 buttons enabled, no lock word, no title). Only a click reveals it.
-3. After a refused placement the part stays picked up: its ghost follows the pointer until Escape (see 02, and cost meter ghost seen after the refused placement). Repro: click "cost meter" on shelf, click board.
-4. Parts can overlap: deploy and production, placed at nearby clicks, stacked with the deploy hidden under production (#2 under #3). Repro: place deploy at (700,~250) then production at (700,~300) in the 1440 viewport. A part does not always land where pointed (worker clicked at 400,300 landed at ~390,290; snaps to grid).
-5. After the first deploy I placed monitoring (accepted); metrics, cost meter and review stayed refused. Source: metrics and cost meter unlock at "first subscriber", so those were not expected to open. I did not retry merge or lint after the first deploy (source says they unlock then), so "the first deploy unlocks more" is only confirmed for monitoring.
-6. Refusals use "not possible now" on Deploy, Merge, Move, Re-prompt, Read, Respond, Write scenario (button title). Taste wants a clause saying why.
-7. Pointer drag of a placed part did not move it (drag from tile body to empty board; nothing happened). Keyboard arrows do move it.
-8. Readings tab: "More from monitoring" is a collapsed list of zeros; no age shown anywhere.
-9. Dark-days counter stays 0 days while no release goes live for 6 days; unclear to a player what it counts.
-10. Released tickets pile up: the queue buttons let me Deploy repeatedly ("Release 31") while "Ticket 30" sits at "Your desk"; unclear what each release contains.
-11. Icons: `bun run icons` reports 11 parts still on a role icon (autoscaler, change router, chaos, digital twin, evaluator, fuel stop, gateway, holdout scenarios, model router, threshold, ticket router). On the shelf digital twin, evaluator and holdout scenarios share one icon, and autoscaler and change router share one.
+1. Refusals without a reason. Write scenario, Read result, Merge and Deploy refuse with "<Act>: not possible now". Repro: load, place worker cheap, click Write (scenario) in the queue panel; or click Read result with nothing to read. taste.md wants one clause why.
+2. Locked part says "Not placed: the part is not unlocked yet." with no unlock condition; the shelf buttons carry no title or hint. Repro: click worker mid, then click the board.
+3. A refused placement leaves the ghost of the part following the board (worker mid ghost stayed, responder ghost drawn on the board after "Not placed"). Escape clears it.
+4. Parts can be placed on top of one another: placing deploy, production and drop at the same point stacked three tiles; only the top one is visible (ids #2,#3 hidden under #4).
+5. A part lands near, not exactly at, the pointer: clicks at (1000,300) put production abutting deploy, overlapping deploy's output port label ("in" / "scale" labels collide).
+6. Port labels overlap on drop and responder ("in", "alert", "shield" run together).
+7. Click on a part's pointer-placed worker did not auto-wire to a neighbour at 100 px gap; deploy->production did wire (message: "wired deploy 5 done to production 6 in"). Worker->deploy needed a manual drag.
+8. Placing a deploy part and wiring the worker to it consumes the change on its own; the Deploy queue act then answers "not possible now" (Deploy was enabled just before, and the change flowed through). Unclear why a deploy is both automatic and an act.
+9. After the first change failed ("Change 1, failed" read) Merge still accepted it and it showed "merged".
+10. Keyboard: q and p keys did nothing visible; Tab reaches shelf buttons; I could not confirm a keyboard-only place/wire/prompt path.
+11. The shelf scrolls inside itself (as intended) but the scroll position moved by itself between shots (shelf header "Workers" scrolled away after placing).
 
 ## Taste breaks
-- "not possible now" and "not unlocked yet" refusals (above).
-- Headings "Your queue" etc fine; no exclamation marks or emoji seen.
-- Shelf lists parts the player cannot use with no lock note.
+- "not possible now" refusals (voice: a refused act says why).
+- Locked part copy has no unlock line (voice: "After the first deploy.").
+- Locked parts are shown as normal shelf buttons with no locked look.
+- "Write" appears twice in the queue panel with the same label; the second is ticket, the first scenario, told apart only by the title text.
 
 ## Checks
-(a) Holds: page 1440x900, scrollHeight 900; board is the centre column (~950 px of 1440). Shelf and rail scroll inside themselves.
-(b) Partly holds: the part lands at the click snapped to the grid, and wiring works: monitoring wired itself to production "scale" on placement. Worker and deploy did not self-wire (I wired them by hand); deploy and production placed overlapping.
-(c) Fails: icons present on every shelf row I saw, but not distinct (bug 11).
-(d) Holds: Day 0, 00:00 until the first part was placed; then the clock ran.
-(e) Partly: the placement refusal and the sr-only notice speak but give no reason beyond "not unlocked yet"; button refusals say "not possible now".
-(f) Fails for the "says what unlocks it" half; first deploy did unlock monitoring placement (it refused before, accepted after).
-(g) Not observed: no sensor with a numeric reading and an age (only monitoring zeros and "reputation 100%").
-(h) Not observed for a held part by something: picking up a part from the shelf gives status "Holding lint. Click the board to place it, Escape puts it back." and a dim ghost; that is the player holding it. No part on the board was held by anything and no "held by" text appeared.
+a. Page never scrolls, board most of the screen: holds. scrollHeight 900 = innerHeight 900, scrollWidth 1440; the board is about 950x850 of 1440x900. The shelf and panels scroll inside themselves.
+b. Part lands where pointed and wires itself: partly. It lands near the pointer (snapped, may overlap). Auto-wire seen deploy->production only.
+c. Icon on every part, no two alike: does not hold. Every shelf row has an icon, but controllers autoscaler, change router, chaos, error budget, fuel stop, gateway, model router, sandbox, threshold, ticket router share one slider icon, and digital twin, evaluator, holdout scenarios share one gate icon.
+d. A new run waits at Day 0 until the first move: does not hold. Confirmed on a fresh origin (http://[::1]:4325/?seed=1, no saved run): it opens at 00:00, $40,000 and reads 00:11, $39,867 three seconds later with nothing placed. In the main tab the clock ran from 00:00 to 01:05 before I placed anything (00:13, 00:36, 00:48 on reads); balance and hours stayed constant.
+e. A refused act says why: does not hold (see bug 1); a placement refusal says "the part is not unlocked yet".
+f. Locked part says what unlocks it: does not hold (no unlock line). The first deploy unlocks more: holds (merge and other gates became placeable after the Day 0 release; monitoring was placeable, cost meter and responder still refused).
+g. Sensor readings show their age: not observed. The monitoring panel shows incidents, outage minutes, reputation with no age.
+h. A held part says it is held and by what: not observed; the deploy tile reads "waiting" with an amber triangle, no "held by" text, and its "hold" port is unlabelled as to cause.
 
-## Addendum: incident run (same tab, same run, continued to Day 21; server restarted on 4320 after I stopped it, page state kept)
-- Day 20: "Incident 1, diagnose" appeared at Production in Waiting for you with no interrupt of the clock. Respond is offered as two buttons: "Respond: incident 1, 120 min" and "Respond: incident 1, diagnose, 120 min". Clicking one put "Respond, 70 min left" in hand. Day 21: Incident 2 diagnose, and Incident 1 now "mitigate". Readings: incidents 2, outage minutes 0, reputation 100%. Responding did not need a responder part.
-- Bug 12: the selected incident card is solid cyan and its second line ("Production") is unreadable (cyan on cyan). See 05.
-- Bug 13: a second Respond click while one was in hand printed "Respond: not possible now" under the buttons (a refusal with no reason).
-- Bug 3 refined: the held-part ghost after a refused placement stays until Escape; status says "Holding <part>" while held.
-
-## Corrections from source reading
-- Refusal text: `src/app/queue.ts` `refused()` returns "<Act>: not possible now" and drops the engine's reason. This is the cause of bugs 1 and 6 for button refusals.
-- Part rows carry `unlock` strings in `src/engine/parts/*.ts` (merge, lint: "first deploy"; metrics, cost meter: "first subscriber") but `src/app` never shows them. Check (g) needs a subscriber, which my run never got, so it is untested, not failed.
-- Dark day: per taste.md a dark day is a day with no act on which a release went live. My idle days had no release, so 0 is expected; I did not try queuing tickets to ship across a day with no act, so a dark day is untested.
-- Deploy was refused until the worker, deploy and production were wired and a change was merged; the reason was not shown.
+## Not covered
+Incident and response, runway, a counted dark day, a cost-meter reading, the Score tab, and 390 px.
