@@ -6,6 +6,10 @@
  * passes its size. A day's movement is computed from the stocks the day began with. Subscribers
  * bill monthly as revenue; features cost upkeep every day.
  *
+ * A feature built from a request carries the request's true value: it sets how much of its need the
+ * feature answers (see `Feature.value`). The system hears each request arrive and keeps what it is
+ * worth. The value of a feature that shipped becomes a reading in the `market` group once a sensor
+ * that reports the market has been placed for `revealDays` days in a row since it shipped (see `worth.ts`).
  * Awareness fades. The aware forget at a set share a day, and the news of a product is loudest the
  * day it first ships and halves every `buzzHalfLifeDays` after: with nobody paying for marketing,
  * the people who hear of it peak and fall back. Marketing spend buys the unaware's ear on top of
@@ -37,8 +41,10 @@ import { draw, drawKey } from '../draw';
 import { bestFits, defectsOf, fitOf, checkSegment, noveltyOf, NEEDS, type Feature, type SegmentRow } from '../market';
 import { cost, revenue } from '../money';
 import { SEGMENTS } from '../segments';
+import { sensing } from '../sight';
 import type { System } from '../system';
 import { emit, type World } from '../world';
+import { newWorth, type Worth } from '../worth';
 
 export const MARKET = {
   /** Share of the unaware who hear of the product each day, on the day it first ships and before the news fades. */
@@ -77,6 +83,8 @@ export const MARKET = {
    * season weigh on the bank without ending the run on their own.
    */
   upkeepPerMonth: 5,
+  /** Days in a row a sensor that reports the market must be placed after a feature ships before the true value of the request it was built from is a reading. */
+  revealDays: 14,
   /** Days a feature must have been live before nobody using it makes it unused. */
   unusedAfterDays: 14,
   /**
@@ -129,6 +137,8 @@ export interface Market {
   next: number;
   /** The reputation the market feels now. */
   felt: number;
+  /** What requests are truly worth, and which features were built from them. */
+  readonly worth: Worth;
   /** Subscribers at the end of each whole month so far. */
   readonly months: number[];
   /** The aware at the end of each whole month so far, all segments together. */
@@ -166,6 +176,12 @@ function tuningOf(rows: readonly SegmentRow[], numbers: MarketTuning): Record<st
     }
   }
   return flat;
+}
+
+/** The mean true value of the features built from requests, to two decimals; `none` before the first. */
+function valueBuilt({ built }: Worth): number | string {
+  if (built.length === 0) return 'none';
+  return Math.round((built.reduce((sum, b) => sum + b.value, 0) / built.length) * 100) / 100;
 }
 
 /** The `market` system's state, or undefined when the rules have no such system. */
@@ -213,6 +229,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       heard: [],
       next: 0,
       felt: 1,
+      worth: newWorth(),
       months: [],
       awareness: [],
       since: -1,
@@ -224,6 +241,9 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
         case 'reputation':
           state.heard.push({ day: dayOf(event.t), value: event.data.value as number });
           return;
+        case 'request':
+          if (event.data.op === 'arrived') state.worth.asked.set(event.data.id as number, event.data.value as number);
+          return;
         case 'deploy': {
           if (event.data.op !== 'live') return;
           // The release is still in the world while its `live` event is handled.
@@ -232,11 +252,15 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           for (const change of release.changes) {
             if (state.shipped.has(change.id)) continue;
             state.shipped.add(change.id);
+            // A change keeps the number of the request it was built from, so the request's worth is found by it.
+            const value = state.worth.asked.get(change.id);
+            if (value !== undefined) state.worth.built.push({ id: change.id, value, sensed: 0, revealed: null });
             state.liveSince.set(change.id, dayOf(event.t));
             state.features.push({
               id: change.id,
               need: change.need,
               fit: change.quality.fit,
+              ...(value === undefined ? {} : { value }),
               quality: change.quality.correctness,
               upkeep: tuning.upkeepPerMonth * (2 - change.quality.maintainability),
             });
@@ -301,6 +325,18 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       if (minuteOfDay(world.t) !== 0 || state.shipped.size === 0) return;
 
       const day = dayOf(world.t);
+      if (state.worth.built.length > 0) {
+        // A day with no sensor that reports the market starts the count again.
+        const sensed = sensing(world).has('market');
+        for (const built of state.worth.built) {
+          if (built.revealed !== null) continue;
+          built.sensed = sensed ? built.sensed + 1 : 0;
+          if (built.sensed >= tuning.revealDays) {
+            built.revealed = world.t;
+            emit(world, 'market', { op: 'revealed', id: built.id, value: built.value });
+          }
+        }
+      }
       while (state.next < state.heard.length && state.heard[state.next]!.day <= day - tuning.reputationLagDays) {
         state.felt = state.heard[state.next++]!.value;
       }
@@ -362,6 +398,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'active', value: total(state, 'active') },
       { key: 'subscribers', value: subscribers(state) },
       { key: 'churned', value: whole(state.churned) },
+      { key: 'values revealed', value: state.worth.built.filter(b => b.revealed !== null).length },
+      { key: 'value of requests built', value: valueBuilt(state.worth) },
       { key: 'subscribers by month', value: state.months.length === 0 ? 'none' : state.months.join(', ') },
     ],
   };

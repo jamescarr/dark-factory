@@ -4,6 +4,7 @@ import { clicker } from './clicker';
 import { hand } from './hand';
 import { idle } from './idle';
 import { launcher } from './launcher';
+import { loudestFirst } from './loudest-first';
 import { marketer } from './marketer';
 import { neverShips } from './never-ships';
 import { onCall } from './on-call';
@@ -12,12 +13,14 @@ import { scribe } from './scribe';
 import { shipsFit } from './ships-fit';
 import { shipsMisfit } from './ships-misfit';
 import { sunsetter } from './sunsetter';
+import { valueLed } from './value-led';
 
 export const BOTS: readonly Bot[] = [
   clicker,
   hand,
   idle,
   launcher,
+  loudestFirst,
   marketer,
   neverShips,
   onCall,
@@ -26,4 +29,5 @@ export const BOTS: readonly Bot[] = [
   shipsFit,
   shipsMisfit,
   sunsetter,
+  valueLed,
 ];
