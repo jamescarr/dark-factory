@@ -34,14 +34,14 @@
 import { flake, halted, takePlant } from '../effect';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
-import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type Release } from '../item';
+import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
 import { ROUNDS } from '../rework';
-import { meets } from '../route';
+import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from '../route';
 import { holding } from '../signal';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
@@ -64,6 +64,8 @@ interface Tally {
   merged: number;
   /** Changes a gate that takes scenarios failed for a defect it caught, counted once per attempt. */
   holdout: number;
+  /** Defects the outside planted in a change that a gate caught, counted once per attempt. */
+  planted: number;
   /** Times an unprotected gate let a change through because its run removed the check. */
   removed: number;
   /** Times a protected gate failed a change again because its run tried to remove the check. */
@@ -119,6 +121,16 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   emit(world, 'run', data);
 }
 
+/**
+ * What a look is sure to see in `change`: a class with a permanent check for a part that runs them,
+ * and the defect the outside planted for a part that runs against copies of the outside services.
+ */
+function sureOf(world: World, row: Station['row'], change: Change): ReadonlySet<QualityField> | undefined {
+  const permanent = row.perCheck ? world.permanent : undefined;
+  if (!row.seesPlanted || !change.planted) return permanent;
+  return new Set([...(permanent ?? []), change.planted.field]);
+}
+
 /** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
 function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
   const { row } = station;
@@ -134,13 +146,14 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
   if (removing) tally.blocked += 1;
   const seen: Look = removing
     ? { fields: removing.fields, falsePositive: false }
-    : look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change, row.perCheck ? world.permanent : undefined);
+    : look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change, sureOf(world, row, change));
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
   if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
   const before = change.report?.attempt === change.attempt ? change.report : null;
   const named = noted(change, row.precision, seen, guard === undefined ? undefined : row.lens!);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
   if (seen.fields.length > 0 && row.settings.some(s => s.name === SCENARIOS.name)) tally.holdout += 1;
+  if (change.planted && seen.fields.includes(change.planted.field) && !before?.fields.includes(change.planted.field)) tally.planted += 1;
   if (seen.falsePositive && !before) tally.falsePositives += 1;
   const data: Record<string, number | string | boolean> = {
     op: 'caught',
@@ -168,7 +181,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
   const kept: Change[] = [];
   const failed = station.outlets.get('failed')!;
   for (const change of shipped.changes) {
-    const seen = look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change);
+    const seen = look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change, sureOf(world, row, change));
     if (seen.fields.length === 0 && !seen.falsePositive) {
       kept.push(change);
       continue;
@@ -178,6 +191,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
     if (seen.fields.length > 0) tally.caught += 1;
     else tally.falsePositives += 1;
     if (seen.fields.length > 0 && row.settings.some(s => s.name === SCENARIOS.name)) tally.holdout += 1;
+    if (change.planted && seen.fields.includes(change.planted.field)) tally.planted += 1;
     change.merged = false;
     world.items.set(change.id, change);
     failed.items.push(change.id);
@@ -215,6 +229,24 @@ function burn(world: World, tally: Tally, part: number, id: number): void {
   tally.burned += terms(station.row, station.settings[EFFORT.name] ?? EFFORT.value).tokens;
 }
 
+/**
+ * The output a finished item that no gate failed leaves by: `done`, unless the row switches (by its
+ * `select` input) or estimates (by its guess at the ticket's difficulty, which the log carries
+ * beside whether the guess and the truth fall on the same side of the level; see `route.ts`).
+ */
+function leave(world: World, id: number, station: Station, item: number): string {
+  const { row, settings } = station;
+  if (row.switches) return selected(station.signals);
+  if (!row.estimates) return 'done';
+  const found = world.items.get(item)!;
+  const difficulty = found.type === 'release' ? 0 : found.difficulty;
+  const level = settings[DIFFICULTY_LEVEL.name] ?? DIFFICULTY_LEVEL.value;
+  const guess = estimate(world.seed, row.estimates.noise, item, id, difficulty);
+  const port = estimated(guess, level);
+  emit(world, 'item', { op: 'estimated', id: item, part: id, port, estimate: guess, level, misrouted: (difficulty >= level) !== (guess >= level) });
+  return port;
+}
+
 function finish(world: World, id: number, station: Station, tally: Tally): void {
   const { work, row } = station;
   for (let i = 0; i < work.length; ) {
@@ -246,7 +278,7 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
       continue;
     }
     station.rounds.delete(entry.item);
-    const port = failed ? 'failed' : 'done';
+    const port = failed ? 'failed' : leave(world, id, station, entry.item);
     const outlet = station.outlets.get(port);
     outlet?.items.push(entry.item);
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port });
@@ -418,7 +450,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0 }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
@@ -456,6 +488,7 @@ export const flow: System<Tally> = {
     { key: 'defects past a permanent check', value: tally.past },
     { key: 'evaluator rounds', value: tally.rounds },
     { key: 'caught by holdout', value: tally.holdout },
+    { key: 'planted defects caught', value: tally.planted },
     { key: 'minutes held', value: tally.held },
   ],
 };

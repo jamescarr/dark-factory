@@ -14,6 +14,7 @@ import { outside } from './outside';
 import { postmortems } from './postmortems';
 import { reputation } from './reputation';
 import { response } from './response';
+import { routing } from './routing';
 import { runs } from './runs';
 import { scale } from './scale';
 import { signals } from './signals';
@@ -34,6 +35,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   postmortems,
   reputation,
   response,
+  routing,
   runs,
   scale,
   signals,

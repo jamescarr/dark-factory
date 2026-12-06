@@ -1,8 +1,10 @@
 /** Part rows, one line per entry, sorted by kind. */
 import type { PartRow } from '../part';
 import { analytics } from './analytics';
+import { changeRouter } from './change-router';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
+import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
@@ -13,6 +15,7 @@ import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
 import { merge } from './merge';
 import { metrics } from './metrics';
+import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
 import { postmortem } from './postmortem';
 import { production } from './production';
@@ -21,6 +24,7 @@ import { review } from './review';
 import { rollback } from './rollback';
 import { staging } from './staging';
 import { threshold } from './threshold';
+import { ticketRouter } from './ticket-router';
 import { unitTests } from './unit-tests';
 import { workerCheap } from './worker-cheap';
 import { workerMid } from './worker-mid';
@@ -28,8 +32,10 @@ import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
   analytics,
+  changeRouter,
   costMeter,
   deploy,
+  digitalTwin,
   drop,
   evaluator,
   featureFlags,
@@ -40,6 +46,7 @@ export const PARTS: readonly PartRow[] = [
   lint,
   merge,
   metrics,
+  modelRouter,
   monitoring,
   postmortem,
   production,
@@ -48,6 +55,7 @@ export const PARTS: readonly PartRow[] = [
   rollback,
   staging,
   threshold,
+  ticketRouter,
   unitTests,
   workerCheap,
   workerMid,

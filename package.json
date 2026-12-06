@@ -7,6 +7,7 @@
     "test": "bun test",
     "play": "bun src/cli/play.ts",
     "parts": "bun src/cli/parts.ts",
+    "icons": "bun src/cli/icons.ts",
     "dev": "bun src/app/index.html",
     "build": "bun build src/app/index.html --outdir dist --minify"
   },
