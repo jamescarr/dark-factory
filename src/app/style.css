@@ -379,8 +379,15 @@ button[aria-pressed='true'] {
 }
 
 .palette button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   text-align: left;
+}
+
+.palette button svg {
+  flex: none;
 }
 
 .palette li {
