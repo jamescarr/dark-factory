@@ -122,6 +122,12 @@ export interface PartRow {
   readonly responds: boolean;
   /** While placed, the groups of readings the player may see; see `sight.ts`. Reporting changes nothing in the run. */
   readonly reports: readonly Group[];
+  /** Game minutes a reading is old when this sensor shows it: a sensor shows the newest sample at least this old. */
+  readonly lag: number;
+  /** The share of a reading's truth, in [0, 1), that its noise may add or take away. */
+  readonly noise: number;
+  /** Dollars per 1,000 users per month, billed each day to `cloud` while the sensor is placed. */
+  readonly perUser: number;
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
   /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
@@ -172,6 +178,9 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     alerts: false,
     responds: false,
     reports: [],
+    lag: 0,
+    noise: 0,
+    perUser: 0,
     compares: false,
     gauges: false,
     switches: false,
@@ -300,6 +309,10 @@ export function checkRow(row: PartRow): void {
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
+  if (row.role !== 'sensor' && (row.lag !== 0 || row.noise !== 0 || row.perUser !== 0)) bad('only a sensor has a lag, a noise or a per-user bill');
+  if (!(row.lag >= 0) || !Number.isFinite(row.lag)) bad('lag is a number of minutes of at least 0');
+  if (!(row.noise >= 0 && row.noise < 1)) bad('noise is a share of at least 0 and below 1');
+  if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);

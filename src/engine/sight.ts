@@ -3,8 +3,8 @@
  *
  * - `always`: the clock, the balance, the player's own hours and acts, what waits for the player,
  *   and the price the player set. They need no sensor.
- * - a group: visible only while a placed sensor reports that group. A sensor is a part row with a
- *   `reports` list of groups.
+ * - a group: visible only while a placed sensor reports that group, late by the sensor's `lag` and
+ *   rough by its `noise` (see `seenReadings`). A sensor is a part row with a `reports` list of groups.
  * - `never`: hidden truth (what the items really carry, what is planted or latent). No sensor
  *   reports it.
  *
@@ -105,6 +105,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'runs': 'delivery',
   'runway': 'spend',
   'scale costs': 'spend',
+  'sensor cost': 'spend',
   'signed up': 'market',
   'stages by responder': 'health',
   'subscribers': 'market',
@@ -130,8 +131,41 @@ export function reported(world: World): ReadonlySet<Group> {
   return groups;
 }
 
-/** True when a reading with this key may be seen while `groups` are reported. */
-export function visible(key: string, groups: ReadonlySet<Group>): boolean {
-  const sight = sightOf(key);
-  return sight === 'always' || (sight !== 'never' && groups.has(sight));
+/** How a group is read now: the lag and the noise of the best placed sensor that reports it. */
+export interface Sensing {
+  /** Game minutes: a reading in the group is at least this old. */
+  readonly lag: number;
+  /** A share, in [0, 1): how far a reading may stray from the truth it was sampled from. */
+  readonly noise: number;
+}
+
+/** Each group a placed sensor reports, with how it is read. Two sensors on one group give the smaller lag and the smaller noise, each taken apart. */
+export function sensing(world: World): Map<Group, Sensing> {
+  const groups = new Map<Group, Sensing>();
+  for (const station of world.stations.values()) {
+    const { reports, lag, noise } = station.row;
+    for (const group of reports) {
+      const was = groups.get(group);
+      groups.set(group, was ? { lag: Math.min(was.lag, lag), noise: Math.min(was.noise, noise) } : { lag, noise });
+    }
+  }
+  return groups;
+}
+
+/** The truth of every number in a group at one sampled minute. */
+export interface Sample {
+  readonly t: number;
+  readonly values: ReadonlyMap<string, number>;
+}
+
+/** What the `sensors` system keeps: each reported group's samples, oldest first, and what the sensors have billed. */
+export interface SensorState {
+  readonly samples: Map<Group, Sample[]>;
+  billed: number;
+}
+
+/** The `sensors` system's state, or undefined when the rules have no such system (a world with no sensor system shows the truth). */
+export function sensorState(world: World): SensorState | undefined {
+  const index = world.rules.systems.findIndex(system => system.name === 'sensors');
+  return index < 0 ? undefined : (world.state[index] as SensorState);
 }
