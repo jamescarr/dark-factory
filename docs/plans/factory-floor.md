@@ -113,7 +113,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/engine/systems/ledger.ts`. Overhead bills each day, a thirtieth of the month's, as rent does. `burn` is cash out less cash in over the last 30 days, scaled to a 30-day rate while the run is younger than that; `runway` is cash over that burn. The tuning numbers stay.
   *Done when:* for the idle bot on the empty layout `burn` is within 5% of 4000 on every day from 1 to 90 and `runway` never prints `Infinity`.
   *Proof:* `for d in 29 30 31 60; do bun run play --days $d --seed 1 | grep -E '^(burn|runway):'; done` → four `burn:` lines between 3800 and 4200 and no `Infinity`.
-- [ ] **K2 — A dark day is a day the factory shipped without you**
+- [x] **K2 — A dark day is a day the factory shipped without you**
   *Change:* `src/engine/hand.ts`, `src/engine/scores.ts`. A day is dark when the player issued and worked no act and at least one release went live. A day with an act ends the run of dark days. A day with neither leaves the run as it was. `dark days in a row` and the score `longest run of dark days` follow this rule and stay always visible.
   *Done when:* an idle run on an empty board scores no dark days, and a factory that ships every night with no acts counts each of those days.
   *Proof:* `bun run play --days 30 --seed 1` → `dark days in a row: 0`; `bun run play --layout deploy-nightly --days 10 --seed 1` → `dark days in a row:` above 0.
