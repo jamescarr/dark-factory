@@ -8,7 +8,7 @@
  * way the engine says it could be issued now. The page is one viewport and never scrolls: a top bar
  * holds the clock, the speed controls and what is always shown (balance, hours left, dark days and
  * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
- * behind tabs: Queue, Production, News, Readings, Money and Score. A line in the top bar tells the last few outside events, newest first,
+ * behind tabs: Queue, Backlog, Production, News, Readings, Money and Score. The Backlog tab lists each request that waits, with the icon of its source, its kind, how much users seem to want it and how long it has waited, and the verbs that work on one: write a ticket, refine, drop; the features shipped from requests show what each was truly worth only where analytics has revealed it. A line in the top bar tells the last few outside events, newest first,
  * and the News tab keeps the last thirty, each with a button to the incident it opened while that is open. Readings draws each placed sensor as an
  * instrument: its icon and name, its readings with how old each is, how rough it reads and what it
  * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. A
@@ -43,13 +43,16 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, conditionReadings, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, backlogReadings, builtRequests, conditionReadings, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
+import { BacklogPanel } from './backlog-panel';
+import { sourceIcon } from './backlog';
 import { Board, type Grip, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
 import { FundControl } from './fund';
+import { iconFor } from './icons';
 import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
@@ -367,6 +370,20 @@ const queue = new QueuePanel($('queue'), {
   say,
 });
 
+const backlog = new BacklogPanel($('backlog'), {
+  requests: () => backlogReadings(run.world),
+  shipped: () => builtRequests(run.world),
+  waiting: () => waitingReadings(run.world),
+  offers: rows => offerReadings(run.world, rows, null),
+  refusal: (act, rows) => offerRefusal(run.world, act, rows, null),
+  names: () => RULES.acts.keys(),
+  name: nameOf,
+  icon: source => iconFor({ icon: sourceIcon(source, RULES.parts.get(source)?.icon), role: 'source' }),
+  issue: offer => submit({ type: 'act', act: offer.act, args: offer.args }),
+  stamp: () => `${run.world.t}/${run.inputs.length}`,
+  say,
+});
+
 const production = new ProductionPanel($('production'), {
   production: () => productionReadings(run.world, true),
   incidents: () => incidentReadings(run.world, true),
@@ -428,7 +445,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -455,6 +472,7 @@ function paint(): void {
   fund.render(seen);
   inspector.render();
   queue.render();
+  backlog.render();
   production.render();
   news.render();
   endPanel.render(ending(seen));

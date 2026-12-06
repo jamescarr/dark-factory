@@ -56,7 +56,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/app/`: one line in the top bar tells what the outside world did, newest first, in the third person and plain ("A provider is down.", "Traffic tripled."), with a News tab in the right rail that keeps the last thirty. An event that opens an incident links to it. Nothing here needs a sensor: outside events are announced when they land.
   *Done when:* on `?layout=live&seed=1` every event the `outside events:` summary line names appears in the News tab on its day.
   *Proof:* PR body shows the line and the tab at 1440 px and 390 px and lists every string.
-- [ ] **UB — The backlog** (after: 1, 8, 9)
+- [x] **UB — The backlog** (after: 1, 8, 9)
   *Change:* a Backlog tab in the right rail: each request with the icon of its source, its kind, how much users seem to want it and how long it has waited. Verbs on a request: Write ticket, Refine, Drop. A request on a belt is a circle. The true value shows only where `analytics` has revealed it.
   *Done when:* a player turns a collected request into a ticket and ships it with the UI alone, and no hidden field of a request appears anywhere.
   *Proof:* PR body shows the tab with requests from two sources, and the same request before and after analytics reveals its value.
@@ -146,7 +146,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* an item that waits in a queue, on a belt or with the player loses correctness a step for each set number of merges that pass it. Layout `wide-front-narrow-gate` (many workers into one slow gate). Summary lines: `work in progress:`, `rotted while waiting:`.
   *Done when:* capacity ahead of the bottleneck turns into waiting work that fails more, not into more merges.
   *Proof:* `bun run play --layout wide-front-narrow-gate --days 60 --seed 1` → `rotted while waiting:` above 0 and a `merged:` no larger than `--layout loop`.
-- [ ] **T9 — Segments: hobbyists and enterprise**
+- [x] **T9 — Segments: hobbyists and enterprise**
   *Change:* the segment rows `hobbyists` and `enterprise` exist already in `src/engine/segments/`: hobbyists are many, pay little and are patient with defects; enterprise is few, pays well and signs up only once its minimum needs are met. `enterprise` gains an SLA: outage minutes past it in a month bill a penalty to cash. Layout `ship-enterprise`. Summary lines: `subscribers by segment:`, `penalties:`.
   *Done when:* `ship-enterprise` signs up both segments, and one long outage costs a penalty.
   *Proof:* `bun run play --layout ship-enterprise --days 360 --seed 1` → `subscribers by segment:` with both above 0 and `penalties:` above 0.
