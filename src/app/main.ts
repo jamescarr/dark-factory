@@ -8,7 +8,8 @@
  * way the engine says it could be issued now. The page is one viewport and never scrolls: a top bar
  * holds the clock, the speed controls and what is always shown (balance, hours left, dark days and
  * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
- * behind tabs: Queue, Production, Readings, Money and Score. Readings draws each placed sensor as an
+ * behind tabs: Queue, Production, News, Readings, Money and Score. A line in the top bar tells the last few outside events, newest first,
+ * and the News tab keeps the last thirty, each with a button to the incident it opened while that is open. Readings draws each placed sensor as an
  * instrument: its icon and name, its readings with how old each is, how rough it reads and what it
  * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. A
  * signal wire shows the number it carries at its midpoint, and the inspector lists a sensor's signal
@@ -53,6 +54,7 @@ import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
 import { barReadings, ending, priceOf, written } from './money';
+import { NewsPanel } from './news-panel';
 import { writeNote } from './note';
 import { Palette } from './palette';
 import { PriceControl } from './price';
@@ -374,7 +376,24 @@ const production = new ProductionPanel($('production'), {
   stamp: () => `${run.world.t}/${run.inputs.length}`,
   say,
 });
-production.tell(newsReadings(run.world, 0));
+const news = new NewsPanel($('news'), $<HTMLButtonElement>('news-line'), {
+  open: incident => incidentReadings(run.world, true).some(i => i.id === incident),
+  show: incident => {
+    tabs.showPanel('panel-production');
+    drawers.open($('side'));
+    production.reveal(incident)?.focus();
+  },
+  tab: () => {
+    tabs.showPanel('panel-news');
+    drawers.open($('side'));
+    document.getElementById('tab-news')?.focus();
+  },
+  stamp: () => `${run.world.t}/${run.inputs.length}`,
+  say,
+});
+const opening = newsReadings(run.world, 0);
+production.tell(opening);
+news.tell(opening);
 
 const price = new PriceControl($('price'), PRICE, {
   value: () => priceOf(seenReadings(run.world)),
@@ -409,7 +428,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -437,6 +456,7 @@ function paint(): void {
   inspector.render();
   queue.render();
   production.render();
+  news.render();
   endPanel.render(ending(seen));
   palette.render();
 }
@@ -594,7 +614,9 @@ function frame(now: number): void {
     for (let n = ticker.advance(dt); n > 0; n--) run.step();
     if (run.world.t !== from) {
       // Items ride their belts, also under reduced motion; only the chevrons hold still then.
-      production.tell(newsReadings(run.world, from));
+      const told = newsReadings(run.world, from);
+      production.tell(told);
+      news.tell(told);
       board.fly(arrivalReadings(run.world, from));
       board.invalidate();
     }

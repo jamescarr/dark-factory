@@ -51,7 +51,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### UI track: one bullet at a time
 
-- [ ] **UN — The news line**
+- [x] **UN — The news line**
   *Change:* `src/app/`: one line in the top bar tells what the outside world did, newest first, in the third person and plain ("A provider is down.", "Traffic tripled."), with a News tab in the right rail that keeps the last thirty. An event that opens an incident links to it. Nothing here needs a sensor: outside events are announced when they land.
   *Done when:* on `?layout=live&seed=1` every event the `outside events:` summary line names appears in the News tab on its day.
   *Proof:* PR body shows the line and the tab at 1440 px and 390 px and lists every string.
@@ -141,7 +141,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* two changes in work at once conflict at a chance that rises with the square of the runs in flight over `modules`, a stock. A conflict that is caught bounces the later change to rework; one that is not merges with a correctness defect. Debt-kind work may raise `modules` (a ticket setting). New row `merge queue` (gate before `merge`, lens `queue`): it tests changes in order against what is ahead, catches conflicts, bills `ci` and adds lead time. Layouts `wide-loop` (eight workers) and `wide-loop-queued`. Summary lines: `conflicts:`, `conflicts merged:` (hidden truth), `modules:`.
   *Done when:* eight workers on one module conflict far more than one worker; the queue stops conflicts from merging; more modules lower them.
   *Proof:* `bun run play --layout wide-loop --days 60 --seed 1` → `conflicts:` above 0; `--layout wide-loop-queued` → `conflicts merged: 0`.
-- [ ] **T8 — Work in progress rots**
+- [x] **T8 — Work in progress rots**
   *Change:* an item that waits in a queue, on a belt or with the player loses correctness a step for each set number of merges that pass it. Layout `wide-front-narrow-gate` (many workers into one slow gate). Summary lines: `work in progress:`, `rotted while waiting:`.
   *Done when:* capacity ahead of the bottleneck turns into waiting work that fails more, not into more merges.
   *Proof:* `bun run play --layout wide-front-narrow-gate --days 60 --seed 1` → `rotted while waiting:` above 0 and a `merged:` no larger than `--layout loop`.
