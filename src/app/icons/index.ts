@@ -1,27 +1,41 @@
 /** Icon rows, one line per entry, sorted by name. */
 import type { PartRow, Role } from '../../engine/part';
 import { analytics } from './analytics';
+import { autoscaler } from './autoscaler';
+import { changeRouter } from './change-router';
+import { chaos } from './chaos';
 import { controller } from './controller';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
+import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
+import { errorBudget } from './error-budget';
+import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
+import { fuelStop } from './fuel-stop';
 import { gate } from './gate';
+import { gateway } from './gateway';
+import { holdoutScenarios } from './holdout-scenarios';
 import type { Icon } from './icon';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
 import { merge } from './merge';
 import { metrics } from './metrics';
+import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
+import { mutationTesting } from './mutation-testing';
 import { postmortem } from './postmortem';
 import { production } from './production';
 import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
+import { sandbox } from './sandbox';
 import { sensor } from './sensor';
 import { source } from './source';
 import { staging } from './staging';
+import { threshold } from './threshold';
+import { ticketRouter } from './ticket-router';
 import { unitTests } from './unit-tests';
 import { worker } from './worker';
 import { workerCheap } from './worker-cheap';
@@ -32,26 +46,40 @@ export type { Icon } from './icon';
 
 export const ICONS: readonly Icon[] = [
   analytics,
+  autoscaler,
+  changeRouter,
+  chaos,
   controller,
   costMeter,
   deploy,
+  digitalTwin,
   drop,
+  errorBudget,
+  evaluator,
   featureFlags,
   fixture,
+  fuelStop,
   gate,
+  gateway,
+  holdoutScenarios,
   integrationSuite,
   lint,
   merge,
   metrics,
+  modelRouter,
   monitoring,
+  mutationTesting,
   postmortem,
   production,
   responder,
   review,
   rollback,
+  sandbox,
   sensor,
   source,
   staging,
+  threshold,
+  ticketRouter,
   unitTests,
   worker,
   workerCheap,

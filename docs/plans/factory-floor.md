@@ -94,7 +94,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a held part shows a hold mark and the word held, and the inspector names what holds it. A router shows which output is live. A controller's tile shows its level and whether its input is over or under it. The inspector offers a keyboard path to wire a signal to a `hold`, `select` or `trigger` port.
   *Done when:* on `?layout=freeze-on-alert` a player sees `deploy` go held when an incident is found and let go when it closes, and builds the same wiring from `?layout=live` with the keyboard alone.
   *Proof:* PR body shows `deploy` held and released, a router switching outputs, and names the keys.
-- [ ] **I3 — Icons for the new parts** (after: 10, 24, 25, 26, 27, 28, 29, 30, 31)
+- [x] **I3 — Icons for the new parts** (after: 10, 24, 25, 26, 27, 28, 29, 30, 31)
   *Change:* one icon file for every row still on a role icon, following the Picture column of `docs/design/parts-catalog.md`.
   *Done when:* every row on the shelf has its own icon and the gallery shows no two alike at 16 px.
   *Proof:* `bun run icons` → `parts on a role icon: none` and `bad paths: 0`; PR body has the gallery.
