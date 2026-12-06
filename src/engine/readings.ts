@@ -18,7 +18,7 @@ import { REASONS, type Reason } from './reasons';
 import { compare, holding, triggered } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
-import { sensing, sensorState, sightOf, type Sample } from './sight';
+import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
 import type { World } from './world';
 
 export interface Reading {
@@ -102,6 +102,67 @@ export function seenReadings(world: World): Reading[] {
     if (heard) out.push({ key: reading.key, value: heard.value, age: world.t - heard.t, noise: how.noise });
   }
   return out;
+}
+
+/** One placed sensor as an instrument: what it reports, how late and rough it reads, what it bills, and what it says of each number. */
+export interface InstrumentReading {
+  readonly part: number;
+  readonly kind: string;
+  readonly groups: readonly Group[];
+  /** Game minutes: the sensor's own lag, from its row. */
+  readonly lag: number;
+  /** A share: the sensor's own noise, from its row. Never the truth. */
+  readonly noise: number;
+  /** Dollars a month the sensor bills regardless of traffic: its rent and its bill for the gates placed. */
+  readonly monthly: number;
+  /** Dollars a month for each 1,000 users the factory serves. */
+  readonly perUser: number;
+  /** Each reading of the groups it reports, as this sensor alone says it (late, rough, with its age); a number no sample is old enough for yet is left out. */
+  readonly readings: readonly Reading[];
+}
+
+/**
+ * Each placed sensor as an instrument, in the order they were placed. Its readings are those of the
+ * groups it reports, said as this sensor says them: the newest sample at least its `lag` old, with its
+ * `noise` on it, and how old that sample is. A world with no `sensors` system shows the truth.
+ */
+export function instrumentReadings(world: World): InstrumentReading[] {
+  const state = sensorState(world);
+  const gates = billedGates(world);
+  const all = readings(world);
+  const out: InstrumentReading[] = [];
+  for (const [id, station] of world.stations) {
+    const { row } = station;
+    if (row.reports.length === 0) continue;
+    const said: Reading[] = [];
+    for (const reading of all) {
+      const sight = sightOf(reading.key);
+      if (sight === 'always' || sight === 'never' || !row.reports.includes(sight)) continue;
+      if (typeof reading.value !== 'number' || !state) {
+        said.push(reading);
+        continue;
+      }
+      const heard = sensed(world, state.samples.get(sight), reading.key, row.lag, row.noise);
+      if (heard) said.push({ key: reading.key, value: heard.value, age: world.t - heard.t, noise: row.noise });
+    }
+    out.push({ part: id, kind: row.kind, groups: row.reports, lag: row.lag, noise: row.noise, monthly: row.rent + row.perGate * gates, perUser: row.perUser, readings: said });
+  }
+  return out;
+}
+
+/**
+ * The number a signal wire carries now, or null when no such signal wire is placed, or when the wire
+ * leaves a sensor's reading port and the sensor has read nothing yet (the wire holds its starting 0,
+ * which no sensor said).
+ */
+export function signalValueReading(world: World, wire: number): number | null {
+  const found = world.wires.get(wire);
+  if (!found || found.carries !== 'signal') return null;
+  const row = world.stations.get(found.from)?.row;
+  const group = row && signalReading(row, found.fromPort);
+  const state = sensorState(world);
+  if (row && group && state && !sensed(world, state.samples.get(group), found.fromPort, row.lag, row.noise)) return null;
+  return found.value;
 }
 
 /** One placed part's settings as readings, in its row's order. Empty when no such part is placed. */

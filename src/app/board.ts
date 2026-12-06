@@ -39,7 +39,7 @@ import { drawItem, drawLabel } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
 import { BELT, advancePhase, beltSpeed, stoppedWires } from './belt';
 import { TAKEN } from './refusal';
-import { drawWire } from './wire';
+import { drawSignalValue, drawWire } from './wire';
 import { hookup, reachable, type Hookup, type PortRef, type WireInfo } from './wiring';
 
 export interface BoardPart {
@@ -75,6 +75,8 @@ export interface BoardHost {
   tank(part: number): TankReading | null;
   /** What a placed part is doing, or null when no such part is placed. */
   state(part: number): StateReading | null;
+  /** The number a signal wire carries, written with its unit, or null for a wire that carries none. */
+  signal(wire: number): string | null;
   /** What an item's tank holds, or null when no part has filled it. */
   itemTank(item: number): TankReading | null;
   /** The item the player points at or has chosen changed, or no item is any more. */
@@ -221,6 +223,8 @@ export class Board {
   /** Wall milliseconds the clock has run while it ran. Flights are timed by it, so a paused board holds its items where they are. */
   private flow = 0;
   private drawnAt = 0;
+  /** The numbers signal wires carry this frame, with the midpoints they sit at. */
+  private plates: { at: Point; shown: string }[] = [];
   /** The last frame moved something, so the next one measures its time from that frame. */
   private animating = false;
 
@@ -846,8 +850,11 @@ export class Board {
     const ports = this.ports(bodies);
     const link = this.carryLink();
     const lines = this.host.lines(ITEM.max);
+    this.plates = [];
     const belts = this.drawWires(bodies, ports, lines, seconds);
     this.drawParts(far, this.portStates(bodies, ports, link));
+    // A signal wire's number is drawn over the tiles, so a short wire still shows it.
+    for (const plate of this.plates) drawSignalValue(this.ctx, plate.at, plate.shown, this.theme, this.view.k);
     const flying = this.drawItems(bodies, ports, lines);
     this.drawPull(bodies, ports);
     this.drawGhost(bodies, ports, link);
@@ -917,6 +924,8 @@ export class Board {
       this.phases.set(wire.id, phase);
       if (speed > 0 && !halt && wire.carries !== 'signal') moving = true;
       drawWire(this.ctx, path, wire.carries, wire.id === chosen, this.theme, this.view.k, { phase, stopped: halt });
+      const said = wire.carries === 'signal' ? this.host.signal(wire.id) : null;
+      if (said !== null) this.plates.push({ at: pointAlong(path, 0.5), shown: said });
     }
     return moving;
   }

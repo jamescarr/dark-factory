@@ -2,7 +2,7 @@
  * Draws a wire along the corners `route` gives, with square bends. A work wire is a belt: two
  * parallel rails with chevrons that point at the input and slide toward it, and an arrowhead where it
  * enters. A belt into a full queue stands still and shows two amber bars before its arrowhead. A signal wire is one thin dashed
- * line, so the two kinds differ without color. Where the chevrons are comes from the caller.
+ * line that carries its number on a plate at its midpoint (`drawSignalValue`), so the two kinds differ without color. Where the chevrons are comes from the caller.
  */
 import type { Carries } from '../engine/item';
 import { BELT, chevrons, clean, offsetPath, type Flow } from './belt';
@@ -95,4 +95,21 @@ export function drawWire(ctx: CanvasRenderingContext2D, path: readonly Point[], 
   ctx.closePath();
   ctx.fill();
   ctx.globalAlpha = 1;
+}
+
+/** The number a signal wire carries, on a small plate at `at` (its midpoint), so it reads over the dashes. */
+export function drawSignalValue(ctx: CanvasRenderingContext2D, at: Point, shown: string, theme: Theme, k: number): void {
+  ctx.font = `10px ${theme.mono}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const width = ctx.measureText(shown).width;
+  ctx.fillStyle = theme.fill;
+  ctx.fillRect(at.x - width / 2 - 4, at.y - 8, width + 8, 16);
+  ctx.strokeStyle = theme.border;
+  ctx.lineWidth = 1 / k;
+  ctx.strokeRect(at.x - width / 2 - 4, at.y - 8, width + 8, 16);
+  ctx.fillStyle = theme.bright;
+  ctx.fillText(shown, at.x, at.y);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 }

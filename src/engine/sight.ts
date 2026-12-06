@@ -147,6 +147,13 @@ export function sightOf(key: string): Sight {
   return SIGHT[key] ?? 'never';
 }
 
+/** How many gates with a lens are placed: what a sensor with a `perGate` bill counts. */
+export function billedGates(world: World): number {
+  let gates = 0;
+  for (const station of world.stations.values()) if (station.row.role === 'gate' && station.row.lens !== null) gates += 1;
+  return gates;
+}
+
 /** The groups a placed sensor reports now. Two sensors of one kind report no more than one. */
 export function reported(world: World): ReadonlySet<Group> {
   const groups = new Set<Group>();
@@ -159,7 +166,7 @@ export function reported(world: World): ReadonlySet<Group> {
  * a group the sensor reports: the wire then carries what the sensor says of that reading, late by
  * the sensor's `lag` and rough by its `noise`. Null for every other port, such as an `alert`.
  */
-export function signalReading(row: PartRow, port: string): Group | null {
+export function signalReading(row: Pick<PartRow, 'reports'>, port: string): Group | null {
   const sight = sightOf(port);
   return sight !== 'always' && sight !== 'never' && row.reports.includes(sight) ? sight : null;
 }

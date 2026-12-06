@@ -28,3 +28,15 @@ export function clockTime(value: number | string): string {
   const hours = Math.floor(value / 60);
   return `${String(hours).padStart(2, '0')}:${String(value - hours * 60).padStart(2, '0')}`;
 }
+
+/** A span of game minutes in its largest whole unit: `5 min`, `4 h`, `1 d`. */
+export function span(value: number): string {
+  if (value < 60) return `${Math.floor(value)} min`;
+  if (value < 1440) return `${Math.floor(value / 60)} h`;
+  return `${Math.floor(value / 1440)} d`;
+}
+
+/** How old a sensor's number is: `as of now`, `as of 2 h ago`. */
+export function ago(age: number): string {
+  return age < 1 ? 'as of now' : `as of ${span(age)} ago`;
+}
