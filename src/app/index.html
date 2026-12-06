@@ -39,6 +39,7 @@
             aria-describedby="hint"
           ></canvas>
           <p id="hint" class="hint">First move: place a worker.</p>
+          <p id="refusal" class="refusal" role="status" hidden></p>
           <div id="item-tip" class="tip" hidden></div>
           <p id="selection" class="sr-only" role="status"></p>
           <section id="inspector" class="inspector" aria-label="Selected part" tabindex="-1" hidden></section>
@@ -73,6 +74,7 @@
               <input id="price" type="number" inputmode="numeric" />
               <span>a month</span>
             </p>
+            <p id="price-why" class="why" role="status" hidden></p>
             <form id="fund-row" class="fund" aria-label="Token budget">
               <span class="name">root tank</span>
               <output id="root-level">0 tokens</output>
@@ -80,7 +82,9 @@
               <input id="fund-amount" type="number" inputmode="numeric" />
               <span>tokens</span>
               <button id="fund" type="submit">Fund</button>
+              <span id="fund-reason" class="sr-only"></span>
             </form>
+            <p id="fund-why" class="why" role="status" hidden></p>
           </div>
           <div id="panel-score" class="panel" role="tabpanel" aria-labelledby="tab-score" hidden>
             <section class="score" aria-labelledby="score-title">

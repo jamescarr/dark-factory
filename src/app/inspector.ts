@@ -11,6 +11,8 @@ import type { PartRow, SettingRow, PortRow } from '../engine/part';
 import type { Reading, TankReading } from '../engine/readings';
 import { FACTS, ROUTE_RULES, TESTS, isRule, isTest, type Condition, type RouteRule } from '../engine/route';
 import { text } from './format';
+import { writeNote } from './note';
+import { refusedSentence } from './refusal';
 import { verb } from './queue';
 import { onGrid } from './setting';
 import type { PortEnd, PortRef, WireInfo } from './wiring';
@@ -18,7 +20,8 @@ import type { PortEnd, PortRef, WireInfo } from './wiring';
 export interface InspectorHost {
   /** The selected part's settings as readings. */
   values(id: number): readonly Reading[];
-  set(id: number, setting: string, value: number): void;
+  /** Each edit returns the engine's reason when the run refused it, null when it took it. */
+  set(id: number, setting: string, value: number): string | null;
   remove(id: number): void;
   /** What a part is called on screen. */
   name(part: number): string;
@@ -30,10 +33,10 @@ export interface InspectorHost {
   condition(wire: number): readonly Reading[];
   /** The ports a wire from `end` could join. */
   targets(end: PortEnd): readonly PortRef[];
-  join(from: PortRef, to: PortRef): void;
+  join(from: PortRef, to: PortRef): string | null;
   unwire(id: number): void;
-  setRule(part: number, port: string, rule: RouteRule): void;
-  setCondition(wire: number, condition: Condition | null): void;
+  setRule(part: number, port: string, rule: RouteRule): string | null;
+  setCondition(wire: number, condition: Condition | null): string | null;
   /** Mark the port a control points at, or none. */
   aim(port: PortRef | null): void;
   /** What the part's tank holds, or null when it has none. */
@@ -151,6 +154,18 @@ export class Inspector {
     return el;
   }
 
+  /** Says in the control's own block what the run refused it for, or clears that note. */
+  private tell(wrap: HTMLElement, what: string, why: string | null): void {
+    let note = wrap.querySelector<HTMLElement>(':scope > .why');
+    if (!note) {
+      note = this.element('p', undefined, 'why');
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      wrap.append(note);
+    }
+    writeNote(note, why === null ? null : refusedSentence(what, why));
+  }
+
   private button(label: string, id: string, aria: string, act: () => void): HTMLButtonElement {
     const button = this.element('button', label);
     button.type = 'button';
@@ -215,8 +230,13 @@ export class Inspector {
     for (const rule of ROUTE_RULES) select.append(new Option(rule, rule));
     select.value = value;
     select.addEventListener('change', () => {
-      if (isRule(select.value)) this.host.setRule(id, port, select.value);
-      this.refresh();
+      const why = isRule(select.value) ? this.host.setRule(id, port, select.value) : null;
+      if (why === null) {
+        this.refresh();
+        return;
+      }
+      select.value = value;
+      this.tell(wrap, 'Rule', why);
     });
     wrap.append(label, select);
     return wrap;
@@ -245,9 +265,9 @@ export class Inspector {
       const target = picked();
       if (!target) return;
       const me = { part: end.part, port: end.port };
-      if (out) this.host.join(me, target);
-      else this.host.join(target, me);
-      this.refresh();
+      const why = out ? this.host.join(me, target) : this.host.join(target, me);
+      if (why === null) this.refresh();
+      else this.tell(wrap, 'Wire', why);
     });
     wrap.append(label, select, wire);
     return wrap;
@@ -281,10 +301,12 @@ export class Inspector {
     const commit = () => {
       const [pickedFact, pickedTest] = select.value.split('|');
       const value = Number(number.value);
-      if (select.value === '') this.host.setCondition(wire.id, null);
+      let why: string | null = null;
+      if (select.value === '') why = this.host.setCondition(wire.id, null);
       else if (pickedFact !== undefined && isTest(pickedTest) && number.value.trim() !== '' && Number.isFinite(value)) {
-        this.host.setCondition(wire.id, { fact: pickedFact, test: pickedTest, value });
+        why = this.host.setCondition(wire.id, { fact: pickedFact, test: pickedTest, value });
       }
+      this.tell(wrap, 'Takes', why);
       show();
     };
     select.addEventListener('change', commit);
@@ -307,7 +329,8 @@ export class Inspector {
     wrap.append(label);
     const commit = (raw: string) => {
       const typed = Number(raw);
-      if (raw.trim() !== '' && Number.isFinite(typed)) this.host.set(id, setting.name, onGrid(setting, typed));
+      const why = raw.trim() !== '' && Number.isFinite(typed) ? this.host.set(id, setting.name, onGrid(setting, typed)) : null;
+      this.tell(wrap, setting.name, why);
       this.sync.forEach(f => f());
     };
     const inputId = `${this.root.id}-${domId}`;

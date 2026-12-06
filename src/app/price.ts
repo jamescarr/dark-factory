@@ -4,13 +4,15 @@
  * the run holds, so a refused price puts the old one back.
  */
 import type { SettingRow } from '../engine/part';
+import { writeNote } from './note';
+import { refusedSentence } from './refusal';
 import { onGrid } from './setting';
 
 export interface PriceHost {
   /** The price the run holds, or null when it is not known. */
   value(): number | null;
-  /** Give the run a new price; true when it took it. */
-  set(value: number): boolean;
+  /** Give the run a new price; the engine's reason when it refused it, null when it took it. */
+  set(value: number): string | null;
 }
 
 export class PriceControl {
@@ -18,13 +20,16 @@ export class PriceControl {
     private readonly field: HTMLInputElement,
     private readonly setting: SettingRow,
     private readonly host: PriceHost,
+    /** Beside the field: what the run refused, in a sentence. */
+    private readonly note: HTMLElement,
   ) {
     field.min = String(setting.min);
     field.max = String(setting.max);
     field.step = String(setting.step);
     field.addEventListener('change', () => {
       const typed = Number(field.value);
-      if (field.value.trim() !== '' && Number.isFinite(typed)) this.host.set(onGrid(this.setting, typed));
+      const why = field.value.trim() !== '' && Number.isFinite(typed) ? this.host.set(onGrid(this.setting, typed)) : null;
+      writeNote(this.note, why === null ? null : refusedSentence('Price', why));
       this.write();
     });
   }

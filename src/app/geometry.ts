@@ -74,6 +74,17 @@ export function partAt(parts: Iterable<{ id: number; x: number; y: number }>, p:
 }
 
 /** The distance between two parts' bodies at `a` and `b`, in world pixels: zero when they touch or overlap. */
+/**
+ * The part whose body a body at `at` would overlap, or null when the place is free. Bodies that only
+ * touch along an edge do not overlap. `except` is a part being moved, which never covers itself.
+ */
+export function covering(parts: Iterable<{ id: number; x: number; y: number }>, at: Point, except?: number): number | null {
+  for (const part of parts) {
+    if (part.id !== except && part.x < at.x + PART.w && at.x < part.x + PART.w && part.y < at.y + PART.h && at.y < part.y + PART.h) return part.id;
+  }
+  return null;
+}
+
 export function bodyGap(a: Point, b: Point): number {
   const dx = Math.max(0, a.x - (b.x + PART.w), b.x - (a.x + PART.w));
   const dy = Math.max(0, a.y - (b.y + PART.h), b.y - (a.y + PART.h));

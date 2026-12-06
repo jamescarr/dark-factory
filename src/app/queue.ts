@@ -5,7 +5,7 @@
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
 import { sentence, text } from './format';
-import { gaveUp } from './items';
+import { failedBy, gaveUp } from './items';
 
 /** The verb a player sees first. */
 export const FIRST_VERB = 'prompt';
@@ -39,9 +39,9 @@ export interface WaitingNote {
 export function describeWaiting(row: WaitingReading, nameOf: (part: number) => string): WaitingNote {
   const count = row.ids.length;
   const head = count === 1 ? `${sentence(row.what)} ${row.ids[0]}` : `${count} ${PLURAL[row.what]}`;
-  const state = row.state === '' ? '' : `, ${STATE_WORDS[row.state] ?? row.state}`;
+  const state = row.state === '' ? '' : `, ${STATE_WORDS[row.state] ?? row.state}${row.state === 'failed' ? `${row.gate > 0 ? ' ' : ', '}${failedBy(row.gate, nameOf)}` : ''}`;
   const where = row.place === 'desk' ? 'Your desk' : row.place === 'production' ? 'Production' : `${nameOf(row.part)}, ${row.port}`;
-  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}`, what: row.what, title: `${head}${state}`, where, count, gaveUp: gaveUp(row) };
+  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}/${row.gate}`, what: row.what, title: `${head}${state}`, where, count, gaveUp: gaveUp(row) };
 }
 
 /** What is announced when the items `fresh` of a gave-up `row` have just landed there. */
@@ -63,9 +63,9 @@ export function describeOffer(offer: OfferReading, waiting: readonly WaitingRead
   return `${sentence(offer.act)}: ${parts.join(', ')}`;
 }
 
-/** What an act says when it cannot be taken now. */
-export function refused(act: string): string {
-  return `${sentence(act)}: not possible now`;
+/** What an act says when it cannot be taken now: its verb and the engine's reason. */
+export function refused(act: string, reason: string): string {
+  return `${sentence(act)}: ${reason}`;
 }
 
 /** The act in hand with its time left, and what is queued behind it. */

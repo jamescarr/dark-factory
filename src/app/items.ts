@@ -139,6 +139,12 @@ export function gaugeOf(spot: { readonly place: Place; readonly port: string }, 
   return !(tank.size > 0) || !(tank.level > 0) ? 0 : Math.min(1, tank.level / tank.size);
 }
 
+/** Who failed a change: the part whose gate did (which may have been removed since), or that no gate looked at it and only the player's own read did. */
+export function failedBy(gate: number, nameOf: (part: number) => string): string {
+  if (gate === 0) return 'no gate looked at it';
+  return nameOf(gate) === '' ? 'at a gate that was removed' : `at ${nameOf(gate)}`;
+}
+
 /** Typed by place, so a new place cannot ship without words. */
 const WHERE: Record<Place, (part: string, port: string) => string> = {
   queued: (part, port) => `Queued at ${part}, ${port}`,
@@ -166,6 +172,10 @@ export function describeItem(readings: readonly Reading[], nameOf: (part: number
     where: words(nameOf(part), port),
     facts: readings
       .filter(r => !HEAD.has(r.key) && r.key !== 'tank size')
-      .map(r => (r.key === 'tank' && typeof r.value === 'number' && typeof size === 'number' ? { key: 'tank', value: `${written(r.value)} of ${written(size)} tokens` } : r)),
+      .map(r => {
+        if (r.key === 'tank' && typeof r.value === 'number' && typeof size === 'number') return { key: 'tank', value: `${written(r.value)} of ${written(size)} tokens` };
+        if (r.key === 'failed at' && typeof r.value === 'number') return { key: 'failed', value: failedBy(r.value, nameOf) };
+        return r;
+      }),
   };
 }

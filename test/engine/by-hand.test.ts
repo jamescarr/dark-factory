@@ -136,6 +136,8 @@ describe('the acts that move work', () => {
     const report = change(run, 1).report;
     expect(report?.attempt).toBe(1);
     expect(report?.precision).toBe(1);
+    // The player's own read failed it: no gate looked at it.
+    expect(report?.gates).toBeUndefined();
     expect(report!.fields.length).toBeGreaterThan(0);
     for (const field of report!.fields) expect(change(run, 1).quality[field]).toBeLessThan(0.5);
     expect(run.submit(act('read result', { item: 1 }))).toBe(false);

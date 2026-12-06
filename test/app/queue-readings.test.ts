@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
 import { LAYOUTS } from '../../src/engine/layouts';
-import { actReadings, offerReadings, waitingReadings, type OfferReading } from '../../src/engine/readings';
+import { REASONS } from '../../src/engine/reasons';
+import { actReadings, actRefusal, itemReadings, offerReadings, offerRefusal, waitingReadings, whyReadings, type OfferReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
+import { describeItem } from '../../src/app/items';
+import { describeWaiting } from '../../src/app/queue';
 import { openRun } from '../open';
 
 const offers = (run: Run, part: number | null = null) => offerReadings(run.world, waitingReadings(run.world), part);
@@ -94,7 +97,7 @@ describe('the offers the queue panel takes its verbs from', () => {
     const rows = waitingReadings(run.world);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual(['arg', 'ids', 'part', 'place', 'port', 'state', 'what']);
+      expect(Object.keys(row).sort()).toEqual(['arg', 'gate', 'ids', 'part', 'place', 'port', 'state', 'what']);
     }
     expect(rows.every(r => r.place === 'held')).toBe(true);
     expect(rows.reduce((n, r) => n + r.ids.length, 0)).toBe(24);
@@ -104,5 +107,85 @@ describe('the offers the queue panel takes its verbs from', () => {
     const run = openRun(new Run(RULES, 1));
     while (run.world.ended === null) run.step();
     expect(offers(run)).toEqual([]);
+  });
+});
+
+const refusalOf = (run: Run, act: string, part: number | null = null) => offerRefusal(run.world, act, waitingReadings(run.world), part);
+
+describe('why an act has no offer', () => {
+  test('every act without an offer names the engine reason that whyReadings gives for the world', () => {
+    const run = openRun(new Run(RULES, 1));
+    const offered = new Set(offers(run).map(o => o.act));
+    const why = new Map(whyReadings(run.world).map(w => [w.act, w.reason]));
+    for (const act of RULES.acts.keys()) {
+      if (offered.has(act)) continue;
+      expect(refusalOf(run, act)).toBe(why.get(act)!);
+    }
+    expect(refusalOf(run, 'read result')).toBe(REASONS.noChangeHeld);
+    expect(refusalOf(run, 'merge')).toBe(REASONS.noChangeHeld);
+    expect(refusalOf(run, 'respond')).toBe(REASONS.noIncident);
+  });
+
+  test('an act the hand already holds for the only thing it could take says so', () => {
+    const run = openRun(new Run(RULES, 1));
+    run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
+    take(run, 'write ticket');
+    take(run, 'prompt');
+    while (waitingReadings(run.world).length === 0) run.step();
+    expect(offer(run, 'read result')).toBeDefined();
+    expect(actRefusal(run.world, 'read result', { item: 1 })).toBeNull();
+    // Issued and not yet done: the one change it could take is named by the hand.
+    expect(run.submit({ type: 'act', act: 'read result', args: { item: 1 } })).toBe(true);
+    expect(offer(run, 'read result')).toBeUndefined();
+    expect(refusalOf(run, 'read result')).toBe(REASONS.actInHand);
+    expect(actRefusal(run.world, 'read result', { item: 1 })).toBe(REASONS.actInHand);
+  });
+
+  test('an act the engine refuses is asked with its own words, and an unknown act has a reason too', () => {
+    const run = openRun(new Run(RULES, 1));
+    expect(actRefusal(run.world, 'respond', { incident: 9 })).toBe(REASONS.noIncidentNamed);
+    expect(actRefusal(run.world, 'no such act', {})).toBe(REASONS.noSuchAct);
+    while (run.world.ended === null) run.step();
+    expect(refusalOf(run, 'write ticket')).toBe(REASONS.runEnded);
+    expect(actRefusal(run.world, 'write ticket', {})).toBe(REASONS.runEnded);
+  });
+});
+
+describe('which gate failed a change', () => {
+  test('a change a gate failed names that gate, in the queue and on the item', () => {
+    const run = openRun(new Run(RULES, 1));
+    for (const command of LAYOUTS.find(l => l.name === 'gate-once')!.inputs) run.submit(command);
+    for (let i = 0; i < 1440; i++) run.step();
+    const failed = waitingReadings(run.world).filter(r => r.what === 'change' && r.state === 'failed');
+    expect(failed.length).toBeGreaterThan(0);
+    for (const row of failed) {
+      expect(row.gate).toBeGreaterThan(0);
+      expect(RULES.parts.get(run.world.parts.get(row.gate)!.kind)!.lens).not.toBeNull();
+    }
+    const name = (part: number) => `${run.world.parts.get(part)!.kind} ${part}`;
+    const row = failed[0]!;
+    expect(describeWaiting(row, name).title).toContain(`failed at ${name(row.gate)}`);
+    const note = describeItem(itemReadings(run.world, row.ids[0]!), name)!;
+    expect(note.facts).toContainEqual({ key: 'failed', value: `at ${name(row.gate)}` });
+  });
+
+  test('a change only the player read as failed says that no gate looked at it', () => {
+    let read = 0;
+    for (let seed = 1; seed <= 40 && read === 0; seed++) {
+      const run = openRun(new Run(RULES, seed));
+      run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
+      take(run, 'write ticket');
+      take(run, 'prompt');
+      while (waitingReadings(run.world).length === 0) run.step();
+      take(run, 'read result');
+      const row = waitingReadings(run.world)[0]!;
+      if (row.state !== 'failed') continue;
+      read = seed;
+      expect(row.gate).toBe(0);
+      expect(describeWaiting(row, () => 'part').title).toBe('Change 1, failed, no gate looked at it');
+      const note = describeItem(itemReadings(run.world, 1), () => 'part')!;
+      expect(note.facts).toContainEqual({ key: 'failed', value: 'no gate looked at it' });
+    }
+    expect(read).toBeGreaterThan(0);
   });
 });

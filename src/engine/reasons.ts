@@ -75,6 +75,7 @@ export const REASONS = {
   noPortNamed: 'no port was named',
   portCarriesOther: 'the port carries another kind of work',
   queueFull: 'the queue is full',
+  actInHand: 'that act is already in the hand',
   noRoomHeld: 'no queue has room for what is held',
   notAWorker: 'the part is not a worker',
   workerBusy: 'the worker has no free place',

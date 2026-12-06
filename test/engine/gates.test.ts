@@ -96,7 +96,7 @@ describe('a caught change', () => {
     advance(run, 40);
     expect(held(run, 2, 'failed')).toBe(2);
     expect(held(run, 2, 'done')).toBe(0);
-    for (const change of changes(run)) expect(change.report).toEqual({ attempt: 1, precision: 0.7, fields: ['correctness'] });
+    for (const change of changes(run)) expect(change.report).toEqual({ attempt: 1, precision: 0.7, fields: ['correctness'], gates: [2] });
 
     const clean = build([a], [...stream(2, {}), place('a'), wire(1, 'changes', 2, 'in')]);
     advance(clean, 40);
@@ -121,7 +121,7 @@ describe('a caught change', () => {
     );
     advance(run, 80);
     expect(held(run, 3, 'failed')).toBe(3);
-    for (const change of changes(run)) expect(change.report).toEqual({ attempt: 1, precision: 0.8, fields: ['correctness', 'fit'] });
+    for (const change of changes(run)) expect(change.report).toEqual({ attempt: 1, precision: 0.8, fields: ['correctness', 'fit'], gates: [2, 3] });
     expect(read(run, 'caught')).toBe(3);
     expect(read(run, 'gate cost')).toBe(6);
   });
@@ -131,7 +131,7 @@ describe('a caught change', () => {
     const run = build([a], [...stream(2, {}), place('a'), wire(1, 'changes', 2, 'in')]);
     advance(run, 40);
     expect(held(run, 2, 'failed')).toBe(2);
-    for (const change of changes(run)) expect(change.report).toEqual({ attempt: 1, precision: 0.5, fields: [] });
+    for (const change of changes(run)) expect(change.report).toEqual({ attempt: 1, precision: 0.5, fields: [], gates: [2] });
     expect(read(run, 'caught')).toBe(0);
     expect(read(run, 'false positives')).toBe(2);
   });

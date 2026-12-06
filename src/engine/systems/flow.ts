@@ -171,7 +171,7 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
   if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
   const before = change.report?.attempt === change.attempt ? change.report : null;
-  const named = noted(change, row.precision, seen, guard === undefined ? undefined : row.lens!);
+  const named = noted(change, row.precision, seen, guard === undefined ? undefined : row.lens!, id);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
   if (seen.fields.length > 0 && row.settings.some(s => s.name === SCENARIOS.name)) tally.holdout += 1;
   if (change.planted && seen.fields.includes(change.planted.field) && !before?.fields.includes(change.planted.field)) tally.planted += 1;
@@ -208,7 +208,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
       continue;
     }
     if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
-    const named = noted(change, row.precision, seen);
+    const named = noted(change, row.precision, seen, undefined, id);
     if (seen.fields.length > 0) tally.caught += 1;
     else tally.falsePositives += 1;
     if (seen.fields.length > 0 && row.settings.some(s => s.name === SCENARIOS.name)) tally.holdout += 1;

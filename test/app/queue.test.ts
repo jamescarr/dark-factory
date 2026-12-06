@@ -4,7 +4,7 @@ import type { WaitingReading } from '../../src/engine/readings';
 import { describeHand, describeOffer, describeWaiting, refused, verb, verbOrder } from '../../src/app/queue';
 
 const name = (part: number) => `worker mid ${part}`;
-const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', ids: [4], ...over });
+const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', gate: 0, ids: [4], ...over });
 
 describe('the words of the queue', () => {
   test('Prompt is the first verb on screen whatever order the acts are registered in', () => {
@@ -27,16 +27,20 @@ describe('the words of the queue', () => {
       where: 'worker mid 2, done',
       count: 3,
     });
-    expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'failed', state: 'failed', ids: [5] }), name).title).toBe('Change 5, failed');
+    // A failed change names the gate that failed it, or says that no gate looked at it.
+    expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'failed', state: 'failed', gate: 2, ids: [5] }), name).title).toBe('Change 5, failed at worker mid 2');
+    expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'done', state: 'failed', gate: 0, ids: [5, 6] }), name).title).toBe('2 changes, failed, no gate looked at it');
+    // The gate may have been removed since.
+    expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'failed', state: 'failed', gate: 7, ids: [5] }), () => '').title).toBe('Change 5, failed at a gate that was removed');
     expect(describeWaiting(row({ what: 'incident', arg: 'incident', place: 'production', state: 'mitigate', ids: [1] }), name)).toMatchObject({
       title: 'Incident 1, mitigate',
       where: 'Production',
     });
   });
 
-  test('two rows differ by key whenever what or where or state differ', () => {
-    const keys = [row({}), row({ state: 'x' }), row({ place: 'held', part: 1, port: 'done' }), row({ what: 'change' })].map(r => describeWaiting(r, name).key);
-    expect(new Set(keys).size).toBe(4);
+  test('two rows differ by key whenever what or where or state or gate differ', () => {
+    const keys = [row({}), row({ state: 'x' }), row({ place: 'held', part: 1, port: 'done' }), row({ what: 'change' }), row({ what: 'change', state: 'failed', gate: 3 })].map(r => describeWaiting(r, name).key);
+    expect(new Set(keys).size).toBe(5);
   });
 
   test('an offer names its thing, its part and its minutes', () => {
@@ -44,7 +48,7 @@ describe('the words of the queue', () => {
     expect(describeOffer({ act: 'prompt', args: { item: 4, part: 1 }, minutes: 20 }, rows, name)).toBe('Prompt: ticket 4, worker mid 1, 20 min');
     expect(describeOffer({ act: 'write ticket', args: {}, minutes: 30 }, rows, name)).toBe('Write ticket: 30 min');
     expect(describeOffer({ act: 'move item', args: { item: 4, part: 1, port: 'tickets' }, minutes: 5 }, rows, name)).toBe('Move item: ticket 4, worker mid 1 tickets, 5 min');
-    expect(refused('read result')).toBe('Read result: not possible now');
+    expect(refused('read result', 'no change is held')).toBe('Read result: no change is held');
   });
 
   test('the hand says what it is doing, how long is left and what is queued', () => {

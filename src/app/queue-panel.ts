@@ -8,6 +8,7 @@
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
 import { sentence } from './format';
+import { describeWhy } from './note';
 import { describeGaveUp, describeHand, describeOffer, describeWaiting, refused, verb, verbOrder, type WaitingNote } from './queue';
 
 export interface QueueHost {
@@ -20,8 +21,10 @@ export interface QueueHost {
   name(part: number): string;
   /** The part chosen on the board, or none. */
   part(): number | null;
-  /** Issue the act; true when the run took it. */
-  issue(offer: OfferReading): boolean;
+  /** Why the engine offers no `act` for these rows and the chosen part. */
+  refusal(act: string, waiting: readonly WaitingReading[], part: number | null): string;
+  /** Issue the act; the engine's reason when the run refused it, null when it took it. */
+  issue(offer: OfferReading): string | null;
   /** Changes whenever the run, or what the player has chosen in it, changes. */
   stamp(): string;
   /** Announce to a screen reader. */
@@ -73,6 +76,8 @@ interface Verb {
   /** What the button says it would do now; empty before the first render. */
   label: string;
   offer: OfferReading | null;
+  /** Holds the reason the button is refused for, as its description. */
+  readonly reason: HTMLElement;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, content?: string, className?: string): HTMLElementTagNameMap[K] {
@@ -124,7 +129,9 @@ export class QueuePanel {
       button.type = 'button';
       button.id = `${root.id}-act-${act.replace(/ /g, '-')}`;
       button.setAttribute('aria-disabled', 'true');
-      const entry: Verb = { act, button, label: '', offer: null };
+      const reason = element('span', undefined, 'sr-only');
+      reason.id = `${button.id}-why`;
+      const entry: Verb = { act, button, label: '', offer: null, reason };
       button.addEventListener('click', () => this.press(entry));
       const describe = () => (this.detail.textContent = entry.label);
       const clear = () => (this.detail.textContent = '');
@@ -133,7 +140,7 @@ export class QueuePanel {
       button.addEventListener('mouseleave', clear);
       button.addEventListener('blur', clear);
       this.verbs.push(entry);
-      buttons.append(button);
+      buttons.append(button, reason);
     }
     const heading = element('h3', 'Waiting for you');
     const total = element('span', undefined, 'waiting');
@@ -224,7 +231,9 @@ export class QueuePanel {
     for (const entry of this.verbs) {
       const offer = offers.get(entry.act) ?? null;
       entry.offer = offer;
-      const label = offer ? describeOffer(offer, waiting, part => this.host.name(part)) : refused(entry.act);
+      const why = offer ? null : this.host.refusal(entry.act, rows, this.host.part());
+      const label = offer ? describeOffer(offer, waiting, part => this.host.name(part)) : refused(entry.act, why!);
+      describeWhy(entry.button, entry.reason, why);
       if (label !== entry.label) {
         entry.label = label;
         entry.button.title = label;
@@ -238,8 +247,19 @@ export class QueuePanel {
 
   private press(entry: Verb): void {
     const offer = entry.offer;
-    if (!offer || entry.button.getAttribute('aria-disabled') === 'true') return;
-    if (!this.host.issue(offer)) return;
+    // A refused act says why beside its button, and to a screen reader.
+    if (!offer || entry.button.getAttribute('aria-disabled') === 'true') {
+      this.detail.textContent = entry.label;
+      this.host.say(entry.label);
+      return;
+    }
+    const why = this.host.issue(offer);
+    if (why !== null) {
+      const label = refused(offer.act, why);
+      this.detail.textContent = label;
+      this.host.say(label);
+      return;
+    }
     this.host.say(`${sentence(offer.act)} queued.`);
     this.render();
   }
