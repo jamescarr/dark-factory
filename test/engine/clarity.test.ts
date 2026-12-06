@@ -173,7 +173,7 @@ describe('the refinement part', () => {
     expect(() => checkRow(partRow({ ...refinement, refines: { clarity: [0.9, 0.5, 0.95] } }))).toThrow('none lower than the one before');
     expect(() => checkRow(partRow({ ...refinement, refines: { clarity: [0.6, 0.8, 1] } }))).toThrow('above 0 and below 1');
     expect(() => checkRow(partRow({ ...refinement, ports: refinement.ports.map(p => (p.name === 'done' ? { ...p, carries: 'change' as const } : p)) }))).toThrow('sends tickets out of done');
-    expect(() => checkRow(partRow({ ...row('worker mid'), settings: [] }))).toThrow('has an effort setting');
+    expect(() => checkRow(partRow({ ...row('worker mid'), settings: row('worker mid').settings.filter(s => s.name !== 'effort') }))).toThrow('has an effort setting');
     expect(() => checkRow(partRow({ ...row('unit tests'), settings: refinement.settings.filter(s => s.name === 'depth') }))).toThrow('only a part that refines has a depth setting');
   });
 });

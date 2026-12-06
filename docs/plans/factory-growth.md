@@ -197,7 +197,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 These come after D in the file so that no bullet already dispatched changes number; D and B4 wait for them.
 
-- [ ] **AB1 — Workers pull from the backlog: the tracker connector** (after: 8)
+- [x] **AB1 — Workers pull from the backlog: the tracker connector** (after: 8)
   *Change:* worker rows gain a signal input `tools` and two settings: `takes` (`tickets`, or `tickets and requests`) and `order` (`oldest first`, `most wanted first`). A ticket the player writes waits in the backlog as ready unless it is prompted into a worker. New row `tracker connector` (controller, with a rent, setting `access`: `read`, `comment` or `write`), wired to a worker's `tools`: with any access, the worker takes the next ready item from the backlog itself whenever it has a free place, by its `order`, with no Prompt act; a request it takes runs as a ticket. (`comment` and `write` get their effects in bullets 34 and 35.) A worker with no connector takes only what is wired or prompted into it, as before. Layout `backlog-pull`: `live` with a `feedback collector` and a `tracker connector` (read) on its worker, set to take requests. Summary lines: `pulled by workers:`, `tickets waiting in the backlog:`.
   *Done when:* with a tracker connector, a worker takes ready tickets and requests with no Prompt act; without one, they wait in the backlog for the player.
   *Proof:* `bun run play --layout backlog-pull --users 1000 --days 30 --seed 1` → `pulled by workers:` above 0, `merged:` above 0 and `acts: 0`.

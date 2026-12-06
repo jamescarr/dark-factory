@@ -30,6 +30,7 @@ import { sensors } from './sensors';
 import { signals } from './signals';
 import { suite } from './suite';
 import { tanks } from './tanks';
+import { tracker } from './tracker';
 import { wip } from './wip';
 
 export const SYSTEMS: readonly AnySystem[] = [
@@ -63,5 +64,6 @@ export const SYSTEMS: readonly AnySystem[] = [
   signals,
   suite,
   tanks,
+  tracker,
   wip,
 ];
