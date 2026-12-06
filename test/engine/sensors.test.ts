@@ -74,6 +74,7 @@ const SAMPLES: readonly (readonly [string, string, number])[] = [
   ['ship-fit', 'idle', 120],
   ['live-responder', 'idle', 90],
   ['loop-unprotected', 'idle', 30],
+  ['loop-holdout', 'idle', 30],
   ['tiers', 'idle', 5],
   ['empty', 'ships-fit', 360],
   ['empty', 'raiser', 360],

@@ -124,6 +124,7 @@ describe('what is possible now', () => {
     expect(why['move item']!.reason).toBe(REASONS.nothingHeld);
     expect(why.respond!.reason).toBe(REASONS.noIncident);
     expect(why['improve template']!.reason).toBe(REASONS.noTemplate);
+    expect(why['write scenario']!.reason).toBe(REASONS.noScenarioPart);
   });
 
   test('a worker with a free place makes prompt possible and a busy one does not', () => {
