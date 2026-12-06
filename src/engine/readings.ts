@@ -6,8 +6,8 @@
 import type { Act } from './act';
 import { gauge } from './budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
-import { halted } from './effect';
 import { load } from './factory';
+import { halted } from './gateway';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
 import type { ActArgs } from './input';
