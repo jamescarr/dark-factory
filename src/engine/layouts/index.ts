@@ -2,6 +2,7 @@
 import type { Layout } from '../layout';
 import { autoRollback } from './auto-rollback';
 import { budgetFreeze } from './budget-freeze';
+import { collector } from './collector';
 import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
@@ -47,6 +48,7 @@ import { wideFrontNarrowGate } from './wide-front-narrow-gate';
 export const LAYOUTS: readonly Layout[] = [
   autoRollback,
   budgetFreeze,
+  collector,
   deployEvery2Days,
   deployNightly,
   empty,

@@ -83,7 +83,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Demand, refinement and planning
 
-- [ ] **Q1 — Requests and the backlog**
+- [x] **Q1 — Requests and the backlog**
   *Change:* a new item type `request` and a port type for it. A request carries what a player may see (kind, source, how much users seem to want it, the day it arrived) and what stays hidden (its true value, whether it repeats another, whether it is really a bug, whether it is injected). The backlog is where requests wait; its count is always visible. The act `add idea` puts one of the player's own in it; `write ticket` now takes a request, or none as before. New row `feedback collector` (source, with a rent): once there are users it emits requests at a rate tied to active users, with seeded shares of duplicates, of loud minorities (wanted more than they are worth) and of bugs filed as requests. Layout `collector`. Summary lines: `requests:`, `backlog:`, `duplicates:` (hidden truth).
   *Done when:* with users the collector fills the backlog and some of it is duplicates; with no users it emits nothing.
   *Proof:* `bun run play --layout collector --users 1000 --days 30 --seed 1` → `requests:` above 0 and `duplicates:` above 0; with `--users 0` → `requests: 0`.

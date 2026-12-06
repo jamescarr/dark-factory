@@ -42,7 +42,7 @@ import { halted, move, priceOf } from '../gateway';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
-import { ITEM_TYPES, QUALITY, SIZES, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
+import { QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
@@ -102,7 +102,7 @@ interface Tally {
  */
 function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
   const item = world.items.get(entry.item);
-  if (!item || item.type === 'release') return;
+  if (!item || item.type === 'release' || item.type === 'request') return;
   const prior = item.type === 'change' ? item : null;
   const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need, size } = item;
@@ -260,7 +260,7 @@ function leave(world: World, id: number, station: Station, item: number): string
   if (row.switches) return selected(station.signals);
   if (!row.estimates) return 'done';
   const found = world.items.get(item)!;
-  const difficulty = found.type === 'release' ? 0 : found.difficulty;
+  const difficulty = found.type === 'release' || found.type === 'request' ? 0 : found.difficulty;
   const level = settings[DIFFICULTY_LEVEL.name] ?? DIFFICULTY_LEVEL.value;
   const guess = estimate(world.seed, row.estimates.noise, item, id, difficulty);
   const port = estimated(guess, level);
@@ -378,7 +378,7 @@ function send(world: World, id: number, outlet: Outlet, port: string): boolean {
   }
 }
 
-function scripted(type: ItemType, settings: Readonly<Record<string, number>>): NewItem {
+function scripted(type: ScriptedType, settings: Readonly<Record<string, number>>): NewItem {
   const difficulty = settings.difficulty!;
   const size = SIZES[settings.size!]!;
   const answers = settings.need! >= 0 ? { need: settings.need! } : {};
@@ -428,7 +428,7 @@ function received(world: World): string {
 function emitScripted(world: World, id: number, station: Station): void {
   const { settings, row } = station;
   if (station.made >= settings.count! || world.t - station.last < settings.every!) return;
-  const type = ITEM_TYPES[settings.item!];
+  const type = SCRIPTED_TYPES[settings.item!];
   const port = row.ports.find(p => p.dir === 'out' && p.carries === type);
   if (!type || !port) return;
   const item = makeItem(world, id, port.name, scripted(type, settings));
