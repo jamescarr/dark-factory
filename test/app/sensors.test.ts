@@ -199,6 +199,8 @@ describe('a signal output says what it carries, and a signal wire shows its valu
   test('on hold-on-burn the wire from the cost meter carries what the cost meter says, not the truth', () => {
     const run = new Run(RULES, 1);
     for (const command of LAYOUTS.find(l => l.name === 'hold-on-burn')!.inputs) expect(run.submit(command)).toBe(true);
+    const early = [...run.world.wires.values()].find(w => w.fromPort === 'burn')!;
+    expect(signalValueReading(run.world, early.id)).toBeNull();
     for (let i = 0; i < 2 * 1440; i++) run.step();
     const meter = [...run.world.stations].find(([, st]) => st.row.kind === 'cost meter')![0];
     const wire = [...run.world.wires.values()].find(w => w.from === meter && w.fromPort === 'burn')!;

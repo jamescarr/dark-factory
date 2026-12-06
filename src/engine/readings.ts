@@ -18,7 +18,7 @@ import { REASONS, type Reason } from './reasons';
 import { compare, holding, triggered } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
-import { billedGates, sensing, sensorState, sightOf, type Group, type Sample } from './sight';
+import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
 import type { World } from './world';
 
 export interface Reading {
@@ -150,10 +150,19 @@ export function instrumentReadings(world: World): InstrumentReading[] {
   return out;
 }
 
-/** The number a signal wire carries now, or null when no such signal wire is placed. */
+/**
+ * The number a signal wire carries now, or null when no such signal wire is placed, or when the wire
+ * leaves a sensor's reading port and the sensor has read nothing yet (the wire holds its starting 0,
+ * which no sensor said).
+ */
 export function signalValueReading(world: World, wire: number): number | null {
   const found = world.wires.get(wire);
-  return found && found.carries === 'signal' ? found.value : null;
+  if (!found || found.carries !== 'signal') return null;
+  const row = world.stations.get(found.from)?.row;
+  const group = row && signalReading(row, found.fromPort);
+  const state = sensorState(world);
+  if (row && group && state && !sensed(world, state.samples.get(group), found.fromPort, row.lag, row.noise)) return null;
+  return found.value;
 }
 
 /** One placed part's settings as readings, in its row's order. Empty when no such part is placed. */
