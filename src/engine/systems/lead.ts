@@ -36,8 +36,9 @@ interface Lead {
 
 const whereOutlet = (outlet: Outlet | undefined): Where => (outlet && outlet.wires.length === 0 ? 'player' : 'other');
 
-function born(state: Lead, id: number, where: Where, t: number): void {
-  if (!state.tracks.has(id)) state.tracks.set(id, { born: t, where, since: t, time: { work: 0, player: 0, other: 0 } });
+/** Starts following an item at `t`; `first` is when it began, earlier for a piece of a plan, which is as old as the ticket that was split. */
+function born(state: Lead, id: number, where: Where, t: number, first = t): void {
+  if (!state.tracks.has(id)) state.tracks.set(id, { born: first, where, since: t, time: { work: 0, player: 0, other: 0 } });
 }
 
 function move(state: Lead, id: number, where: Where, t: number): void {
@@ -59,7 +60,7 @@ function follow(world: World, state: Lead, t: number, data: Readonly<Record<stri
   const id = data.id as number;
   switch (data.op) {
     case 'made':
-      born(state, id, whereOutlet(outletOf(world, data)), t);
+      born(state, id, whereOutlet(outletOf(world, data)), t, data.plan === undefined ? undefined : state.tracks.get(data.plan as number)?.born);
       break;
     case 'copied':
       born(state, id, 'other', t);

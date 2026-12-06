@@ -14,7 +14,7 @@
  */
 import type { Station } from './factory';
 import { QUALITY, type QualityField } from './item';
-import type { ModelRow, SettingRow } from './part';
+import { rolls, type ModelRow, type SettingRow } from './part';
 import { REASONS, type Reason } from './reasons';
 import { EFFORT, roll } from './roll';
 import type { World } from './world';
@@ -83,10 +83,10 @@ export function fresh(model: ModelRow): Version {
   return { n: 1, reach: model.reach, price: 1, shift: { correctness: 0, fit: 0, operability: 0, maintainability: 0 }, out: 0, stop: null, gone: false, measured: null };
 }
 
-/** The model tiers of the workers the rules list that roll changes, weakest first. A part that refines rolls none, so its tier has no market. */
+/** The model tiers of the workers the rules list that roll changes, weakest first. A part that refines or plans rolls none, so its tier has no market. */
 export function tiersOf(world: World): ModelRow[] {
   const tiers: ModelRow[] = [];
-  for (const row of world.rules.parts.values()) if (row.role === 'worker' && row.model && !row.refines) tiers.push(row.model);
+  for (const row of world.rules.parts.values()) if (row.role === 'worker' && rolls(row)) tiers.push(row.model);
   return tiers.sort((a, b) => a.reach - b.reach || (a.tier < b.tier ? -1 : 1));
 }
 
