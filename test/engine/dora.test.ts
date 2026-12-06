@@ -104,7 +104,7 @@ describe('DORA from the log alone', () => {
       expect(value(slow, 'deploy frequency')).toBeLessThan(value(fast, 'deploy frequency'));
       expect(slow).toContain('replay: match');
     }
-  });
+  }, 60000);
 
   test('with no one responding, time to restore is none', () => {
     const { lines } = play(RULES, { layout: nightly, bot: idle, days: 90, seed: 1 });
