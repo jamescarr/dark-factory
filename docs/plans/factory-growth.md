@@ -126,7 +126,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* every shipped feature adds maintenance load for good: upkeep, and a share of the baseline chance that defects fire, whether or not anyone uses it. The act `sunset` removes a feature: its load goes, and a seeded share of the users who needed it churn. Bot `sunsetter`, which sunsets what analytics shows nobody uses. Summary lines: `features sunset:`, `upkeep:`.
   *Done when:* sunsetting unused features lowers burn and incidents and costs few users.
   *Proof:* `bun run play --layout ship-misfit --bot sunsetter --days 180 --seed 1` → `features sunset:` above 0 and a smaller `burn:` than the same layout with the idle bot.
-- [ ] **T4 — Knowledge base: context that can go stale** (after: 15, 16)
+- [x] **T4 — Knowledge base: context that can go stale** (after: 15, 16)
   *Change:* new row `knowledge base` (controller, with a rent): while placed, every run gets better context: fewer fit defects, for extra tokens and minutes on each run. Its `freshness` falls with every merged change; below a level in its row it makes runs worse than having none. The act `update knowledge` restores it, and so does a `doc gardener` pass. Layouts `loop-knowledge` and `loop-knowledge-gardened`. Reading `knowledge freshness` in the `delivery` group.
   *Done when:* fresh knowledge cuts fit defects; left alone, it falls under its row's level within 90 days and then does more harm than none; gardened, it keeps helping.
   *Proof:* `bun run play --layout loop-knowledge --days 90 --seed 1` prints a `knowledge freshness:` under the row's level; `--layout loop-knowledge-gardened` prints one above it.
