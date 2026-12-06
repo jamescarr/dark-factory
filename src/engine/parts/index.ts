@@ -15,6 +15,7 @@ import { feedbackCollector } from './feedback-collector';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gateway } from './gateway';
+import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
@@ -53,6 +54,7 @@ export const PARTS: readonly PartRow[] = [
   fixture,
   fuelStop,
   gateway,
+  guardrail,
   holdoutScenarios,
   integrationSuite,
   lint,

@@ -91,7 +91,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a feature built from a request carries the request's true value into the market. The true value of a shipped feature becomes a reading in the `market` group once `analytics` has been placed for a set number of days after it shipped. Bots `loudest-first` and `value-led`, which pick requests by what seems wanted and by what analytics revealed.
   *Done when:* on the same seed, building by what seems wanted earns less than building by revealed value.
   *Proof:* `bun run play --layout collector --bot value-led --users 1000 --days 180 --seed 1` prints a larger `revenue:` than the same command with `--bot loudest-first`.
-- [ ] **Q3 — Untrusted requests and the guardrail** (after: 8)
+- [x] **Q3 — Untrusted requests and the guardrail** (after: 8)
   *Change:* a collected request is injected at a seeded low rate; one the player adds never is. A ticket made from it carries the flag, and a run on that ticket has a chance of turning it into an incident caused by an agent when its change goes live. New row `guardrail` (gate on requests, lens `guardrail`): it catches injected requests at its catch rate and bounces good ones at its false positive rate. The `sandbox` part contains an injection that lands. Layouts `collector-live` and `collector-guarded`. Summary lines: `injections landed:`, `requests bounced:`.
   *Done when:* without a guardrail injections land as incidents; with one, fewer land and some good requests are bounced.
   *Proof:* `bun run play --layout collector-live --users 5000 --days 180 --seed 1` → `injections landed:` above 0; `--layout collector-guarded` → a smaller `injections landed:` and `requests bounced:` above 0.

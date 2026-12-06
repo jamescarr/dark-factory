@@ -7,8 +7,8 @@
  */
 import type { World } from './world';
 
-/** The counts a milestone may name: live releases, incidents opened, changes merged, subscribers, and outside events landed. */
-export const COUNTS = ['deploys', 'incidents', 'merges', 'subscribers', 'outside events'] as const;
+/** The counts a milestone may name: live releases, incidents opened, injections landed, changes merged, subscribers, and outside events landed. */
+export const COUNTS = ['deploys', 'incidents', 'injections', 'merges', 'subscribers', 'outside events'] as const;
 export type Count = (typeof COUNTS)[number];
 
 export interface MilestoneRow {

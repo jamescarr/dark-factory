@@ -14,6 +14,7 @@ export const workerMid = partRow({
   ports: [
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
+    { name: 'requests', dir: 'in', carries: 'request', queue: 4 },
     { name: 'done', dir: 'out', carries: 'change' },
     { name: 'gave up', dir: 'out', carries: 'change' },
     HOLD,

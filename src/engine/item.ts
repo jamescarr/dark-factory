@@ -77,6 +77,10 @@ export interface Change {
   merged: boolean;
   /** A defect the outside put in this attempt: the field, and the lens that cannot see it. Hidden like the quality fields. */
   planted?: { readonly field: QualityField; readonly unseenBy: string };
+  /** Hidden. True when the request this change came from was injected; set by the first run and kept by every rework. */
+  injected?: boolean;
+  /** Hidden. The part whose run this attempt an injection steered; absent when none did. See `injection.ts`. */
+  steered?: number;
 }
 
 /** The changes merged since the last deploy, shipped together. A release holds them until production takes it live. */
@@ -110,7 +114,17 @@ export interface Request {
   readonly need?: number;
 }
 
-export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly size: Size; readonly need?: number } | Change | Release | Request;
+/** A ticket: the work, small or large, hard or easy. `injected` is hidden: the request it was made from was. */
+export interface Ticket {
+  readonly id: number;
+  readonly type: 'ticket';
+  readonly difficulty: number;
+  readonly size: Size;
+  readonly need?: number;
+  readonly injected?: boolean;
+}
+
+export type Item = Ticket | Change | Release | Request;
 
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
