@@ -17,7 +17,8 @@ const isSize = (size: unknown): size is Size => typeof size === 'string' && (SIZ
  * does and is as clear as the request is. Otherwise the player may say which need the ticket
  * answers, as `need`; without one the ticket answers none. The player may say how big it is, as
  * `size`; without one it is small. How hard its work is, is drawn from the seed and the ticket and
- * is never shown. A ticket is a record of numbers.
+ * is never shown. A ticket made from an injected request carries the flag, hidden, like the request
+ * did. A ticket is a record of numbers.
  */
 export function makeTicket(world: World, args: ActArgs): number {
   const found = args.item === undefined ? null : heldItem(world, args);
@@ -29,9 +30,10 @@ export function makeTicket(world: World, args: ActArgs): number {
   const clarity = request ? request.clarity : FULL_CLARITY;
   const need = request ? request.need : isNeed(args.need) ? args.need : undefined;
   const answers: Record<string, number> = need === undefined ? {} : { need };
-  world.items.set(id, { id, type: 'ticket', difficulty, size, clarity, ...answers });
+  const injected: { injected?: true } = request?.injected === true ? { injected: true } : {};
+  world.items.set(id, { id, type: 'ticket', difficulty, size, clarity, ...answers, ...injected });
   world.hand.desk.push(id);
-  emit(world, 'ticket written', { by: 'hand', id, difficulty, size, clarity, ...(request ? { request: true } : {}), ...answers });
+  emit(world, 'ticket written', { by: 'hand', id, difficulty, size, clarity, ...(request ? { request: true } : {}), ...injected, ...answers });
   return id;
 }
 

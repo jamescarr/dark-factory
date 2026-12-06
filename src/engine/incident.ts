@@ -257,9 +257,9 @@ export function openOutside(world: World, kind: string): number {
 /**
  * A part's work on production causes an incident, which opens at that hour's traffic: in its first
  * stage, or, while a part that contains is placed, in the stage after mitigate, so production is
- * never down for it. Returns its id.
+ * never down for it. `why` adds what the event says of the cause. Returns its id.
  */
-export function openCaused(world: World, part: number): number {
+export function openCaused(world: World, part: number, why: Readonly<Record<string, number | string | boolean>> = {}): number {
   const { production } = world;
   const id = production.nextIncident++;
   const safe = contained(world);
@@ -276,7 +276,7 @@ export function openCaused(world: World, part: number): number {
     until: 0,
   });
   production.opened += 1;
-  emit(world, 'incident', { op: 'opened', id, agent: part, users: trafficNow(world), ...(safe ? { contained: true } : {}) });
+  emit(world, 'incident', { op: 'opened', id, agent: part, users: trafficNow(world), ...(safe ? { contained: true } : {}), ...why });
   return id;
 }
 

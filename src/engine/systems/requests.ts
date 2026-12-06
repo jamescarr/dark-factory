@@ -3,9 +3,9 @@
  * `request.ts`). Each part owes `perUserPerDay` requests for each user each day, by the minute, and
  * files one whenever it owes a whole one; with no users it owes nothing. Every request is drawn
  * from the seed and its id: whether it repeats an earlier original, whether it is loud, whether it
- * is a bug filed as a request, what it is worth and what it seems to be wanted at. A request that
- * repeats one carries its original's kind, need and worth and is wanted about as much. Requests wait
- * unwired at the part's output, which is the backlog.
+ * is a bug filed as a request, whether it is injected, what it is worth and what it seems to be
+ * wanted at. A request that repeats one carries its original's kind, need and worth, is wanted about
+ * as much and is never injected. Requests wait unwired at the part's output, which is the backlog.
  *
  * Placeholder numbers until the balance bullet.
  */
@@ -21,6 +21,7 @@ const DUPLICATE = drawKey('request.duplicate');
 const ORIGINAL = drawKey('request.original');
 const LOUD = drawKey('request.loud');
 const BUG = drawKey('request.bug');
+const INJECTED = drawKey('request.injected');
 
 /** What a repeat takes from the request it repeats. */
 interface Original {
@@ -60,7 +61,8 @@ function collect(world: World, state: Requests, id: number, line: number[], shar
     const drawn = valueOf(seed, request);
     const value = loud ? Math.round(drawn * REQUEST.loudValue * 100) / 100 : drawn;
     const wanted = loud ? loudWantedOf(seed, request) : wantedOf(seed, request, value);
-    const spec = { kind: 'feature' as const, source: sourceOf(world, id), wanted, arrived, value, clarity: collectedClarityOf(seed, request), bug, injected: false, ...(need === undefined ? {} : { need }) };
+    const injected = draw(seed, INJECTED, request) < shares.injected;
+    const spec = { kind: 'feature' as const, source: sourceOf(world, id), wanted, arrived, value, clarity: collectedClarityOf(seed, request), bug, injected, ...(need === undefined ? {} : { need }) };
     return { spec, loud };
   };
   const filed = fileRequest(world, make, line);

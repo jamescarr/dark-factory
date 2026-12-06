@@ -20,8 +20,8 @@ import { emit } from './world';
 export const REQUEST = {
   /** How far, up or down, what users seem to want strays from what the request is worth. */
   wantedNoise: 0.1,
-  /** What a loud request seems to be wanted at, at least; the most is 1. */
-  loudFloor: 0.6,
+  /** What a loud request seems to be wanted at, at least; the most is 1. The loud minorities are the loudest, so the top of what is wanted is where they sit. */
+  loudFloor: 0.85,
   /** The share of its drawn value that a loud request is really worth. */
   loudValue: 0.3,
   /** The least a request is worth. */
@@ -59,7 +59,7 @@ export function loudWantedOf(seed: number, id: number): number {
   return hundredths(REQUEST.loudFloor + (1 - REQUEST.loudFloor) * draw(seed, LOUD_WANTED, id));
 }
 
-/** How hard the work of a ticket, or of a request run as one, is: drawn from the seed and the item's id, never shown. */
+/** How hard the work is that a ticket, or a request worked as one, asks for, in [0, 1]: drawn from the seed and the item's number, and never shown. */
 export function difficultyOf(seed: number, id: number): number {
   return hundredths(draw(seed, DIFFICULTY, id));
 }
@@ -69,9 +69,17 @@ export function collectedClarityOf(seed: number, id: number): number {
   return hundredths(REQUEST.collectedClarity + REQUEST.collectedSpan * draw(seed, CLARITY, id));
 }
 
-/** The ticket a request becomes, small unless said otherwise, as clear as `clarity` and answering the request's need. It keeps the request's id. */
+/** The ticket a request becomes, small unless said otherwise, as clear as `clarity`, answering the request's need and carrying its hidden injected flag. It keeps the request's id. */
 export function ticketFrom(seed: number, request: Request, clarity: number = request.clarity, size: Size = 'small'): Ticket {
-  return { id: request.id, type: 'ticket', difficulty: difficultyOf(seed, request.id), size, clarity, ...(request.need === undefined ? {} : { need: request.need }) };
+  return {
+    id: request.id,
+    type: 'ticket',
+    difficulty: difficultyOf(seed, request.id),
+    size,
+    clarity,
+    ...(request.need === undefined ? {} : { need: request.need }),
+    ...(request.injected ? { injected: true } : {}),
+  };
 }
 
 /** The need a request answers, drawn from the seed and the request. */

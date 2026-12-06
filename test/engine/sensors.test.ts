@@ -51,8 +51,11 @@ const HIDDEN = [
   'escaped by month',
   'false positives',
   'first over the level',
+  'good requests bounced',
   'hidden defects, easy tickets',
   'hidden defects, hard tickets',
+  'injected requests',
+  'injections caught',
   'latent defects',
   'loud requests',
   'marketing missteps',
@@ -61,6 +64,7 @@ const HIDDEN = [
   'removals blocked',
   'rotted while waiting',
   'tokens burned by false positives',
+  'value of requests built',
 ];
 
 /** What the player always sees: the clock, the balance, the player's own hours, acts and price, and what waits for the player. */

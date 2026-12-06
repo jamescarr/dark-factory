@@ -220,7 +220,7 @@ describe('rows', () => {
 
   test('every catalog gate has a lens, merge and drop have none, and each lens is one the catalog names', () => {
     const gates = [...RULES.parts.values()].filter(r => r.role === 'gate' && !r.merges && !r.drops);
-    expect(gates.map(r => r.lens).sort()).toEqual(['evaluator', 'holdout', 'integration suite', 'lint', 'model', 'staging', 'twin', 'unit tests']);
+    expect(gates.map(r => r.lens).sort()).toEqual(['evaluator', 'guardrail', 'holdout', 'integration suite', 'lint', 'model', 'staging', 'twin', 'unit tests']);
     expect(RULES.parts.get('merge')).toMatchObject({ merges: true, lens: null });
   });
 });
