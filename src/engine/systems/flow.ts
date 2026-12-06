@@ -34,6 +34,7 @@
 import { flake, halted, takePlant } from '../effect';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
+import { trafficOf } from '../incident';
 import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
@@ -367,10 +368,15 @@ function push(world: World, id: number, port: string, outlet: Outlet): void {
   while (outlet.items.length > 0 && outlet.wires.length > 0) if (!send(world, id, outlet, port)) return;
 }
 
+/** What a tap on a part reads: the users a part that serves carries, else the items the part holds. */
+function reading(world: World, station: Station): number {
+  return station.row.serves ? trafficOf(world) : load(station);
+}
+
 /** Each tap reads its target and, when the reading changed, sends it. A tap changes nothing in the flow. */
 function listen(world: World): void {
   for (const tap of world.taps.values()) {
-    const value = tap.on === 'part' ? load(world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
+    const value = tap.on === 'part' ? reading(world, world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
     if (value === tap.sent) continue;
     tap.sent = value;
     settle(world, tap.to, tap.toPort);

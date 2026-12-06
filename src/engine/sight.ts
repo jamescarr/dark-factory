@@ -75,6 +75,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'milestones': 'always',
   'minute': 'always',
   'minutes held': 'delivery',
+  'minutes scaled up': 'health',
   'misrouted': 'never',
   'model credits': 'spend',
   'month': 'always',

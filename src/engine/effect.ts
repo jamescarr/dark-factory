@@ -9,6 +9,7 @@ import type { Station } from './factory';
 import type { QualityField } from './item';
 import { cost } from './money';
 import type { Active, EffectRow } from './outside';
+import { scaling } from './signal';
 import { emit, type World } from './world';
 
 /** Starts an effect for the incident an event opened. `provider` is the one a `stopsRuns` effect stops. */
@@ -61,10 +62,14 @@ export function flake(world: World, lens: string): number {
   return add;
 }
 
-/** The users every part that serves can take at once, together. */
+/** The users every part that serves can take at once, together: a part whose `scale` input reads 1 or more takes its row's factor times its headroom. */
 export function headroom(world: World): number {
   let users = 0;
-  for (const station of world.stations.values()) if (station.row.serves) users += station.row.headroom;
+  for (const station of world.stations.values()) {
+    if (!station.row.serves) continue;
+    const { headroom: own, scaleUp } = station.row;
+    users += scaleUp !== null && scaling(station) ? own * scaleUp.factor : own;
+  }
   return users;
 }
 

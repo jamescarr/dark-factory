@@ -9,7 +9,7 @@ import { PROTECTED } from './check';
 import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
 import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
-import { HOLD, LEVEL, TEST } from './signal';
+import { COOLDOWN, HOLD, LEVEL, SCALE, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
@@ -99,6 +99,11 @@ export interface PartRow {
   readonly serves: boolean;
   /** The users a part that serves can take at once. A traffic spike that carries traffic past the headroom of what serves the users is an outage. */
   readonly headroom: number;
+  /**
+   * While the part's `scale` input reads 1 or more, its headroom is multiplied by `factor` and
+   * `cloud` is billed `perDay` dollars for each day of it, by the minute; see `systems/headroom.ts`.
+   */
+  readonly scaleUp: { readonly factor: number; readonly perDay: number } | null;
   /** While the part is placed, the share of an incident stage's time left, by stage name. A part of the same kind placed twice cuts no more. */
   readonly cuts: Readonly<Record<string, number>>;
   readonly settings: readonly SettingRow[];
@@ -123,6 +128,8 @@ export interface PartRow {
   readonly reports: readonly Group[];
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
+  /** Sends 1 down its signal output from the minute its signal input reaches its `level` until its `cooldown` after the input falls under it; see `signal.ts`. */
+  readonly autoscales: boolean;
   /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
   readonly switches: boolean;
   /**
@@ -159,6 +166,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     deploys: false,
     serves: false,
     headroom: 0,
+    scaleUp: null,
     cuts: {},
     settings: [],
     scripted: false,
@@ -170,6 +178,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     responds: false,
     reports: [],
     compares: false,
+    autoscales: false,
     switches: false,
     estimates: null,
     ...spec,
@@ -311,6 +320,27 @@ export function checkRow(row: PartRow): void {
         bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
       }
     }
+  }
+  if (row.autoscales) {
+    const ins = row.ports.filter(p => p.dir === 'in');
+    if (row.compares || row.ports.length !== 2 || ins.length !== 1 || ins[0]!.carries !== 'signal' || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that autoscales has one signal input and one signal output and does not compare');
+    }
+    for (const wanted of [LEVEL, COOLDOWN]) {
+      const own = settings.get(wanted.name);
+      if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
+        bad(`a part that autoscales has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
+      }
+    }
+  }
+  const scale = row.ports.find(p => p.name === SCALE.name);
+  if (scale && (scale.dir !== 'in' || scale.carries !== 'signal')) bad(`${SCALE.name} is a signal input`);
+  if (scale && !row.scaleUp) bad(`only a part with a scale-up has a ${SCALE.name} input`);
+  if (row.scaleUp) {
+    const { factor, perDay } = row.scaleUp;
+    if (!row.serves || !scale) bad(`a part with a scale-up serves and has a ${SCALE.name} input`);
+    if (!(factor > 1) || !Number.isFinite(factor)) bad('a scale-up multiplies headroom by more than 1');
+    if (!(perDay >= 0) || !Number.isFinite(perDay)) bad('a scale-up bills at least 0 a day');
   }
   if (row.switches) {
     const into = row.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
