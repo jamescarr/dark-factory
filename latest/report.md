@@ -1,66 +1,58 @@
-# Playtest: factory-floor, commit 7074ac43, 10 of 33 bullets merged
+# Playtest: factory-floor, commit fc192f19, 15 of 33 bullets merged
 
 ## How I ran it
-`bun install --frozen-lockfile`, then `bun src/app/index.html --port 4310` (the `dev` script, with the port added). The app is in `src/app`. URL: http://localhost:4310/?seed=1. omp headless WebKit tab at 1440x900. Server stopped at the end. The only input was pointer and keyboard on the page. I never edited files or storage.
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4315` (same as `bun run dev`, port forced); URL `http://localhost:4315/?seed=1`. Headless Chromium tab at 1440x900. Server stopped at the end. Headless WebKit was tried first (see bug 1).
 
 ## Screenshots
-- 01-opening-1440.png: empty board with one hint line, parts rail on the left, queue on the right. The clock already reads Day 0 00:12.
-- 02-first-change-merged-1440.png: worker, drop and deploy placed. Change 1 merged and waiting for the player ("1 for you").
-- 03-parts-wired-1440.png: a second worker placed beside the drop gate. It overlaps the drop tile, and a small belt loop shows between them.
-- 04-after-deploy-more-parts-1440.png: after the first deploy, unit tests, merge and monitoring placed. The belts auto-wired in a tangle, with a dashed hold loop under deploy.
-- 05-money-readings-1440.png: Day 11, balance $38,354, Score tab ("longest run of dark days 0 days"). This stage is weak. The board looks the same as shot 04.
+- 01-opening-1440.png: opening view, empty board, "First move: place a worker.", parts rail, queue rail, Day 0 00:00.
+- 02-parts-placed-1440.png: worker cheap, drop (auto-wired from worker) and deploy on the board, Day 0 00:48.
+- 03-first-deploy-monitoring-1440.png: Day 5 after the first deploy: worker 4 -> deploy 3 -> production 5 wired, monitoring sensor placed and reading, rail scrolled to show the unlocked parts.
+- 04-day19-backlog-1440.png: Day 19 after a reload; 51 tickets waiting at the player's desk, worker 1 still wired to a drop, a second worker/deploy/production trio added, no incident.
+Only 4 distinct stages reached; no money picture (cost meter locked), no incident (none occurred in about 10 game days).
 
-## What a player can do at this commit
-- Place parts from the rail by click. The shelf has 23 entries.
-- Drag from a port to another port to wire two parts. A part placed next to another auto-wires with a free port pair.
-- Run queue acts, with each act's cost in minutes in its tooltip: Write ticket (30 min), Prompt (50 min), Read result (60 min), Re-prompt (15 min), Merge (5 min), Deploy (15 min), Improve template (120 min).
-- The full chain ran: Write ticket, Prompt, Read, Merge, Deploy. Release 2 went live on Day 3 after I wired worker to deploy to production. Release 4 went live on Day 9.
-- I ran the keyboard-alone task for Write ticket, Prompt, Read result and Deploy. I used Tab-focus then Enter on the queue buttons.
-- Tabs for Queue, Production, Readings, Money and Score. Production shows "features live". Money shows price, "a month", and a root-tank funding form.
-- A placed monitoring sensor shows incidents, outage minutes and reputation (0, 0, 100%).
-- Clock speeds 1x, 4x and 16x, and pause.
-- Balance fell $40,000 → $39,867 → $39,733, and was $38,354 on Day 11.
+## What a player can do
+- Pick a part from the rail (click, drag, or keyboard: `P`, Enter, arrows, Enter) and place it; it snaps to the grid and the status line says what happened ("Placed drop 2, wired worker cheap 1 done to drop 2 in.").
+- Wire by dragging port to port ("Wired worker cheap 4 done to deploy 3 in.") or from the inspector's Wire dropdowns.
+- Write ticket (30 min), Prompt, Move item, Deploy all worked. Deploy gave "Release 4, 1 change, Live" in the Production tab and `features live 1`.
+- Clock: 1x/4x/16x, Day counter, balance falls daily, hours left resets daily.
+- Monitoring sensor Readings (incidents, outage minutes, reputation, "More from monitoring" list).
+## Missing or blocked at this commit
+- Merge, Read result, Respond, Write scenario, Re-prompt never became possible in my run (no merge/review part could be placed; all "not unlocked yet" even after the first deploy except monitoring). I never got a result to read or merge.
+- No incident, no responder (locked), no money picture (cost meter locked; Money tab shows only "price / a month / root tank / add tokens / Fund").
+- No dark-day counted (stayed 0 days; one deploy only).
 
-## What is missing or did not show
-- No incident occurred in about 11 game days. I saw no response. Monitoring stayed at 0 incidents.
-- No part icons anywhere.
-- The Readings tab showed no sensor age.
-- I never saw a part held, or a hold message.
-- Money showed no runway or burn figure. A cost meter placement was attempted but the Money tab showed only price and the tank form.
+## Plan checks
+- (a) Page never scrolls, board most of the screen: holds. scrollHeight 900 = innerHeight 900. Board is about 950 of 1440 px wide; the rails scroll inside themselves. Caveat: a part near the right edge (production 5) is clipped by the board edge.
+- (b) Part lands where pointed and wires to a neighbour: holds. Parts centre on the click point, snapped to grid. Drop auto-wired to worker 1 done; production auto-wired to deploy done. Note the auto-wire sent worker 1's done into a drop, which discards work, so the first ticket went nowhere.
+- (c) Icons: every rail entry shows an icon; sensors and parts look distinct. But several look alike: digital twin, evaluator and holdout scenarios share one icon (same glyph); change router, fuel stop, model router, threshold and ticket router share one slider glyph. Does not hold.
+- (d) New run waits at Day 0 until first move: does NOT hold. With no part placed the clock ran (Day 0 00:00 -> 00:23 -> 00:37 while I read the page) and balance went from $40,000 to $39,867.
+- (e) Refused act says why: partly. Disabled-action tooltips say "Deploy: not possible now" with no reason (taste.md calls that exact string the wrong form). Refused placement says "Not placed: the part is not unlocked yet." which names no reason or condition.
+- (f) Locked part says what unlocks it: does NOT hold. Locked parts look and read the same as unlocked ones in the rail (no title, no lock mark, not disabled); only the refusal after a click says "not unlocked yet", with no unlock condition. First deploy did unlock monitoring (placed fine after), while metrics, cost meter, responder, review, unit tests, merge stayed locked; headless run says 12 of 28 unlocked at day 30 with no play.
+- (g) Sensor readings show their age: not observed. Monitoring readings show values (incidents 0, outage minutes 0, reputation 100%) with no age or timestamp. The Production panel does show "Day 4 16:35" for a release.
+- (h) Held part says it is held and by what: not observed; nothing was held in my run.
 
-## Headless run, `bun run play --days 30 --seed 1`
-Layout empty, bot idle. Output ended with: day 30, cost 4000, revenue 0, deploys 0, balance 36000, burn 4000, runway 9, incidents 2 (both open), outside events day 20 bad dependency and day 21 flaky ci. The CLI printed a 4000 cost with an empty layout. The browser run showed a balance drop of only a few hundred dollars over 11 days.
+## Addendum: second pass
+- A fresh tab opened later resumed the saved run at Day 12 (layout and clock persisted in the browser), not Day 0. Check (d) was therefore taken from the first tab only (Day 0 00:00 -> 00:23 -> 00:37 with no part placed; I had only loaded `?seed=1` and pressed nothing).
+- Tickets arrive on their own and pile up while the clock runs at 16x: 51 waiting by Day 19. Prompt kept offering worker cheap 1 (wired to a drop), so extra prompts were discarded; my first-pass auto-click loop did exactly that and wasted player hours. That was my play, not only a game bug.
+- My second-pass loop never reached Move/Deploy again (Move showed "not possible now" with 51 tickets at the desk), so no further deploys, no incident and no response were seen through Day 19.
+- The rail has keyboard hints visible on the page (P and Q badges, buttons titled "Key: Space", "Key: 1".."3"). Keyboard placement (P, Enter, arrows, Enter) worked.
+- The earlier truncated rail text in my notes was my tool output being shortened, not a page defect. The WebKit blank-label screenshot (bug 1) was seen in the image itself.
 
 ## Bugs and rough edges
-1. The clock runs from page load, before any move. At load I saw Day 0 00:12, and it kept counting (00:34, 00:45) before I placed anything. Balance had already dropped to $39,867. Reproduce: open `/?seed=1` and read the clock.
-2. Refusal text is generic. A disabled act's tooltip reads "Deploy: not possible now", "Merge: not possible now", "Re-prompt: not possible now" and so on. Placing a locked part gives "Not placed: the part is not unlocked yet." (a transient notice) with no unlock condition. Reproduce: click "Place merge" then click the board on a fresh run.
-3. Locked parts look identical to unlocked ones on the shelf (P1 not merged; expected). All 23 entries are plain buttons. There is no lock text. Only the sensors have a description line. Parts unlocked after the first deploy (merge, unit tests, monitoring and others) were placeable immediately afterwards, but the build never said so.
-4. A merge of a failed change is allowed. Change 1 showed "failed" after Read, and Merge worked on it. No merge gate was in play at that point.
-5. Parts can overlap. A second worker placed beside the drop gate landed on top of it (shot 03). The unit tests tile is clipped at the board's left edge (shot 04).
-6. A part auto-wires after placement, and this was hard to read. Shot 04 shows belts crossing across the board, and a belt running straight through the drop tile.
-7. A drag with `tab.drag` did not wire. A mouse-down, move, mouse-up sequence did. This may be a test-tool artefact, so I am not counting it as a game bug.
-8. After a click on the board, a ghost part preview stayed on the board (the merge ghost in the first screenshots, and again with a part chosen from the shelf). Escape clears it.
-9. The notice line (`#notice`) clears within a second. A refusal could be missed.
+1. Headless WebKit: after placing parts, screenshots lost most text (button labels in both rails, header values blank) while the DOM text was intact. Repro: open the game in headless WebKit, place a part, screenshot. Chromium rendered fine. Not investigated further.
+2. Clock runs before first move (check d). Repro: open the page and wait 5 s.
+3. Prompt always picks the first worker (worker cheap 1 whose output goes to a drop). There is no way I found to pick another worker from the queue rail; ticket 2 and 3 went to worker 1 until I used Move to send the ticket to worker 4. Dead-end first run.
+4. Auto-wire attached worker 1 to a drop, a discarding gate; first prompt produced nothing readable. No message said the work was dropped.
+5. Port labels overlap and clip: on worker #1 the left ports labels "ork / ets / old" are cut off against the drop tile placed beside it; "productio" is cut off at the board edge.
+6. Queue tab content disappears when Production/Readings is selected, and Prompt button click while on another tab times out (button zero-size). Expected, but the Queue hint is not visible from the other tabs.
+7. Selecting a part by clicking it opens the inspector over the board, covering the rest of the board near the right.
+8. Prompt stays enabled with "worker cheap 1, 50 min" when the worker holds nothing to do; clicking it repeatedly spent the player's hours (hours left fell to 0.78 h) without any message.
 
 ## Taste breaks
-- "not possible now" is the exact copy `taste.md` forbids for refusals. The doc wants "a refused act says why in one clause".
-- Locked parts do not say what unlocks them ("After the first deploy.").
-- There are no line icons on shelf entries or tiles. The taste doc requires them on every part.
-- The tiles' state is shown by words only. I saw no light with a shape and a word.
-- The screen is one viewport and the page did not scroll (scrollHeight 900). This holds.
+- "Deploy: not possible now" and similar: taste.md says a refused act says why in one clause.
+- "Not placed: the part is not unlocked yet." and unmarked locked parts: taste.md says a locked part says what unlocks it ("After the first deploy.").
+- Empty-state sentence "Nothing serves users yet." fine. Header label text is lowercase and non-breaking; no emoji or exclamation seen.
+- Page does not scroll; the rails scroll internally as the taste file asks. Rail layout puts descriptive text for sensors in the shelf only; fine.
 
-## Checks for this plan
-Merged at this commit (docs/plans/factory-floor.md `[x]`): F1, F2, E0, L2, K2, N1, U1, C1, A1, A2. Not merged: I1, I2, M1, B1, P1, W1, G1, H1, I3, R1, S1 and the rest.
-
-(a) Holds (F1 merged). At 1440x900 the document height was 900 and the board was the largest area.
-(b) Holds (F2 merged). A part lands snapped where I clicked, and a part placed beside another auto-wired. One placement overlapped a neighbour (see bug 5).
-(c) Not graded. Icons are I1, I2, M1 and I3, none merged. For the record, no part has an icon.
-(d) Not graded. The Day 0 wait is W1, not merged. For the record, the clock runs from load.
-(e) Engine reasons exist (N1 merged). The UI shows "not possible now" and "not unlocked yet" because W1 (UI reasons) is not merged. Not graded.
-(f) Partly. The engine refuses locked parts (U1 merged). On a first-run profile, the placements that took were worker cheap, drop, deploy and production. The other 19 were refused with "Not placed: the part is not unlocked yet." (this second pass ran on a profile that kept the earlier layout, so ids started at 5). In the first run, after the first deploy, unit tests, merge and monitoring placed. I did not test review, responder or rollback after a deploy. The shelf says nothing about unlock conditions, because the shelf is P1 (not merged). Not graded.
-(g) Not graded. Sensor lag is S1, not merged. The Readings tab showed no age.
-(h) Not graded. Held-part text is H1, not merged. I saw no held part.
-
-## Not reached
-- An incident and a response. The UI run stopped at Day 11 with 0 incidents on the monitoring sensor. The headless run opened 2 incidents around day 20 to 21. I did not run the UI that far.
-- The keyboard-alone task used Tab-focus on the queue buttons (via `tab.focus`, then Enter), not the app's own keys (Q, N, Wire to). I did not try the keyboard wiring path.
+## Headless run
+`bun run play --days 30 --seed 1` (full output in play-30d.txt): layout empty, bot idle, 0 acts, cost 4000, revenue 0, ended no, outside events 2 (day 20 bad dependency, day 21 flaky ci), 0 deploys, 12 of 28 parts unlocked, incidents waiting for a hand 2, runway 9 months, score longest dark run 0, replay: match.
