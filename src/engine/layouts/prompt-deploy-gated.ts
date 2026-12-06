@@ -7,6 +7,7 @@ import type { Layout } from '../layout';
 export const promptDeployGated: Layout = {
   name: 'prompt-deploy-gated',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'worker mid', x: 0, y: 0 },
     { type: 'place', kind: 'deploy', x: 720, y: 0 },
     { type: 'place', kind: 'production', x: 960, y: 0 },

@@ -25,7 +25,7 @@
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
 import { RULES } from '../engine/catalog';
-import type { Command } from '../engine/input';
+import { refusal, type Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
@@ -176,7 +176,12 @@ function remove(id: number): void {
 
 function place(kind: string): void {
   const spot = freeSpot(run.world.parts.values(), board.centre());
-  if (!edit({ type: 'place', kind, x: spot.x, y: spot.y })) return;
+  const command: Command = { type: 'place', kind, x: spot.x, y: spot.y };
+  if (!edit(command)) {
+    const why = refusal(run.world, command);
+    if (why !== null) say(`Not placed: ${why}.`);
+    return;
+  }
   // A drawer covers the board: close it so the part placed shows.
   drawers.close();
   board.select(run.world.nextPartId - 1, true);

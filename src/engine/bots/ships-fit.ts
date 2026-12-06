@@ -1,6 +1,7 @@
 import type { Bot } from '../bot';
 import type { Command } from '../input';
 import { handwork, type Handwork } from '../handwork';
+import { unlocked } from '../milestone';
 import type { World } from '../world';
 import { bare, FIRST_PARTS } from './first-parts';
 
@@ -71,8 +72,8 @@ function build(world: World): Command[] {
 /**
  * Builds a product that fits, by hand, and then wires a loop. It places a worker, a deploy and
  * production, answers the hobbyists' minimum needs one ticket at a time, and prompts, reads, merges,
- * deploys and responds by hand. Once the subscribers' month pays the rent of the loop too, it wires
- * the loop in one minute, keeps its two tanks funded, and from then on writes the other segments'
+ * deploys and responds by hand. Once the subscribers' month pays the rent of the loop too and every
+ * part of the loop is unlocked, it wires the loop in one minute, keeps its two tanks funded, and from then on writes the other segments'
  * tickets and hands each to the worker's queue. It never responds by hand again.
  */
 export const shipsFit: Bot = {
@@ -84,7 +85,7 @@ export const shipsFit: Bot = {
     return world => {
       if (bare(world)) return [...FIRST_PARTS];
       const out: Command[] = [];
-      if (!wired && subscribers(world) * world.price >= rentWithLoop(world)) {
+      if (!wired && subscribers(world) * world.price >= rentWithLoop(world) && LOOP.every(kind => unlocked(world, kind))) {
         wired = true;
         return build(world);
       }

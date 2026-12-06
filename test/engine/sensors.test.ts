@@ -64,8 +64,10 @@ const ALWAYS = [
   'held for player',
   'hours left',
   'incidents waiting for a hand',
+  'milestones',
   'minute',
   'month',
+  'parts unlocked',
   'price',
 ];
 

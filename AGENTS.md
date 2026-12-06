@@ -40,7 +40,7 @@ Setup: `bun install --frozen-lockfile`
 ## Code rules
 
 - `src/engine/` never touches the DOM, the network, `Math.random` or the wall clock. Every random draw is keyed by a name and by what it is about (item, attempt, lens, day), so no draw depends on call order.
-- Parts, systems, acts, bots and headless layouts are one file each, listed in a registry file in sorted order, one line per entry. On a merge conflict in a registry, keep both lines.
+- Parts, systems, acts, bots, milestones and headless layouts are one file each, listed in a registry file in sorted order, one line per entry. On a merge conflict in a registry, keep both lines.
 - A module keeps its tuning numbers in its own file. Every number is a placeholder unless a balance bullet tuned it.
 - No new dependencies.
 - No code in `src/app/` names a part kind. What a part looks like and says comes from its row.

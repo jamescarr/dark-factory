@@ -6,6 +6,7 @@ export const analytics = partRow({
   role: 'sensor',
   icon: 'analytics',
   says: 'Reads the market: users, subscribers, churn and revenue.',
+  unlock: 'first subscriber',
   rent: 50,
   reports: ['market'],
 });

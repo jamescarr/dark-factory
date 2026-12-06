@@ -4,6 +4,7 @@ import type { Layout } from '../layout';
 export const shipMisfit: Layout = {
   name: 'ship-misfit',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'set', id: 1, setting: 'item', value: 1 },
     { type: 'set', id: 1, setting: 'count', value: 1 },

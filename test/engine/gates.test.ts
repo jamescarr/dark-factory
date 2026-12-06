@@ -65,7 +65,7 @@ function sharp(kind: string, lens: string, fields: readonly (keyof Quality)[], p
 }
 
 const fixture = RULES.parts.get('fixture')!;
-const merger = RULES.parts.get('merge')!;
+const merger = { ...RULES.parts.get('merge')!, unlock: '' };
 const place = (kind: string, y = 0): Command => ({ type: 'place', kind, x: 0, y });
 const wire = (from: number, fromPort: string, to: number, toPort: string): Command => ({ type: 'wire', from, fromPort, to, toPort });
 const stream = (count: number, quality: Partial<Quality>): Command[] => [

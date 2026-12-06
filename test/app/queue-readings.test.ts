@@ -3,6 +3,7 @@ import { RULES } from '../../src/engine/catalog';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { actReadings, offerReadings, waitingReadings, type OfferReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const offers = (run: Run, part: number | null = null) => offerReadings(run.world, waitingReadings(run.world), part);
 const offer = (run: Run, act: string, part: number | null = null) => offers(run, part).find(o => o.act === act);
@@ -20,7 +21,7 @@ function take(run: Run, act: string, part: number | null = null): OfferReading {
 
 describe('the offers the queue panel takes its verbs from', () => {
   test('from an empty board the offers alone ship one change, each naming what it acts on', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     expect(offers(run).map(o => o.act)).toEqual(['write ticket']);
     expect(run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 })).toBe(true);
 
@@ -46,7 +47,7 @@ describe('the offers the queue panel takes its verbs from', () => {
   });
 
   test('a prompt already in the hand for the oldest ticket moves the next offer to the next ticket', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
     run.submit({ type: 'place', kind: 'worker mid', x: 200, y: 0 });
     take(run, 'write ticket');
@@ -61,7 +62,7 @@ describe('the offers the queue panel takes its verbs from', () => {
   });
 
   test('the acts the hand holds are listed in hand first, then queued oldest first', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     for (const act of ['write ticket', 'write ticket', 'write ticket']) run.submit({ type: 'act', act, args: {} });
     run.step();
     expect(actReadings(run.world).map(a => [a.id, a.left === null ? null : 'minutes'])).toEqual([[1, 'minutes'], [2, null], [3, null]]);
@@ -69,7 +70,7 @@ describe('the offers the queue panel takes its verbs from', () => {
   });
 
   test('an act that needs a part is offered with the part the player chose first, and move item only with a port', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
     run.submit({ type: 'place', kind: 'worker mid', x: 200, y: 0 });
     take(run, 'write ticket');
@@ -80,14 +81,14 @@ describe('the offers the queue panel takes its verbs from', () => {
   });
 
   test('deploy is offered with a part and nothing else, and not before a merged change waits', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     for (const command of LAYOUTS.find(l => l.name === 'deploy-nightly')!.inputs) run.submit(command);
     expect(offer(run, 'deploy')).toBeUndefined();
     for (const o of offers(run)) expect(Object.keys(o.args).every(k => k === 'part' || k === 'item' || k === 'incident')).toBe(true);
   });
 
   test('a waiting row never carries a hidden quality, how hard the work is or a failure report', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     for (const command of LAYOUTS.find(l => l.name === 'unwired')!.inputs) run.submit(command);
     for (let i = 0; i < 1440; i++) run.step();
     const rows = waitingReadings(run.world);
@@ -100,7 +101,7 @@ describe('the offers the queue panel takes its verbs from', () => {
   });
 
   test('an ended run offers nothing', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     while (run.world.ended === null) run.step();
     expect(offers(run)).toEqual([]);
   });
