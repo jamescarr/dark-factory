@@ -63,7 +63,7 @@ describe('the registry', () => {
   });
 
   test('the three worker tiers have their own icons, told apart by their pips', () => {
-    const tiers = PARTS.filter(row => row.role === 'worker').map(row => iconFor(row));
+    const tiers = PARTS.filter(row => row.role === 'worker' && row.refines === null).map(row => iconFor(row));
     expect(tiers.length).toBe(3);
     expect(new Set(tiers.map(icon => icon.d)).size).toBe(3);
     for (const icon of tiers) expect(icon).not.toBe(ROLE_ICONS.worker);
@@ -71,12 +71,11 @@ describe('the registry', () => {
     expect(pips).toEqual([1, 2, 3]);
   });
 
-  test('every part row has an icon of its own, named as its kind, and no two rows draw alike', () => {
-    for (const row of PARTS) {
-      expect([row.kind, row.icon]).toEqual([row.kind, row.kind.replace(/ /g, '-')]);
-      expect([row.kind, onRoleIcon(row)]).toEqual([row.kind, false]);
-    }
-    expect(new Set(PARTS.map(row => iconFor(row).d)).size).toBe(PARTS.length);
+  // A growth part names its icon when its row is made and is drawn on a role icon until the icons bullet of its plan draws it.
+  test('every part row names its icon after its kind, and no two rows that have one draw alike', () => {
+    for (const row of PARTS) expect([row.kind, row.icon]).toEqual([row.kind, row.kind.replace(/ /g, '-')]);
+    const drawn = PARTS.filter(row => !onRoleIcon(row));
+    expect(new Set(drawn.map(row => iconFor(row).d)).size).toBe(drawn.length);
   });
 
   test('the five roles have five different icons', () => {

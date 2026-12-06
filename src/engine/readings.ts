@@ -9,8 +9,10 @@ import { spent } from './error-budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { load } from './factory';
 import { halted } from './gateway';
+import { retired } from './versions';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
+import { backlog } from './request';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
@@ -21,6 +23,7 @@ import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
 import type { World } from './world';
+import { worthState } from './worth';
 
 export interface Reading {
   readonly key: string;
@@ -278,8 +281,58 @@ export function itemReadings(world: World, id: number): Reading[] {
     if (item.report?.attempt === item.attempt) out.push({ key: 'failed at', value: item.report.gates?.[0] ?? 0 });
   }
   if (item.type === 'release') out.push({ key: 'changes', value: item.changes.length });
+  if (item.type === 'request') out.push({ key: 'kind', value: item.kind }, { key: 'source', value: item.source }, { key: 'wanted', value: item.wanted }, { key: 'arrived', value: item.arrived });
   const tank = itemTankReading(world, id);
   if (tank) out.push({ key: 'tank', value: tank.level }, { key: 'tank size', value: tank.size });
+  return out;
+}
+
+/** A request in the backlog: only what a player may see of it. Never its true value, whether it repeats another, whether it is really a bug or whether it is injected. */
+export interface BacklogReading {
+  readonly id: number;
+  readonly kind: string;
+  /** `hand` for the player's own idea, else the kind of part that collected it. */
+  readonly source: string;
+  /** How much users seem to want it, in [0, 1]. */
+  readonly wanted: number;
+  /** The day it arrived. */
+  readonly arrived: number;
+  /** Days it has waited. */
+  readonly waited: number;
+}
+
+/** The requests waiting for the player, oldest first: on the desk, then at each output nothing is wired to. */
+export function backlogReadings(world: World): BacklogReading[] {
+  const today = dayOf(world.t);
+  return backlog(world).map(r => ({ id: r.id, kind: r.kind, source: r.source, wanted: r.wanted, arrived: r.arrived, waited: today - r.arrived }));
+}
+
+/** The true value of a feature that was built from a request, as a sensor that reports the market says it. */
+export interface RevealedValue {
+  /** The request, and the ticket and change made from it, share this number. */
+  readonly id: number;
+  /** In [0, 1], to two decimals, off the truth by up to the sensor's noise. */
+  readonly value: number;
+}
+
+/**
+ * The features built from requests whose true value is now a reading, in the order they shipped. A
+ * value is revealed once a sensor that reports the market has been placed for the days the market
+ * system says, in a row, since the feature shipped. Those days stand in for the sensor's lag: once
+ * revealed, a value shows at once. It is shown only while such a sensor is placed, as rough
+ * as the best one is. Empty with no sensor, and for a feature whose days have not passed. A world
+ * whose rules have no `sensors` system shows the truth.
+ */
+export function revealedValues(world: World): RevealedValue[] {
+  const worth = worthState(world);
+  const how = sensing(world).get('market');
+  if (!worth || !how) return [];
+  const out: RevealedValue[] = [];
+  for (const built of worth.built) {
+    if (built.revealed === null) continue;
+    const value = sensorState(world) ? said(world, `value ${built.id}`, built.value, built.revealed, how.noise) : built.value;
+    out.push({ id: built.id, value: Math.round(Math.min(1, Math.max(0, value)) * 100) / 100 });
+  }
   return out;
 }
 
@@ -389,8 +442,8 @@ export interface StateReading {
 
 /**
  * What a placed part is doing now, first match wins. `failed`: its model's provider is out, or it
- * serves the users while production is down by an incident that is found. `held`: a signal on its
- * `hold` input stops it. `full`: an input queue holds all it can. `working`: an item is in work, a
+ * serves the users while production is down by an incident that is found. `held`: the model version it
+ * runs on has stopped, or a signal on its `hold` input stops it. `full`: an input queue holds all it can. `working`: an item is in work, a
  * responder is on an incident, a sensor is reporting, a controller sends 1, or what it serves is up
  * with features live. `waiting`: it holds items and none is in work. Else `idle`. Null when no such part is placed.
  */
@@ -402,6 +455,7 @@ export function partStateReading(world: World, id: number): StateReading | null 
   for (const w of station.work) progress = Math.max(progress, Math.min(1, Math.max(0, (world.t - w.start) / Math.max(1, w.until - w.start))));
   const state = (s: PartState): StateReading => ({ state: s, progress });
   const serving = row.serves;
+  if (retired(world, station)) return state('held');
   if (halted(world, station) || (serving && down(world, true))) return state('failed');
   if (holding(station)) return state('held');
   for (const queue of station.queues.values()) if (queue.size > 0 && queue.items.length >= queue.size) return state('full');
@@ -543,9 +597,9 @@ function ways(world: World, act: Act, waiting: readonly WaitingReading[], parts:
       }
     }
   }
-  // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written.
+  // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written, and a held request before a ticket from nothing.
   const bare = parts.map(p => ({ part: p }));
-  return [{}, ...(act.prefersWaiting ? [...own, ...bare] : [...bare, ...own])];
+  return act.prefersWaiting ? [...own, {}, ...bare] : [{}, ...bare, ...own];
 }
 
 /**

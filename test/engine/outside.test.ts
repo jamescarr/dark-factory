@@ -109,9 +109,9 @@ describe('the deck lands as incidents', () => {
     expect(bumped(effectRow({ down: true }))).not.toBe(rulesOf(effectRow({ down: true })).revision);
   });
 
-  test('every row of the deck has an effect that passes its check', () => {
+  test('every row of the deck has an effect that passes its check, or is a market event that has none', () => {
     for (const row of DECK) {
-      expect(row.effect).toBeDefined();
+      expect(row.market === undefined).toBe(row.effect !== undefined);
       expect(() => checkOutside(row)).not.toThrow();
     }
   });
@@ -308,10 +308,10 @@ describe('every kind of the deck moves a summary line', () => {
   };
 
   test('the six kinds are all here', () => {
-    expect(Object.keys(kinds).sort()).toEqual(DECK.map(r => r.kind));
+    expect(Object.keys(kinds).sort()).toEqual(DECK.filter(r => !r.market).map(r => r.kind));
   });
 
-  for (const row of DECK) {
+  for (const row of DECK.filter(r => !r.market)) {
     test(`${row.kind}`, () => {
       const { board, line } = kinds[row.kind]!;
       const only = (dealt: boolean) => {

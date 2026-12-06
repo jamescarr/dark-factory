@@ -1,5 +1,6 @@
 /** Part rows, one line per entry, sorted by kind. */
 import type { PartRow } from '../part';
+import { advisor } from './advisor';
 import { analytics } from './analytics';
 import { autoscaler } from './autoscaler';
 import { changeRouter } from './change-router';
@@ -9,11 +10,14 @@ import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
 import { errorBudget } from './error-budget';
+import { evalSuite } from './eval-suite';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
+import { feedbackCollector } from './feedback-collector';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gateway } from './gateway';
+import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
@@ -24,6 +28,7 @@ import { monitoring } from './monitoring';
 import { mutationTesting } from './mutation-testing';
 import { postmortem } from './postmortem';
 import { production } from './production';
+import { refinement } from './refinement';
 import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
@@ -37,6 +42,7 @@ import { workerMid } from './worker-mid';
 import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
+  advisor,
   analytics,
   autoscaler,
   changeRouter,
@@ -46,11 +52,14 @@ export const PARTS: readonly PartRow[] = [
   digitalTwin,
   drop,
   errorBudget,
+  evalSuite,
   evaluator,
   featureFlags,
+  feedbackCollector,
   fixture,
   fuelStop,
   gateway,
+  guardrail,
   holdoutScenarios,
   integrationSuite,
   lint,
@@ -61,6 +70,7 @@ export const PARTS: readonly PartRow[] = [
   mutationTesting,
   postmortem,
   production,
+  refinement,
   responder,
   review,
   rollback,

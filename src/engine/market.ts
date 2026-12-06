@@ -10,6 +10,13 @@ import type { SettingRow } from './part';
 /** How many needs exist. Some may sit on no segment's list. */
 export const NEEDS = 8;
 
+/**
+ * How much a need can take in: a feature built from a request answers a slice of it, as large as
+ * the request was truly worth, and the slices add up to this much before the need is fully
+ * answered. A feature built from no request answers it in full.
+ */
+export const BREADTH = 3;
+
 /** The price of one subscription per month, in dollars. The player sets it with the `price` input. */
 export const PRICE: SettingRow = { name: 'price', min: 0, max: 1000, step: 1, value: 20 };
 
@@ -53,6 +60,13 @@ export interface Feature {
   readonly need: number | undefined;
   /** How well it answers it, in [0, 1]. */
   readonly fit: number;
+  /**
+   * What the request it was built from was truly worth, in (0, 1]; absent when it was built from
+   * none. It sets how much of its need the feature answers: a request worth little answers a thin
+   * slice however well it is built, and the slices of the features answering one need add up (see
+   * `BREADTH`). A feature with no value answers its need in full, as well as it fits.
+   */
+  readonly value?: number;
   /** In [0, 1]; what is missing is defects. */
   readonly quality: number;
   /** Dollars per month while the feature stays in the product. */
@@ -83,16 +97,25 @@ export function checkSegment(row: SegmentRow): void {
 
 /**
  * How well the product serves the segment, in [0, 1]. Zero until every minimum need has a feature
- * that fits it at all; then the value-weighted share of the segment's needs the best features answer.
+ * that fits it at all; then the value-weighted share of the segment's needs answered. A need is
+ * answered as well as the best feature built from no request fits it, or as far as the slices add
+ * up of the features built from requests (each is its fit times its value, out of `BREADTH`),
+ * whichever is more.
  */
 export function fitOf(row: SegmentRow, features: readonly Feature[]): number {
   const best = new Map<number, number>();
-  for (const f of features) if (f.need !== undefined) best.set(f.need, Math.max(best.get(f.need) ?? 0, f.fit));
-  if (row.needs.some(n => n.minimum && !((best.get(n.need) ?? 0) > 0))) return 0;
+  const slices = new Map<number, number>();
+  for (const f of features) {
+    if (f.need === undefined) continue;
+    if (f.value === undefined) best.set(f.need, Math.max(best.get(f.need) ?? 0, f.fit));
+    else slices.set(f.need, (slices.get(f.need) ?? 0) + f.fit * f.value);
+  }
+  const answered = (need: number): number => Math.max(best.get(need) ?? 0, Math.min(1, (slices.get(need) ?? 0) / BREADTH));
+  if (row.needs.some(n => n.minimum && !(answered(n.need) > 0))) return 0;
   let got = 0;
   let all = 0;
   for (const n of row.needs) {
-    got += n.value * (best.get(n.need) ?? 0);
+    got += n.value * answered(n.need);
     all += n.value;
   }
   return got / all;

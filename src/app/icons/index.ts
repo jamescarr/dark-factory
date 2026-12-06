@@ -10,12 +10,15 @@ import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
 import { errorBudget } from './error-budget';
+import { evalSuite } from './eval-suite';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
+import { feedbackCollector } from './feedback-collector';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gate } from './gate';
 import { gateway } from './gateway';
+import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import type { Icon } from './icon';
 import { integrationSuite } from './integration-suite';
@@ -55,12 +58,15 @@ export const ICONS: readonly Icon[] = [
   digitalTwin,
   drop,
   errorBudget,
+  evalSuite,
   evaluator,
   featureFlags,
+  feedbackCollector,
   fixture,
   fuelStop,
   gate,
   gateway,
+  guardrail,
   holdoutScenarios,
   integrationSuite,
   lint,

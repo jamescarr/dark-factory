@@ -7,12 +7,14 @@ import { addTap, addWire, conditionRefusal, newStation, removeStation, removeTap
 import { enqueue } from './hand';
 import type { Datum } from './log';
 import { PRICE } from './market';
+import { MARKETING, writerOf } from './marketing';
 import { unlocked } from './milestone';
 import { fits } from './part';
 import { REASONS, type Reason } from './reasons';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { isTank, type TankName } from './tank';
 import { raiseRefusal, raiseRound } from './systems/funding';
+import { placeVersion } from './versions';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -39,6 +41,18 @@ export interface ActCall {
 export interface PriceChange {
   readonly type: 'price';
   readonly value: number;
+}
+
+/** The player sets what marketing costs a month, in dollars. */
+export interface MarketingBudget {
+  readonly type: 'marketing';
+  readonly value: number;
+}
+
+/** The player picks the tier that writes the marketing: cheap, mid or top. */
+export interface MarketingWriter {
+  readonly type: 'writer';
+  readonly tier: string;
 }
 
 /** The player funds a token tank from cash. */
@@ -77,7 +91,7 @@ export interface Open {
   readonly type: 'open';
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch | Open;
+export type Command = LayoutEdit | PriceChange | MarketingBudget | MarketingWriter | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch | Open;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -115,6 +129,12 @@ export function refusal(world: World, command: Command): Reason | null {
     case 'price':
       if (!fits(PRICE, command.value)) return REASONS.priceOffGrid;
       return world.price === command.value ? REASONS.priceAlreadySo : null;
+    case 'marketing':
+      if (!fits(MARKETING, command.value)) return REASONS.marketingOffGrid;
+      return world.marketing.budget === command.value ? REASONS.marketingAlreadySo : null;
+    case 'writer':
+      if (!writerOf(command.tier)) return REASONS.noSuchWriter;
+      return world.marketing.writer === command.tier ? REASONS.writerAlreadySo : null;
     case 'traffic':
       if (!isCount(command.users)) return REASONS.usersNotCount;
       return world.production.pinned === command.users ? REASONS.trafficAlreadySo : null;
@@ -147,7 +167,9 @@ export function apply(world: World, command: Command): boolean {
       const { kind, x, y } = command;
       const id = world.nextPartId++;
       world.parts.set(id, { id, kind, x, y });
-      world.stations.set(id, newStation(world.rules.parts.get(kind)!, world.t));
+      const station = newStation(world.rules.parts.get(kind)!, world.t);
+      placeVersion(world, station);
+      world.stations.set(id, station);
       emit(world, 'edit', { op: 'place', id, kind, x, y });
       break;
     }
@@ -187,6 +209,14 @@ export function apply(world: World, command: Command): boolean {
     case 'price':
       world.price = command.value;
       emit(world, 'price', { value: command.value });
+      break;
+    case 'marketing':
+      world.marketing.budget = command.value;
+      emit(world, 'marketing', { op: 'budget', value: command.value });
+      break;
+    case 'writer':
+      world.marketing.writer = command.tier;
+      emit(world, 'marketing', { op: 'writer', tier: command.tier });
       break;
     case 'traffic':
       world.production.pinned = command.users;
@@ -271,6 +301,10 @@ export function parseCommand(value: unknown): Command | null {
         : null;
     case 'price':
       return isCoordinate(value.value) ? { type: 'price', value: value.value } : null;
+    case 'marketing':
+      return isCoordinate(value.value) ? { type: 'marketing', value: value.value } : null;
+    case 'writer':
+      return typeof value.tier === 'string' ? { type: 'writer', tier: value.tier } : null;
     case 'fund':
       return isTank(value.tank) && isCoordinate(value.amount) && value.amount > 0
         ? { type: 'fund', tank: value.tank, amount: value.amount }

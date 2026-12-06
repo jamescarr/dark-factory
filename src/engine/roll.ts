@@ -3,9 +3,15 @@
  * quality fields is drawn around a mean:
  *
  *   mean   = best, less `fall` for every point of difficulty above the model's reach, and less
- *            the codebase's `fall` for every whole ceiling of context past the model's `context`
+ *            the codebase's `fall` for every whole ceiling of context past the model's `context`;
+ *            a field's mean also takes the `shift` of the model version the run is on, when it has one
  *   spread = spread, scaled by the effort level
- *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the run's spec clarity
+ *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the lower of the run's
+ *            prompt clarity and the ticket's clarity
+ *
+ * So a run is held back by the lowest of three things: the model's reach (which sets the mean),
+ * the ticket's clarity and the prompt's clarity (which cap every field). A vague ticket on a top
+ * tier is still a vague ticket.
  *
  * A rework run knows the failure report of the attempt before it: each field the report names has
  * its mean raised by `reportLift` × the report's precision. A report that names nothing, or none,
@@ -48,6 +54,18 @@ export const ROLL = {
 /** The setting every part with a model has: low, medium or high. */
 export const EFFORT: SettingRow = { name: 'effort', min: 0, max: 2, step: 1, value: 1, options: ['low', 'medium', 'high'] };
 
+/**
+ * The setting a part that refines has in place of effort: how deep it goes into a request. It sets
+ * the clarity of the tickets it makes (see `PartRow.refines`) and, like effort, the time and tokens
+ * of each pass, on the same grid.
+ */
+export const DEPTH: SettingRow = { name: 'depth', min: 0, max: 2, step: 1, value: 1, options: ['shallow', 'standard', 'deep'] };
+
+/** The effort level a part works at: its `effort` setting, or its `depth` when it refines, else the medium level. */
+export function effortOf(settings: Readonly<Record<string, number>>): number {
+  return settings[EFFORT.name] ?? settings[DEPTH.name] ?? EFFORT.value;
+}
+
 /** Time, tokens and spread, as multiples of the medium level, by effort setting. */
 const LEVELS = [
   { time: ROLL.lowTime, tokens: ROLL.lowTokens, spread: ROLL.lowSpread },
@@ -80,12 +98,16 @@ export interface RunOf {
   readonly attempt: number;
   readonly difficulty: number;
   readonly effort: number;
-  /** How much of the work was written down, in [0, 1]. No field of the result may exceed it. */
+  /** How much of the work the prompt wrote down, in [0, 1]. No field of the result may exceed it. */
   readonly clarity: number;
+  /** How much of the work the ticket wrote down, in [0, 1]; absent for a ticket with nothing left out. No field of the result may exceed it either. */
+  readonly spec?: number;
   /** The run's context, in the units of its model's `context` ceiling; 0 or absent for none. */
   readonly context?: number;
   /** The failure report on the item's previous attempt, if a gate failed it. */
   readonly report?: FailureReport | null;
+  /** What the model version the run is on adds to each field's mean; absent for none. */
+  readonly shift?: Readonly<Record<QualityField, number>>;
 }
 
 /**
@@ -102,13 +124,13 @@ export function removes(seed: number, run: RunOf): boolean {
 export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
   const mean = ROLL.best - ROLL.fall * Math.max(0, run.difficulty - model.reach) - CODEBASE.fall * overrun(run.context ?? 0, model.context);
   const spread = ROLL.spread * LEVELS[run.effort]!.spread;
-  const cap = Math.min(1, run.clarity);
+  const cap = Math.min(1, run.clarity, run.spec ?? 1);
   const report = run.report?.attempt === run.attempt - 1 ? run.report : null;
   const out = {} as Record<QualityField, number>;
   for (const field of QUALITY) {
     const lift = report?.fields.includes(field) ? ROLL.reportLift * report.precision : 0;
     const u = draw(seed, KEYS[field], run.item, run.attempt);
-    out[field] = Math.min(cap, Math.max(0, mean + lift + (2 * u - 1) * spread));
+    out[field] = Math.min(cap, Math.max(0, mean + (run.shift?.[field] ?? 0) + lift + (2 * u - 1) * spread));
   }
   return out;
 }

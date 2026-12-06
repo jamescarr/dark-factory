@@ -7,12 +7,16 @@
  *
  * With no gateway, or with every other provider out too, a provider's outage stops its runs as
  * before (see `effect.ts`). Nothing here names a part kind: the row says what a gateway does.
+ * A run also bills its model version's price (see `versions.ts`), so that and the gateway's multiples
+ * go together; a version that has stopped stops the part's runs with no gateway to move them.
  */
+import { billed } from './advice';
 import { providers, providerOut, outOf } from './effect';
 import type { Station } from './factory';
 import { cost } from './money';
 import type { GatewayRow } from './part';
 import { terms } from './roll';
+import { retired, versionOf } from './versions';
 import type { World } from './world';
 
 /** The gateway of the first part placed that is one, or null when none is placed. */
@@ -37,6 +41,11 @@ export function halted(world: World, station: Station): boolean {
   return providerOut(world, station) && reroute(world, station) === null;
 }
 
+/** True when this part's runs wait: its provider's outage stops them and no gateway moves them, or the model version it runs on has stopped. */
+export function stopped(world: World, station: Station): boolean {
+  return halted(world, station) || retired(world, station);
+}
+
 /** What a run bills now, as a multiple of the row's price, and why. */
 export interface Price {
   readonly rate: number;
@@ -44,6 +53,8 @@ export interface Price {
   readonly via: GatewayRow | null;
   /** True when the run's template is the one the part ran from last time. */
   readonly cached: boolean;
+  /** Tokens the advisors wired to the part bill for the run, on top of its own price; see `advice.ts`. */
+  readonly advice: number;
 }
 
 /**
@@ -51,11 +62,13 @@ export interface Price {
  * starts on its own, or null for a run by hand, which is never cached.
  */
 export function priceOf(world: World, station: Station, template: number | null): Price {
+  const version = versionOf(world, station)?.price ?? 1;
   const gateway = gatewayOf(world);
-  if (!gateway || !station.row.model) return { rate: 1, via: null, cached: false };
+  const advice = billed(world, station);
+  if (!gateway || !station.row.model) return { rate: version, via: null, cached: false, advice };
   const via = reroute(world, station);
   const cached = template !== null && station.template === template;
-  return { rate: (via ? gateway.premium : 1) * (cached ? 1 - gateway.cache : 1), via, cached };
+  return { rate: version * (via ? gateway.premium : 1) * (cached ? 1 - gateway.cache : 1), via, cached, advice };
 }
 
 /**
@@ -70,7 +83,7 @@ export function move(world: World, station: Station): void {
     if (entry.reach < 1) continue;
     entry.reach = via.reach;
     const tank = world.tanks.items.get(entry.item);
-    const owed = terms(station.row, entry.effort, world.permanent.size, entry.context).tokens * (via.premium - 1);
+    const owed = terms(station.row, entry.effort, world.permanent.size, entry.context).tokens * (versionOf(world, station)?.price ?? 1) * (via.premium - 1);
     const taken = Math.min(owed, tank?.level ?? 0);
     if (!tank || !(taken > 0)) continue;
     tank.level -= taken;

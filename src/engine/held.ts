@@ -5,6 +5,7 @@
  */
 import { startWork } from './factory';
 import { halted } from './gateway';
+import { retired } from './versions';
 import type { ActArgs } from './input';
 import type { Item, ItemType } from './item';
 import { holding } from './signal';
@@ -57,6 +58,7 @@ export function workerRefusal(world: World, args: ActArgs, type: ItemType): Reas
   if (station.row.role !== 'worker') return REASONS.notAWorker;
   if (!station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noSuchWork;
   if (station.work.length >= station.row.capacity) return REASONS.workerBusy;
+  if (retired(world, station)) return REASONS.versionRetired;
   if (halted(world, station)) return REASONS.providerOut;
   return holding(station) ? REASONS.heldBySignal : null;
 }

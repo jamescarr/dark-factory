@@ -3,6 +3,7 @@
  * the items in queues, in work and at outputs. Everything here changes the world only by emitting
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
+import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
 import { contextFor } from './codebase';
 import { STRATEGY, strategyOf } from './deploy';
@@ -12,9 +13,10 @@ import { newChange, QUALITY } from './item';
 import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
 import { REASONS, type Reason } from './reasons';
-import { EFFORT, terms } from './roll';
+import { effortOf, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { holding } from './signal';
+import { VERSION, versionRefusal } from './versions';
 import { emit, type World } from './world';
 
 /** Joins an output port to an input port that carries the same thing. */
@@ -74,9 +76,10 @@ export interface Station {
   /**
    * `start` is the minute the item entered work and `until` the minute it is done; `round` counts from 1: the look a gate that reworks is on for the item.
    * `reach` is the share of its model's reach the run keeps: 1 at its own provider, less once a gateway has moved it.
+   * `advice` is the reach the advisor wired to the worker sent when the run started: 0 with none.
    * `context` is what the run carries of the codebase when it began; 0 for a part without a model.
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly context: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -211,7 +214,8 @@ export function settingRefusal(world: World, id: number, setting: string, value:
   if (!row) return REASONS.noSuchSetting;
   if (row.act !== undefined) return REASONS.settingByAct;
   if (!fits(row, value)) return REASONS.settingOffGrid;
-  return station.settings[setting] === value ? REASONS.settingAlreadySo : null;
+  if (station.settings[setting] === value) return REASONS.settingAlreadySo;
+  return setting === VERSION.name ? versionRefusal(world, station, value) : null;
 }
 
 /** Sets a setting. The caller has checked `settingRefusal`. */
@@ -350,10 +354,11 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
   if (spec.type !== 'release') {
     data.difficulty = spec.difficulty;
     data.size = spec.size;
+    data.clarity = spec.clarity;
     if (spec.need !== undefined) data.need = spec.need;
   }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, 1, spec.need));
+    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, 1, spec.need));
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else if (spec.type === 'release') {
     world.items.set(id, { id, type: 'release', changes: [] });
@@ -370,19 +375,21 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
  * effort now and, for a part with a model, at the context the codebase gives the run (see
  * `codebase.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
  * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
- * the price and the reach of the run (see `gateway.ts`). Returns the tokens billed.
+ * the price and the reach of the run (see `gateway.ts`), and an advisor wired to the part bills its
+ * own tokens and lifts the run (see `advice.ts`). Returns the tokens the part billed, the advisor's not among them.
  */
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
-  const effort = station.settings[EFFORT.name] ?? EFFORT.value;
+  const effort = effortOf(station.settings);
   const context = contextFor(world, row);
   const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context);
   const price = priceOf(world, station, own ? clarity : null);
   const tokens = base * price.rate;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, context });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context });
   emit(world, 'item', { op: 'started', id: item, part: id, tokens });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
+  for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);
   return tokens;
 }
 

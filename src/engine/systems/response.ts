@@ -46,7 +46,7 @@ interface Response {
   tokens: number;
   /** Mitigate stages a rollback ended on a signal. */
   rollbacks: number;
-  /** Incidents the work of parts caused. */
+  /** Incidents the work of parts caused: a responder's own, and an injection that landed. */
   caused: number;
   /** Minutes of outage, summed over the users' share, that those incidents cost. */
   agentMinutes: number;
@@ -124,7 +124,6 @@ function respond(world: World, state: Response, id: number, rolling: boolean): v
     cost(world, row.account, row.cost, row.kind);
     if (writes(station) && draw(world.seed, CAUSES, incident.id, incident.stage) < PRODUCTION_ACCESS.causes) {
       openCaused(world, id);
-      state.caused += 1;
     }
   }
 }
@@ -133,6 +132,12 @@ export const response: System<Response> = {
   name: 'response',
   tuning: ACCESS_TUNING,
   init: () => ({ level: 0, signals: 0, stages: 0, tokens: 0, rollbacks: 0, caused: 0, agentMinutes: 0 }),
+  on(_world, state, event) {
+    switch (event.kind) {
+      case 'incident':
+        if (event.data.op === 'opened' && event.data.agent !== undefined) state.caused += 1;
+    }
+  },
   tick(world, state) {
     const { incidents } = world.production;
     if (incidents.size === 0 && state.level === 0) return;

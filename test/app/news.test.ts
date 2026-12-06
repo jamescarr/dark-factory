@@ -11,7 +11,7 @@ const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'landed', inc
 
 describe('the words of the news line', () => {
   test('every outside event of the deck has its own plain line, and none asks the player for anything', () => {
-    expect(Object.keys(OUTSIDE_WORDS).sort()).toEqual(DECK.map(row => row.kind));
+    expect(Object.keys(OUTSIDE_WORDS).sort()).toEqual(DECK.filter(row => !row.market).map(row => row.kind));
     for (const words of Object.values(OUTSIDE_WORDS)) expect(words).toMatch(/^[A-Z][^!?:]*\.$/);
   });
 

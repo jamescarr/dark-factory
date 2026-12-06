@@ -21,7 +21,7 @@ const layoutOf = (name: string) => LAYOUTS.find(l => l.name === name)!;
 const botOf = (name: string) => BOTS.find(b => b.name === name)!;
 
 /** The sensors, by the group each one reports. */
-const SENSORS: Readonly<Record<Group, string>> = { health: 'monitoring', delivery: 'metrics', market: 'analytics', spend: 'cost meter', suite: 'mutation testing' };
+const SENSORS: Readonly<Record<Group, string>> = { health: 'monitoring', delivery: 'metrics', market: 'analytics', spend: 'cost meter', suite: 'mutation testing', models: 'eval suite' };
 
 const place = (kind: string, i: number): Command => ({ type: 'place', kind, x: 1200 + 240 * i, y: 400 });
 
@@ -43,19 +43,29 @@ const keysOf = (list: readonly { key: string }[]) => list.map(r => r.key);
 /** Hidden truth: what the items really carry and what is planted or latent in production, and what only that truth explains. */
 const HIDDEN = [
   'bounced while flaky',
+  'bugs filed as requests',
   'checks removed',
+  'cost per good merge',
   'defects past a permanent check',
+  'duplicates',
   'escaped by month',
   'false positives',
   'first over the level',
+  'good requests bounced',
   'hidden defects, easy tickets',
   'hidden defects, hard tickets',
+  'injected requests',
+  'injections caught',
   'latent defects',
+  'loud requests',
+  'marketing missteps',
   'misrouted',
+  'model events',
   'planted defects',
   'removals blocked',
   'rotted while waiting',
   'tokens burned by false positives',
+  'value of requests built',
 ];
 
 /** What the player always sees: the clock, the balance, the player's own hours, acts and price, and what waits for the player. */
@@ -64,6 +74,7 @@ const ALWAYS = [
   'acts by name',
   'acts done',
   'acts waiting',
+  'backlog',
   'balance',
   'dark days in a row',
   'day',
@@ -71,6 +82,8 @@ const ALWAYS = [
   'held for player',
   'hours left',
   'incidents waiting for a hand',
+  'marketing budget',
+  'marketing writer',
   'milestones',
   'minute',
   'month',
@@ -121,6 +134,7 @@ describe('which readings a sensor reports', () => {
       market: ['users', 'signed up', 'subscribers', 'churned', 'revenue', 'features'],
       spend: ['cost', 'burn', 'runway', 'model credits', 'cloud credits', 'ci credits', 'root tank', 'reserve tank', 'part and item tanks'],
       suite: ['real catch rate, unit tests', 'real catch rate, integration suite', 'real catch rate, lint', 'real catch rate, model'],
+      models: ['measured quality, cheap', 'measured quality, mid', 'measured quality, top'],
     };
     for (const group of GROUPS) {
       for (const key of named[group]) expect(SIGHT[key]).toBe(group);
@@ -139,8 +153,8 @@ describe('what the player sees', () => {
     for (const [layout, bot, days] of [['ship-fit', 'idle', 120], ['live', 'idle', 90]] as const) {
       const bare = runOf(layout, bot, days);
       const all = readings(bare.world);
-      // The suite group needs gates on the board; `suite.test.ts` has its own run for it.
-      for (const group of GROUPS.filter(g => g !== 'suite')) {
+      // The suite group needs gates on the board; `suite.test.ts` has its own run for it. The models group needs a milestone; `models.test.ts` has its own.
+      for (const group of GROUPS.filter(g => g !== 'suite' && g !== 'models')) {
         const run = runOf(layout, bot, days, [SENSORS[group]]);
         const expected = all.filter(r => sightOf(r.key) === 'always' || sightOf(r.key) === group).map(r => r.key);
         // The sensors that cut a stage change the run; the others leave the same keys to read.
@@ -409,7 +423,7 @@ describe('lag, noise and a bill', () => {
       if (part.role !== 'sensor') continue;
       expect(part.lag).toBeGreaterThan(0);
       expect(part.noise).toBeGreaterThan(0);
-      expect(part.perUser + part.perGate).toBeGreaterThan(0);
+      expect(part.perUser + part.perGate + (part.measures?.tokens ?? 0)).toBeGreaterThan(0);
     }
   });
 

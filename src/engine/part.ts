@@ -2,8 +2,9 @@
  * A part is a row of numbers and names. The engine reads behavior from the row: ports, capacity,
  * time, cost and the rest. No code branches on a part's kind.
  */
+import { ADVICE, TIER } from './advice';
 import { EVERY, FIRES, STRATEGY } from './deploy';
-import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
+import { OUTCOMES, QUALITY, SCRIPTED_TYPES, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { ACCESS } from './access';
 import { RATE } from './chaos';
@@ -14,7 +15,8 @@ import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from '.
 import { OBJECTIVE } from './error-budget';
 import { COOLDOWN, HOLD, LEVEL, SCALE, TEST, TRIGGER } from './signal';
 import { GROUPS, signalReading, type Group } from './sight';
-import { EFFORT } from './roll';
+import { DEPTH, EFFORT } from './roll';
+import { VERSION } from './versions';
 import { FLOOR } from './tank';
 import { TEMPLATE } from './trigger';
 
@@ -72,6 +74,26 @@ export interface GatewayRow {
   readonly reach: number;
   /** The share of tokens a run from an unchanged template saves, from 0 up to but not including 1. */
   readonly cache: number;
+}
+
+/** What a part that collects requests does while users are served; see `systems/requests.ts`. Each share is of the requests it files, from 0 to 1. */
+export interface CollectsRow {
+  /** Requests filed for each user each day. */
+  readonly perUserPerDay: number;
+  /** The share that repeat an earlier request. */
+  readonly duplicates: number;
+  /** The share that are loud: wanted far more than they are worth. */
+  readonly loud: number;
+  /** The share that are really bugs, filed as requests. */
+  readonly bugs: number;
+  /** The share that carry a hidden instruction: injected; see `injection.ts`. */
+  readonly injected: number;
+}
+
+/** What a gate that screens requests does; see `lens.ts`. Its `falsePositiveRate` is the share of good requests it bounces. */
+export interface ScreensRow {
+  /** The chance that it catches an injected request, from 0 to 1. */
+  readonly catches: number;
 }
 
 export interface PartRow {
@@ -173,6 +195,26 @@ export interface PartRow {
    * of `hard` when the guess reaches its `level` setting, else out of `easy`; see `route.ts`.
    */
   readonly estimates: { readonly noise: number } | null;
+  /**
+   * Sends the reach of the model tier its `tier` setting names down its signal output `advice`; a worker
+   * whose `advice` input it is wired to runs lifted and bills the advisor's tokens; see `advice.ts`.
+   */
+  readonly advises: boolean;
+  /** While users are served, files requests at the output port that carries them, at the rate and with the shares its row names; see `systems/requests.ts`. */
+  readonly collects: CollectsRow | null;
+  /**
+   * Turns each request it takes into a ticket that keeps the request's id and the clarity named for
+   * the part's `depth` setting, by index (never lower than the request's own), instead of rolling a
+   * change; see `systems/flow.ts`.
+   */
+  readonly refines: { readonly clarity: readonly number[] } | null;
+  /**
+   * Runs the fixed set of tickets on every model tier each `every` days and bills `tokens` for each
+   * version measured; its `models` group reports what that measures; see `versions.ts`.
+   */
+  readonly measures: { readonly tokens: number; readonly every: number } | null;
+  /** Looks at each request it finishes with its lens and bounces out of `failed` an injected one it catches, and a good one at its false positive rate; see `lens.ts`. */
+  readonly screens: ScreensRow | null;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -227,6 +269,11 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     contains: false,
     switches: false,
     estimates: null,
+    advises: false,
+    collects: null,
+    refines: null,
+    measures: null,
+    screens: null,
     ...spec,
   };
 }
@@ -320,7 +367,7 @@ export function checkRow(row: PartRow): void {
     for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
-    for (const type of ITEM_TYPES) {
+    for (const type of SCRIPTED_TYPES) {
       if (![...outs.values()].some(p => p.carries === type)) bad(`a scripted part has an output that carries ${type}`);
     }
   }
@@ -469,6 +516,59 @@ export function checkRow(row: PartRow): void {
     }
     if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that estimates bills tokens for each ticket');
   }
+  const tier = settings.get(TIER.name);
+  if (tier && !row.advises) bad(`only a part that advises has a ${TIER.name} setting`);
+  if (row.advises) {
+    if (row.role !== 'controller' || row.ports.length !== 1 || outs.get(ADVICE.name)?.carries !== 'signal') {
+      bad(`a part that advises is a controller with one signal output, ${ADVICE.name}`);
+    }
+    if (!tier) bad(`a part that advises has a ${TIER.name} setting`);
+    else if (tier.min !== TIER.min || tier.max !== TIER.max || tier.step !== TIER.step || tier.options?.join() !== TIER.options!.join()) {
+      bad(`${TIER.name} runs from ${TIER.min} to ${TIER.max} in steps of ${TIER.step}, picking one of ${TIER.options!.join(', ')}`);
+    }
+  }
+  const advice = row.ports.find(p => p.dir === 'in' && p.name === ADVICE.name);
+  if (advice && (advice.carries !== 'signal' || row.model === null)) bad(`only a part with a model has an ${ADVICE.name} input, and it is a signal input`);
+  if (row.collects) {
+    const { perUserPerDay, duplicates, loud, bugs, injected } = row.collects;
+    if (row.role !== 'source' || row.ports.length !== 1 || row.ports[0]!.dir !== 'out' || row.ports[0]!.carries !== 'request') {
+      bad('a part that collects is a source with one output that carries request');
+    }
+    if (!(perUserPerDay >= 0) || !Number.isFinite(perUserPerDay)) bad('a part that collects files at least 0 requests for each user each day');
+    for (const [name, share] of [['duplicates', duplicates], ['loud', loud], ['bugs', bugs], ['injected', injected]] as const) {
+      if (!(share >= 0 && share <= 1)) bad(`the share of ${name} is between 0 and 1`);
+    }
+  }
+  if (row.refines) {
+    const { clarity } = row.refines;
+    if (row.role !== 'worker' || row.model === null) bad('a part that refines is a worker with a model');
+    if (row.ports.some(p => p.dir === 'in' && p.carries !== 'request' && p.carries !== 'signal')) bad('a part that refines takes only requests, and signals');
+    if (outs.get('gave up')?.carries !== 'request') bad('a part that refines gives requests up out of gave up');
+    if (clarity.length !== DEPTH.options!.length || clarity.some((c, i) => !(c > 0 && c < 1) || (i > 0 && c < clarity[i - 1]!))) {
+      bad(`a part that refines names a clarity above 0 and below 1 for each ${DEPTH.name}, none lower than the one before`);
+    }
+  }
+  if (settings.has(DEPTH.name) && !row.refines) bad(`only a part that refines has a ${DEPTH.name} setting`);
+  if (row.measures) {
+    const { tokens, every } = row.measures;
+    if (row.role !== 'sensor' || !row.reports.includes('models')) bad('a part that measures is a sensor that reports models');
+    if (!(tokens > 0) || !Number.isFinite(tokens)) bad('a part that measures bills tokens above 0 for each version');
+    if (!Number.isInteger(every) || every < 1) bad('a part that measures runs its set every whole number of days of at least 1');
+  }
+  const version = settings.get(VERSION.name);
+  if (version) {
+    if (row.role !== 'worker' || row.model === null) bad(`only a worker with a model has a ${VERSION.name} setting`);
+    if (version.min !== VERSION.min || version.max !== VERSION.max || version.step !== VERSION.step) {
+      bad(`${VERSION.name} runs from ${VERSION.min} to ${VERSION.max} in steps of ${VERSION.step}`);
+    }
+  }
+  if (row.screens) {
+    const into = row.ports.filter(p => p.dir === 'in');
+    if (row.role !== 'gate' || row.lens === null || row.model !== null || into.length !== 1 || into[0]!.name !== 'in' || into[0]!.carries !== 'request' || !OUTCOMES.every(name => outs.get(name)?.carries === 'request')) {
+      bad('a part that screens is a gate with a lens, no model, one input in that carries request and done, failed and gave up outputs that carry request');
+    }
+    if (!(row.screens.catches >= 0 && row.screens.catches <= 1)) bad('the chance of catching an injected request is between 0 and 1');
+  }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {
     for (const port of row.ports) {
@@ -493,13 +593,15 @@ export function checkRow(row: PartRow): void {
     if (!provider) bad('a model has a provider');
     if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
     if (!(row.model.context > 0)) bad('a model has a context ceiling above 0');
-    const effort = settings.get(EFFORT.name);
-    if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {
-      bad(`a part with a model has an ${EFFORT.name} setting from ${EFFORT.min} to ${EFFORT.max} in steps of ${EFFORT.step}`);
+    const level = row.refines ? DEPTH : EFFORT;
+    const effort = settings.get(level.name);
+    if (!effort || effort.min !== level.min || effort.max !== level.max || effort.step !== level.step) {
+      bad(`a part with a model has ${level === DEPTH ? 'a' : 'an'} ${level.name} setting from ${level.min} to ${level.max} in steps of ${level.step}`);
     }
     if (row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
       bad('a part with a model takes tickets and changes');
     }
-    if (outs.get('done')?.carries !== 'change') bad('a part with a model sends changes out of done');
+    const made = row.refines ? 'ticket' : 'change';
+    if (outs.get('done')?.carries !== made) bad(`a part with a model sends ${made}s out of done`);
   }
 }

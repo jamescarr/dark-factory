@@ -1,48 +1,56 @@
 import type { Act } from '../act';
-import { draw, drawKey } from '../draw';
+import { heldItem, heldRefusal, take } from '../held';
 import type { ActArgs } from '../input';
-import { SIZES, type Size } from '../item';
-import { NEEDS } from '../market';
+import { FULL_CLARITY, SIZES, type Size } from '../item';
 import { REASONS } from '../reasons';
+import { difficultyOf, isNeed } from '../request';
 import { emit, type World } from '../world';
 
 const TUNING = { minutes: 30 };
-
-const DIFFICULTY = drawKey('ticket.difficulty');
-
-/** True when `need` names one of the needs that exist. */
-const isNeed = (need: unknown): need is number => typeof need === 'number' && Number.isInteger(need) && need >= 0 && need < NEEDS;
 
 /** True when `size` names one of the sizes of a ticket. */
 const isSize = (size: unknown): size is Size => typeof size === 'string' && (SIZES as readonly string[]).includes(size);
 
 /**
- * Puts a new ticket on the desk, held, and returns its id. The player may say which need the
- * ticket answers, as `need`, and how big it is, as `size`; without them the ticket answers none
- * and is small. How hard its work is, is drawn from the seed and the ticket and is never shown.
- * A ticket is a record of numbers.
+ * Puts a new ticket on the desk, held, and returns its id. With `item`, a held request, the ticket
+ * is that request turned into work: it keeps the request's number, answers the need the request
+ * does and is as clear as the request is. Otherwise the player may say which need the ticket
+ * answers, as `need`; without one the ticket answers none. The player may say how big it is, as
+ * `size`; without one it is small. How hard its work is, is drawn from the seed and the ticket and
+ * is never shown. A ticket made from an injected request carries the flag, hidden, like the request
+ * did. A ticket is a record of numbers.
  */
 export function makeTicket(world: World, args: ActArgs): number {
-  const id = world.nextItemId++;
-  const difficulty = Math.round(draw(world.seed, DIFFICULTY, id) * 100) / 100;
+  const found = args.item === undefined ? null : heldItem(world, args);
+  const request = found?.type === 'request' ? found : null;
+  if (request) take(world, request.id);
+  const id = request ? request.id : world.nextItemId++;
+  const difficulty = difficultyOf(world.seed, id);
   const size = isSize(args.size) ? args.size : 'small';
-  const answers: Record<string, number> = isNeed(args.need) ? { need: args.need } : {};
-  world.items.set(id, { id, type: 'ticket', difficulty, size, ...answers });
+  const clarity = request ? request.clarity : FULL_CLARITY;
+  const need = request ? request.need : isNeed(args.need) ? args.need : undefined;
+  const answers: Record<string, number> = need === undefined ? {} : { need };
+  const injected: { injected?: true } = request?.injected === true ? { injected: true } : {};
+  world.items.set(id, { id, type: 'ticket', difficulty, size, clarity, ...answers, ...injected });
   world.hand.desk.push(id);
-  emit(world, 'ticket written', { by: 'hand', id, difficulty, size, ...answers });
+  emit(world, 'ticket written', { by: 'hand', id, difficulty, size, clarity, ...(request ? { request: true } : {}), ...injected, ...answers });
   return id;
 }
 
 /**
- * The player writes a ticket by hand. It takes half an hour. A `need` that does not exist, or a
- * `size` that is not small, medium or large, refuses the act. The ticket lands on the desk, held.
+ * The player writes a ticket by hand, from a held request when the act names one with `item`. It
+ * takes half an hour. A `need` that does not exist, a `size` that is not small, medium or large, or
+ * an `item` that is not a held request refuses the act. The ticket lands on the desk, held. A ticket
+ * the player writes from nothing is fully clear; one made from a request is as clear as the request.
  */
 export const writeTicket: Act = {
   name: 'write ticket',
   tuning: TUNING,
-  refuses(_world, args) {
-    if (args.need !== undefined && !isNeed(args.need)) return REASONS.noSuchNeed;
-    return args.size === undefined || isSize(args.size) ? null : REASONS.noSuchSize;
+  prefersWaiting: true,
+  refuses(world, args) {
+    if (args.size !== undefined && !isSize(args.size)) return REASONS.noSuchSize;
+    if (args.item !== undefined) return heldRefusal(world, args) ?? (heldItem(world, args)!.type === 'request' ? null : REASONS.notARequest);
+    return args.need === undefined || isNeed(args.need) ? null : REASONS.noSuchNeed;
   },
   minutes: () => TUNING.minutes,
   apply: (world, args) => void makeTicket(world, args),

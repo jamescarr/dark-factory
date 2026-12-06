@@ -1,7 +1,12 @@
 /** Headless layouts, one line per entry, sorted by name. */
 import type { Layout } from '../layout';
+import { advisedCheap } from './advised-cheap';
+import { advisedTop } from './advised-top';
 import { autoRollback } from './auto-rollback';
 import { budgetFreeze } from './budget-freeze';
+import { collector } from './collector';
+import { collectorGuarded } from './collector-guarded';
+import { collectorLive } from './collector-live';
 import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
@@ -15,6 +20,7 @@ import { holdOnBurn } from './hold-on-burn';
 import { live } from './live';
 import { liveAutoscaled } from './live-autoscaled';
 import { liveChaos } from './live-chaos';
+import { liveEvals } from './live-evals';
 import { liveGateway } from './live-gateway';
 import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
@@ -36,18 +42,26 @@ import { promptDeploy } from './prompt-deploy';
 import { promptDeployBluegreen } from './prompt-deploy-bluegreen';
 import { promptDeployGated } from './prompt-deploy-gated';
 import { promptDeployMonitored } from './prompt-deploy-monitored';
+import { refinedMid } from './refined-mid';
 import { routedTiers } from './routed-tiers';
 import { shipEnterprise } from './ship-enterprise';
 import { shipFit } from './ship-fit';
 import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
 import { twoStrikes } from './two-strikes';
+import { unadvisedCheap } from './unadvised-cheap';
 import { unwired } from './unwired';
+import { vagueTop } from './vague-top';
 import { wideFrontNarrowGate } from './wide-front-narrow-gate';
 
 export const LAYOUTS: readonly Layout[] = [
+  advisedCheap,
+  advisedTop,
   autoRollback,
   budgetFreeze,
+  collector,
+  collectorGuarded,
+  collectorLive,
   deployEvery2Days,
   deployNightly,
   empty,
@@ -61,6 +75,7 @@ export const LAYOUTS: readonly Layout[] = [
   live,
   liveAutoscaled,
   liveChaos,
+  liveEvals,
   liveGateway,
   liveInstrumented,
   liveOutage,
@@ -82,12 +97,15 @@ export const LAYOUTS: readonly Layout[] = [
   promptDeployBluegreen,
   promptDeployGated,
   promptDeployMonitored,
+  refinedMid,
   routedTiers,
   shipEnterprise,
   shipFit,
   shipMisfit,
   tiers,
   twoStrikes,
+  unadvisedCheap,
   unwired,
+  vagueTop,
   wideFrontNarrowGate,
 ];

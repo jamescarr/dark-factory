@@ -68,6 +68,13 @@ export const incidents: System<Dealt> = {
         }
         return;
       }
+      case 'sunset': {
+        // The feature leaves the product: it no longer counts towards the load, and its hidden defects go with it.
+        const change = event.data.feature as number;
+        production.features = Math.max(0, production.features - 1);
+        for (const field of QUALITY) production.latent.delete(defectKey(change, field));
+        return;
+      }
       case 'incident':
         if (event.data.op === 'opened') {
           const month = monthOf(event.t);
