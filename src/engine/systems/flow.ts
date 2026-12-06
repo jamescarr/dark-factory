@@ -42,7 +42,7 @@ import { halted, move, priceOf } from '../gateway';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
-import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
+import { ITEM_TYPES, QUALITY, SIZES, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
@@ -105,9 +105,9 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   if (!item || item.type === 'release') return;
   const prior = item.type === 'change' ? item : null;
   const attempt = prior ? prior.attempt + 1 : 1;
-  const { difficulty, need } = item;
+  const { difficulty, need, size } = item;
   const report = prior ? prior.report : null;
-  const of: RunOf = { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, report };
+  const of: RunOf = { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, context: entry.context, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
   const removing = prior !== null && report !== null && removes(world.seed, of);
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
@@ -115,7 +115,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const moved = entry.reach < 1;
   const rolled = removing ? prior.quality : roll(world.seed, moved ? { ...model, reach: model.reach * entry.reach } : model, of);
   const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
-  const change = newChange(item.id, quality, difficulty, attempt, need, removing ? report : undefined);
+  const change = newChange(item.id, quality, difficulty, size, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
   if (planted) change.planted = planted;
   world.items.set(item.id, change);
@@ -380,13 +380,14 @@ function send(world: World, id: number, outlet: Outlet, port: string): boolean {
 
 function scripted(type: ItemType, settings: Readonly<Record<string, number>>): NewItem {
   const difficulty = settings.difficulty!;
+  const size = SIZES[settings.size!]!;
   const answers = settings.need! >= 0 ? { need: settings.need! } : {};
   switch (type) {
     case 'ticket':
-      return { type, difficulty, ...answers };
+      return { type, difficulty, size, ...answers };
     case 'change': {
       const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
-      return { type, difficulty, quality, ...answers };
+      return { type, difficulty, size, quality, ...answers };
     }
     case 'release':
       return { type };

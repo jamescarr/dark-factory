@@ -113,7 +113,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Stocks and scale
 
-- [ ] **T1 — The codebase is a stock**
+- [x] **T1 — The codebase is a stock**
   *Change:* a ticket carries `size`: small, medium or large, set when it is written (small unless the act names another). `codebase size` grows with every merged change, by its ticket's size. A run's context is a function of codebase size; its tokens and minutes grow with context, and its quality falls once context passes the worker row's `context` ceiling. Reading `codebase size` in the `delivery` group. Summary line: `tokens per run by month:`.
   *Done when:* the same loop costs more for each run in its second month than in its first.
   *Proof:* `bun run play --layout loop --days 60 --seed 1` → `tokens per run by month:` with two numbers, the second larger.

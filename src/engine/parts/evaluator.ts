@@ -19,6 +19,6 @@ export const evaluator = partRow({
   catchRates: { correctness: 0.6, fit: 0.5, operability: 0.3, maintainability: 0.5 },
   falsePositiveRate: 0.05,
   precision: 0.7,
-  model: { tier: 'evaluator', reach: 0.6, provider: 'north' },
+  model: { tier: 'evaluator', reach: 0.6, provider: 'north', context: 200 },
   settings: [EFFORT, ROUNDS],
 });
