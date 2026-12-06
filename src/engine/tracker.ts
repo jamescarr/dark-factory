@@ -15,7 +15,8 @@
  *   mix      which kind of work it takes next (see `MIXES`): `as it comes` ignores kind; any other
  *            gives each kind a share and takes, among the kinds with a ready item, the one furthest
  *            behind its share of what the worker has taken so far, then the item of that kind by
- *            its `order`.
+ *            its `order`. A kind with a share of 0 is never taken, so work of that kind waits
+ *            for the player however idle the worker is.
  *
  * `comment` and `write` change nothing yet; later parts read them. Nothing here names a part kind:
  * the row says it connects, and a worker is connected by what its `tools` input reads.
