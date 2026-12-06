@@ -3,21 +3,25 @@ import type { Bot } from '../bot';
 import { clicker } from './clicker';
 import { hand } from './hand';
 import { idle } from './idle';
+import { loudestFirst } from './loudest-first';
 import { neverShips } from './never-ships';
 import { onCall } from './on-call';
 import { raiser } from './raiser';
 import { scribe } from './scribe';
 import { shipsFit } from './ships-fit';
 import { shipsMisfit } from './ships-misfit';
+import { valueLed } from './value-led';
 
 export const BOTS: readonly Bot[] = [
   clicker,
   hand,
   idle,
+  loudestFirst,
   neverShips,
   onCall,
   raiser,
   scribe,
   shipsFit,
   shipsMisfit,
+  valueLed,
 ];

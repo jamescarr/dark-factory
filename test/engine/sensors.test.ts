@@ -59,6 +59,7 @@ const HIDDEN = [
   'removals blocked',
   'rotted while waiting',
   'tokens burned by false positives',
+  'value of requests built',
 ];
 
 /** What the player always sees: the clock, the balance, the player's own hours, acts and price, and what waits for the player. */
