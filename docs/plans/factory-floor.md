@@ -117,7 +117,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/engine/hand.ts`, `src/engine/scores.ts`. A day is dark when the player issued and worked no act and at least one release went live. A day with an act ends the run of dark days. A day with neither leaves the run as it was. `dark days in a row` and the score `longest run of dark days` follow this rule and stay always visible.
   *Done when:* an idle run on an empty board scores no dark days, and a factory that ships every night with no acts counts each of those days.
   *Proof:* `bun run play --days 30 --seed 1` → `dark days in a row: 0`; `bun run play --layout deploy-nightly --days 10 --seed 1` → `dark days in a row:` above 0.
-- [ ] **N1 — Every refusal has a reason**
+- [x] **N1 — Every refusal has a reason**
   *Change:* `src/engine/input.ts`, `src/engine/act.ts` and the acts. One function says whether a command or an act would be refused now and why, as a reason from a fixed list kept in one file (for example `no worker has a free place`, `no deploy part reaches production`, `nothing is merged`, `the tank is empty`, `the run has ended`). `apply` uses the same checks, so the two cannot disagree. A readings call gives, for each act, whether it is possible now and the reason when it is not. `bun run play` takes `--why <act>` and ends with `why <act>: possible` or `why <act>: <reason>`.
   *Done when:* every refused command and act in the engine names a reason from the list.
   *Proof:* `bun run play --days 1 --seed 1 --why deploy` → a `why deploy:` line with a reason; `bun run play --layout prompt-deploy --days 1 --seed 1 --why prompt` → `why prompt: possible`.

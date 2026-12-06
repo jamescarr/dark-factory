@@ -1,13 +1,15 @@
 /**
  * Run the engine with no UI and print `key: value` lines.
  *
- *   bun run play [--layout <name>] [--bot <name>] --days <n> --seed <n> [--users <n>] [--no-deck] [--seen]
+ *   bun run play [--layout <name>] [--bot <name>] --days <n> --seed <n> [--users <n>] [--no-deck] [--seen] [--why <act>]
  *   bun run play [--layout <name>] [--bot <name>] --days <n> --seeds <a>-<b> [--users <n>] [--no-deck] [--seen]
  *
  * Without `--seen` the summary prints every number the engine keeps; with it, only what the layout's
- * sensors report, as the player would see it.
+ * sensors report, as the player would see it. With `--why <act>` the last line says whether that act
+ * is possible when the run stops, and the reason when it is not.
  */
 import { parseArgs } from 'node:util';
+import { ACTS } from '../engine/acts';
 import { BOTS } from '../engine/bots';
 import { RULES } from '../engine/catalog';
 import { LAYOUTS } from '../engine/layouts';
@@ -28,6 +30,7 @@ const { values } = parseArgs({
     users: { type: 'string' },
     'no-deck': { type: 'boolean', default: false },
     seen: { type: 'boolean', default: false },
+    why: { type: 'string' },
   },
 });
 
@@ -45,10 +48,13 @@ if (values.seeds !== undefined && !seeds) fail(`--seeds must be two whole number
 const users = values.users === undefined ? undefined : Number(values.users);
 if (users !== undefined && (!Number.isInteger(users) || users < 0)) fail(`--users must be a whole number, got ${values.users}`);
 
+if (values.why !== undefined && !ACTS.some(a => a.name === values.why)) fail(`unknown act ${values.why}; one of ${ACTS.map(a => a.name).join(', ')}`);
+if (values.why !== undefined && values.seeds !== undefined) fail('--why asks about one run: give --seed, not --seeds');
+
 const deck = values['no-deck'] ? false : undefined;
 const seen = values.seen;
 const { lines, replayMatches } = seeds
   ? playSeeds(RULES, { layout, bot, days, seeds, users, deck, seen })
-  : play(RULES, { layout, bot, days, seed, users, deck, seen });
+  : play(RULES, { layout, bot, days, seed, users, deck, seen, why: values.why });
 console.log(lines.join('\n'));
 if (!replayMatches) process.exit(1);
