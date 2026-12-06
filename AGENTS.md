@@ -15,6 +15,7 @@ This repository is a game that simulates agentic software development. Its subje
 
 - Gate, before every push: `bun run check && bun test && bun run build`
 - Headless run of the engine: `bun run play --bot <name> --layout <name> --days <n> --seed <n>`
+- Every part row with its role, icon, unlock and what it says: `bun run parts`
 - The game in a browser: `bun run dev`
 
 Checks are worktree-isolated: yes
@@ -29,7 +30,7 @@ Setup: `bun install --frozen-lockfile`
 | --- | --- |
 | `src/engine/` | the simulator: no DOM, deterministic |
 | `src/app/` | the UI for it |
-| `src/cli/play.ts` | `bun run play` |
+| `src/cli/play.ts`, `src/cli/parts.ts` | `bun run play`, `bun run parts` |
 | `test/engine/`, `test/app/` | engine and app tests |
 | `docs/design/software-factory-rules.md` | the game's design |
 | `docs/design/parts-catalog.md` | the new parts, what each does and where the idea came from |

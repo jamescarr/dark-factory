@@ -57,6 +57,12 @@ export interface ModelRow {
 export interface PartRow {
   readonly kind: string;
   readonly role: Role;
+  /** The name of the part's icon: its kind with hyphens for spaces. Empty means the icon of its role. */
+  readonly icon: string;
+  /** One sentence in the third person saying what the part does for the factory, at most `SAYS_MAX` characters. It describes and never instructs. */
+  readonly says: string;
+  /** The milestone that puts the part on the shelf. Empty means from the start. */
+  readonly unlock: string;
   /** In port order: the order a part takes from its queues and pushes from its outputs. */
   readonly ports: readonly PortRow[];
   /** Items in work at once. */
@@ -109,11 +115,17 @@ export interface PartRow {
   readonly reports: readonly Group[];
 }
 
+/** The most characters a row's `says` line may hold. */
+export const SAYS_MAX = 70;
+
 const NONE: Quality = { correctness: 0, fit: 0, operability: 0, maintainability: 0 };
 
 /** A row with every field not given set to its idle value. */
 export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>): PartRow {
   return {
+    icon: '',
+    says: '',
+    unlock: '',
     ports: [],
     capacity: 0,
     time: 0,
@@ -167,6 +179,7 @@ export function checkRow(row: PartRow): void {
   const bad = (why: string): never => {
     throw new Error(`part ${row.kind}: ${why}`);
   };
+  if (row.says.length > SAYS_MAX) bad(`a says line is at most ${SAYS_MAX} characters`);
   const ports = new Set<string>();
   for (const port of row.ports) {
     if (ports.has(port.name)) bad(`two ports named ${port.name}`);

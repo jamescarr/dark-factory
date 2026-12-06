@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const analytics = partRow({
   kind: 'analytics',
   role: 'sensor',
+  icon: 'analytics',
+  says: 'Reads the market: users, subscribers, churn and revenue.',
   rent: 50,
   reports: ['market'],
 });
