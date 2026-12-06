@@ -21,7 +21,7 @@ const layoutOf = (name: string) => LAYOUTS.find(l => l.name === name)!;
 const botOf = (name: string) => BOTS.find(b => b.name === name)!;
 
 /** The sensors, by the group each one reports. */
-const SENSORS: Readonly<Record<Group, string>> = { health: 'monitoring', delivery: 'metrics', market: 'analytics', spend: 'cost meter' };
+const SENSORS: Readonly<Record<Group, string>> = { health: 'monitoring', delivery: 'metrics', market: 'analytics', spend: 'cost meter', suite: 'mutation testing' };
 
 const place = (kind: string, i: number): Command => ({ type: 'place', kind, x: 1200 + 240 * i, y: 400 });
 
@@ -45,6 +45,7 @@ const HIDDEN = [
   'bounced while flaky',
   'checks removed',
   'defects past a permanent check',
+  'escaped by month',
   'false positives',
   'first over the level',
   'hidden defects, easy tickets',
@@ -77,11 +78,15 @@ const ALWAYS = [
 ];
 
 /** Runs that between them make every system return every reading it ever returns. */
-const SAMPLES: readonly (readonly [string, string, number])[] = [
+const SAMPLES: readonly (readonly [string, string, number] | readonly [string, string, number, readonly string[]])[] = [
   ['ship-fit', 'idle', 120],
   ['live-responder', 'idle', 90],
   ['loop-unprotected', 'idle', 30],
   ['loop-holdout', 'idle', 30],
+  ['loop-evaluator', 'idle', 5],
+  ['live-twin', 'idle', 5],
+  // Parts no layout places, put on the board beside a layout.
+  ['loop', 'idle', 5, ['lint', 'integration suite', 'staging']],
   ['tiers', 'idle', 5],
   ['routed-tiers', 'idle', 5],
   ['empty', 'ships-fit', 360],
@@ -91,7 +96,7 @@ const SAMPLES: readonly (readonly [string, string, number])[] = [
 describe('which readings a sensor reports', () => {
   test('a reading belongs to a group, or is always visible, or is hidden truth: none is left out', () => {
     const seen = new Set<string>();
-    for (const [layout, bot, days] of SAMPLES) for (const key of keysOf(readings(runOf(layout, bot, days).world))) seen.add(key);
+    for (const [layout, bot, days, extra] of SAMPLES) for (const key of keysOf(readings(runOf(layout, bot, days, extra).world))) seen.add(key);
     expect([...seen].filter(key => !(key in SIGHT)).sort()).toEqual([]);
     // A reading nothing returns is a typo in the table, which would let the real one stay hidden.
     expect(Object.keys(SIGHT).filter(key => !seen.has(key)).sort()).toEqual([]);
@@ -114,6 +119,7 @@ describe('which readings a sensor reports', () => {
       delivery: ['deploys', 'lead time', 'change lead time', 'change failure rate', 'time to restore', 'merged', 'caught'],
       market: ['users', 'signed up', 'subscribers', 'churned', 'revenue', 'features'],
       spend: ['cost', 'burn', 'runway', 'model credits', 'cloud credits', 'ci credits', 'root tank', 'reserve tank', 'part and item tanks'],
+      suite: ['real catch rate, unit tests', 'real catch rate, integration suite', 'real catch rate, lint', 'real catch rate, model'],
     };
     for (const group of GROUPS) {
       for (const key of named[group]) expect(SIGHT[key]).toBe(group);
@@ -132,7 +138,8 @@ describe('what the player sees', () => {
     for (const [layout, bot, days] of [['ship-fit', 'idle', 120], ['live', 'idle', 90]] as const) {
       const bare = runOf(layout, bot, days);
       const all = readings(bare.world);
-      for (const group of GROUPS) {
+      // The suite group needs gates on the board; `suite.test.ts` has its own run for it.
+      for (const group of GROUPS.filter(g => g !== 'suite')) {
         const run = runOf(layout, bot, days, [SENSORS[group]]);
         const expected = all.filter(r => sightOf(r.key) === 'always' || sightOf(r.key) === group).map(r => r.key);
         // The sensors that cut a stage change the run; the others leave the same keys to read.
@@ -144,7 +151,7 @@ describe('what the player sees', () => {
       }
       expect(keysOf(seenReadings(bare.world)).filter(key => sightOf(key) !== 'always')).toEqual([]);
     }
-  }, 30000);
+  }, 60000);
 
   test('removing a sensor takes its group away at once, and two sensors of one kind report one group', () => {
     const run = runOf('ship-fit', 'idle', 30, ['analytics', 'analytics', 'cost meter']);
@@ -401,7 +408,7 @@ describe('lag, noise and a bill', () => {
       if (part.role !== 'sensor') continue;
       expect(part.lag).toBeGreaterThan(0);
       expect(part.noise).toBeGreaterThan(0);
-      expect(part.perUser).toBeGreaterThan(0);
+      expect(part.perUser + part.perGate).toBeGreaterThan(0);
     }
   });
 

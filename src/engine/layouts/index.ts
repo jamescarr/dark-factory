@@ -26,6 +26,7 @@ import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
 import { loopUnprotected } from './loop-unprotected';
+import { loopUnprotectedMutation } from './loop-unprotected-mutation';
 import { oneWorker } from './one-worker';
 import { promptDeploy } from './prompt-deploy';
 import { promptDeployBluegreen } from './prompt-deploy-bluegreen';
@@ -65,6 +66,7 @@ export const LAYOUTS: readonly Layout[] = [
   loopStrictLargeTanks,
   loopStrictSmallTanks,
   loopUnprotected,
+  loopUnprotectedMutation,
   oneWorker,
   promptDeploy,
   promptDeployBluegreen,

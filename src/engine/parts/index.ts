@@ -20,6 +20,7 @@ import { merge } from './merge';
 import { metrics } from './metrics';
 import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
+import { mutationTesting } from './mutation-testing';
 import { postmortem } from './postmortem';
 import { production } from './production';
 import { responder } from './responder';
@@ -54,6 +55,7 @@ export const PARTS: readonly PartRow[] = [
   metrics,
   modelRouter,
   monitoring,
+  mutationTesting,
   postmortem,
   production,
   responder,

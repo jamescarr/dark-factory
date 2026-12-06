@@ -24,3 +24,9 @@ export function monthOf(t: number): number {
 export function stamp(t: number): string {
   return `day ${dayOf(t)} minute ${minuteOfDay(t)}`;
 }
+
+/** One count for every month begun, oldest first; `none` before the first minute has run. */
+export function byMonth(t: number, months: readonly number[]): string {
+  if (t === 0) return 'none';
+  return Array.from({ length: monthOf(t - 1) + 1 }, (_, month) => months[month] ?? 0).join(', ');
+}

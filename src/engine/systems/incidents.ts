@@ -10,7 +10,7 @@
  * stays open. Every incident that opens, a crashed deploy's and an outside event's too, is counted in
  * the month it opened in, for `incidents by month`.
  */
-import { CLOCK, dayOf, minuteOfDay, monthOf } from '../clock';
+import { byMonth, CLOCK, dayOf, minuteOfDay, monthOf } from '../clock';
 import { draw, drawKey } from '../draw';
 import { INCIDENT_TUNING, advance, cutter, fireChance, open, stageMinutes, trafficOf } from '../incident';
 import { QUALITY, defective } from '../item';
@@ -29,12 +29,6 @@ interface Dealt {
   next: number;
   /** Incidents opened in each calendar month, by how many whole months had passed. */
   readonly months: number[];
-}
-
-/** One count for every month begun, oldest first; `none` before the first minute has run. */
-function byMonth(t: number, months: readonly number[]): string {
-  if (t === 0) return 'none';
-  return Array.from({ length: monthOf(t - 1) + 1 }, (_, month) => months[month] ?? 0).join(', ');
 }
 
 function deal(world: World, day: number): Dealt['due'] {
