@@ -188,7 +188,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Cutover and demo
 
-- [ ] **X1 — Cutover: the new game replaces the bootstrap** (after: 10, 33, 38, 40)
+- [x] **X1 — Cutover: the new game replaces the bootstrap** (after: 10, 33, 38, 40)
   *Change:* `dev` and `build` serve `src/app` at the site root. Delete `src/web/`, `src/sim/` (move `rng.ts` into `src/engine/`), the `shift`, `sweep` and `economy` commands and the bootstrap's tests. Rewrite the README for the new game: what it is, how to run it, how to read a `play` summary. Update the layout table in `AGENTS.md`.
   *Done when:* the built site's root is the new game on an empty board, and nothing imports from `src/sim` or `src/web`.
   *Proof:* `bun run build && ls src` → `app`, `cli`, `engine`.

@@ -1,7 +1,7 @@
 /**
  * The rules a save was played under: the part rows, the systems and acts with their tuning, and the
- * clock. The revision is a fingerprint of all of them, as `RULES` is in `src/sim/game.ts`, so
- * changing a row or a tuning number retires saves made before it and nobody bumps a number.
+ * clock. The revision is a fingerprint of all of them, so changing a row or a tuning number
+ * retires saves made before it and nobody bumps a number.
  */
 import type { Act } from './act';
 import { CLOCK } from './clock';
