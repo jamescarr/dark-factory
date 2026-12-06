@@ -8,8 +8,9 @@
  * part, so a row added to the catalog gets its controls with no change here.
  */
 import type { PartRow, SettingRow, PortRow } from '../engine/part';
-import type { Reading, TankReading } from '../engine/readings';
+import type { ControlReading, Reading, TankReading } from '../engine/readings';
 import { FACTS, ROUTE_RULES, TESTS, isRule, isTest, type Condition, type RouteRule } from '../engine/route';
+import { inspectorLines, portMeaning } from './control';
 import { text } from './format';
 import { writeNote } from './note';
 import { refusedSentence } from './refusal';
@@ -41,6 +42,8 @@ export interface InspectorHost {
   aim(port: PortRef | null): void;
   /** What the part's tank holds, or null when it has none. */
   tank(part: number): TankReading | null;
+  /** The signals that steer the part: what holds it, which output is open, where its input stands; null when it is gone. */
+  control(part: number): ControlReading | null;
   /** What a signal output of a part of this kind carries, in one line; empty when it carries no sensor's number or alert. */
   carried(kind: string, port: string): string;
 }
@@ -85,7 +88,7 @@ export class Inspector {
     heading.textContent = this.host.name(id);
     role.textContent = row.role;
     role.className = 'role';
-    this.root.append(heading, role);
+    this.root.append(heading, role, this.steering(id));
     row.settings.forEach((setting, i) => this.root.append(this.field(id, setting, `setting-${i}`)));
     if (this.host.tank(id)) this.root.append(this.holds(id));
     const wires = [...this.host.wires()];
@@ -112,6 +115,20 @@ export class Inspector {
   /** Brings the texts that follow the run up to date. */
   render(): void {
     for (const write of this.live) write();
+  }
+
+  /** What the signals into the part do to it now: what holds it, which output is open, where a controller's input stands. Follows the run; hidden when it has nothing to say. */
+  private steering(id: number): HTMLElement {
+    const note = this.element('p', undefined, 'note');
+    note.id = `${this.root.id}-steering`;
+    const write = () => {
+      const shown = inspectorLines(this.host.control(id), part => this.host.name(part)).join(' ');
+      if (note.textContent !== shown) note.textContent = shown;
+      note.hidden = shown === '';
+    };
+    write();
+    this.live.push(write);
+    return note;
   }
 
   /** What the part's tank holds against its size. */
@@ -204,6 +221,8 @@ export class Inspector {
     section.append(this.element('h3', port.name), this.element('p', `${port.carries} ${out ? 'output' : 'input'}`, 'role'));
     const carries = out && port.carries === 'signal' ? this.host.carried(kind, port.name) : '';
     if (carries) section.append(this.element('p', carries, 'note'));
+    const meaning = !out && port.carries === 'signal' ? portMeaning(port.name) : '';
+    if (meaning) section.append(this.element('p', meaning, 'note'));
     const mine = wires.filter(w => (out ? w.from === id && w.fromPort === port.name : w.to === id && w.toPort === port.name));
     const picks = out && port.carries !== 'signal' ? this.host.rules(id).find(r => r.key === port.name)?.value : undefined;
     if (typeof picks === 'string') section.append(this.ruleField(id, port.name, i, picks));

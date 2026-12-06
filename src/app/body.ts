@@ -68,8 +68,10 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
  * number and the light of its state. Bottom edge: a meter that fills as the item furthest along nears done.
  * A selected body has a thick border and an outline around it. A part that holds a tank shows its gauge
  * at the right of the bottom strip, where its work sits. A part not placed yet has no number and no state: pass null.
+ * `note` is one short line under the state word, for what holds the part, which output a router has open or
+ * where a controller's input stands against its level; it stops short of the gauge.
  */
-export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, state: StateReading | null, theme: Theme, k: number): void {
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, state: StateReading | null, note: string | null, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
   ctx.fillRect(x, y, PART.w, PART.h);
   ctx.strokeStyle = selected ? theme.focus : theme.border;
@@ -90,6 +92,11 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
     ctx.fillStyle = stateColor(state.state, theme);
     ctx.font = `11px ${theme.mono}`;
     ctx.fillText(state.state, x + TEXT_X, y + 50);
+    if (note) {
+      ctx.fillStyle = state.state === 'held' ? stateColor('held', theme) : theme.muted;
+      ctx.font = `10px ${theme.mono}`;
+      ctx.fillText(fit(ctx, note, PART.w - TEXT_X - PAD - (tank ? GAUGE.part.w + 34 : 0)), x + TEXT_X, y + 63);
+    }
     drawLight(ctx, x + PART.w - PAD - LIGHT / 2, y + 14, state.state, theme, k);
     ctx.fillStyle = theme.muted;
     ctx.globalAlpha = 0.35;
@@ -126,6 +133,7 @@ const LABEL_GAP = 6;
 
 /**
  * Draws a part's ports where `portPoints` puts them. `state` says how each looks, by port name;
+ * a port in `lit` is a signal input that reads 1 or more, drawn filled so a hold or a select reads from a still frame;
  * `labels` writes the names outside the body, inputs to its left and outputs to its right.
  */
 export function drawPorts(
@@ -133,6 +141,7 @@ export function drawPorts(
   at: Point,
   row: PartRow,
   state: ReadonlyMap<string, PortState>,
+  lit: ReadonlySet<string>,
   labels: boolean,
   theme: Theme,
   k: number,
@@ -144,7 +153,7 @@ export function drawPorts(
     ctx.beginPath();
     if (port.carries === 'signal') ctx.arc(port.x, port.y, MARK / 2, 0, Math.PI * 2);
     else ctx.rect(port.x - MARK / 2, port.y - MARK / 2, MARK, MARK);
-    ctx.fillStyle = mode === 'aim' ? theme.focus : theme.fill;
+    ctx.fillStyle = mode === 'aim' ? theme.focus : lit.has(port.name) ? theme.amber : theme.fill;
     ctx.fill();
     ctx.strokeStyle = mode === 'idle' ? theme.muted : theme.focus;
     ctx.stroke();
