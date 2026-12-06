@@ -11,14 +11,13 @@ import { EFFORT, terms } from './roll';
 import { isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
 import { emit, type World } from './world';
 
-/** The player funds a tank from cash. The ledger moves the money when it sees the event. */
 /** Why a tank cannot be funded: it must be one that exists and the amount above zero. */
 export function fundRefusal(tank: unknown, amount: number): Reason | null {
   if (!isTank(tank)) return REASONS.noSuchTank;
   return Number.isFinite(amount) && amount > 0 ? null : REASONS.amountNotPositive;
 }
 
-/** Puts `amount` in a tank. The caller has checked `fundRefusal`. */
+/** The player funds a tank from cash. The ledger moves the money when it sees the event. The caller has checked `fundRefusal`. */
 export function fund(world: World, tank: TankName, amount: number): void {
   world.tanks[tank] += amount;
   emit(world, 'tank', { op: 'fund', tank, amount });
