@@ -30,6 +30,8 @@ describe('the words of the queue', () => {
     // A failed change names the gate that failed it, or says that no gate looked at it.
     expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'failed', state: 'failed', gate: 2, ids: [5] }), name).title).toBe('Change 5, failed at worker mid 2');
     expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'done', state: 'failed', gate: 0, ids: [5, 6] }), name).title).toBe('2 changes, failed, no gate looked at it');
+    // The gate may have been removed since.
+    expect(describeWaiting(row({ what: 'change', place: 'held', part: 2, port: 'failed', state: 'failed', gate: 7, ids: [5] }), () => '').title).toBe('Change 5, failed at a gate that was removed');
     expect(describeWaiting(row({ what: 'incident', arg: 'incident', place: 'production', state: 'mitigate', ids: [1] }), name)).toMatchObject({
       title: 'Incident 1, mitigate',
       where: 'Production',
