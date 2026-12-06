@@ -122,7 +122,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each merged maintainability defect adds `debt`; debt multiplies the hidden-defect rate and the tokens of every run. A shipped debt ticket pays some down. New row `doc gardener` (worker with a model, fires on its `every` setting, takes no ticket): each pass emits one small change that, once merged, pays a little debt down; the change goes through the gates like any other. Layout `loop-gardened`. Reading `debt` in the `delivery` group.
   *Done when:* over 90 days `loop-gardened` ends with less debt and cheaper runs than `loop`.
   *Proof:* `bun run play --layout loop-gardened --days 90 --seed 1` prints a smaller `debt:` than `--layout loop`.
-- [ ] **T3 — Upkeep and sunsetting** (after: 15)
+- [x] **T3 — Upkeep and sunsetting** (after: 15)
   *Change:* every shipped feature adds maintenance load for good: upkeep, and a share of the baseline chance that defects fire, whether or not anyone uses it. The act `sunset` removes a feature: its load goes, and a seeded share of the users who needed it churn. Bot `sunsetter`, which sunsets what analytics shows nobody uses. Summary lines: `features sunset:`, `upkeep:`.
   *Done when:* sunsetting unused features lowers burn and incidents and costs few users.
   *Proof:* `bun run play --layout ship-misfit --bot sunsetter --days 180 --seed 1` → `features sunset:` above 0 and a smaller `burn:` than the same layout with the idle bot.
