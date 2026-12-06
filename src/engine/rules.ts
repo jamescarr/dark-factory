@@ -4,6 +4,7 @@
  * retires saves made before it and nobody bumps a number.
  */
 import type { Act } from './act';
+import { TIER } from './advice';
 import { CLOCK } from './clock';
 import { fingerprint } from './draw';
 import { HAND } from './hand';
@@ -41,6 +42,10 @@ export function makeRules(registries: Registries): Rules {
   byName('system', systems, s => s.name);
   parts.forEach(checkRow);
   byName('model tier', parts.flatMap(p => (p.model ? [p.model] : [])), m => m.tier);
+  const tiers = new Set(parts.flatMap(p => (p.model ? [p.model.tier] : [])));
+  for (const part of parts) {
+    for (const tier of part.advises ? TIER.options! : []) if (!tiers.has(tier)) throw new Error(`part ${part.kind}: ${TIER.name} ${tier} is not the model tier of a part`);
+  }
   return {
     parts: byName('part', parts, p => p.kind),
     systems,

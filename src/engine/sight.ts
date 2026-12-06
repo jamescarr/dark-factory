@@ -26,6 +26,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'acts done': 'always',
   'acts waiting': 'always',
   'active': 'market',
+  'advisor tokens': 'spend',
   'alerts sent': 'health',
   'aware': 'market',
   'balance': 'always',

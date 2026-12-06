@@ -3,6 +3,7 @@
  * the items in queues, in work and at outputs. Everything here changes the world only by emitting
  * events. Behavior comes from each station's row; nothing here knows a part's kind.
  */
+import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
 import { STRATEGY, strategyOf } from './deploy';
 import { gatewayOf, priceOf } from './gateway';
@@ -73,8 +74,9 @@ export interface Station {
   /**
    * `start` is the minute the item entered work and `until` the minute it is done; `round` counts from 1: the look a gate that reworks is on for the item.
    * `reach` is the share of its model's reach the run keeps: 1 at its own provider, less once a gateway has moved it.
+   * `advice` is the reach the advisor wired to the worker sent when the run started: 0 with none.
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -366,7 +368,8 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
  * effort now. `clarity` is how much of the work was written down for the run: a hand prompt
  * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
- * the price and the reach of the run (see `gateway.ts`). Returns the tokens billed.
+ * the price and the reach of the run (see `gateway.ts`), and an advisor wired to the part bills its
+ * own tokens and lifts the run (see `advice.ts`). Returns the tokens the part billed, the advisor's not among them.
  */
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
@@ -375,9 +378,10 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const price = priceOf(world, station, own ? clarity : null);
   const tokens = base * price.rate;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1 });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0 });
   emit(world, 'item', { op: 'started', id: item, part: id, tokens });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
+  for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);
   return tokens;
 }
 

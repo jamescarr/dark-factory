@@ -82,13 +82,14 @@ function newItemTank(world: World, itemId: number): ItemTank {
  * pours it in, a part without one draws from the root the first time the item needs tokens at all.
  * When that fill would not cover the pass the item `wait`s, and nothing is taken. An item that has
  * been filled and still cannot pay `gave up`, if the part has a port to give up by for its type; else it waits.
- * `rate` is the multiple of the row's price the run bills (see `gateway.ts`).
+ * `rate` is the multiple of the row's price the run bills (see `gateway.ts`), and `advice` the tokens
+ * the advisors wired to the part bill for it on top (see `advice.ts`).
  */
-export function pass(world: World, id: number, station: Station, itemId: number, rate = 1): Verdict {
+export function pass(world: World, id: number, station: Station, itemId: number, rate = 1, advice = 0): Verdict {
   const { tanks } = world;
   const { row } = station;
   let tank = tanks.items.get(itemId);
-  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value).tokens * rate : 0;
+  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value).tokens * rate + advice : 0;
   const owed = Math.max(bills, tank?.through.has(id) ? TANKS.pass : 0);
   if ((tank?.level ?? 0) < owed) {
     const own = station.settings[TANK.name] !== undefined;

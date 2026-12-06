@@ -1,5 +1,7 @@
 /** Headless layouts, one line per entry, sorted by name. */
 import type { Layout } from '../layout';
+import { advisedCheap } from './advised-cheap';
+import { advisedTop } from './advised-top';
 import { autoRollback } from './auto-rollback';
 import { budgetFreeze } from './budget-freeze';
 import { deployEvery2Days } from './deploy-every-2-days';
@@ -41,9 +43,12 @@ import { shipFit } from './ship-fit';
 import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
 import { twoStrikes } from './two-strikes';
+import { unadvisedCheap } from './unadvised-cheap';
 import { unwired } from './unwired';
 
 export const LAYOUTS: readonly Layout[] = [
+  advisedCheap,
+  advisedTop,
   autoRollback,
   budgetFreeze,
   deployEvery2Days,
@@ -85,5 +90,6 @@ export const LAYOUTS: readonly Layout[] = [
   shipMisfit,
   tiers,
   twoStrikes,
+  unadvisedCheap,
   unwired,
 ];
