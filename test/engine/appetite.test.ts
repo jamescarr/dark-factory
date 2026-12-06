@@ -143,7 +143,7 @@ describe('value fades from the day a request arrives', () => {
     send(run, { type: 'place', kind: 'fixture', x: 0, y: 0 }, { type: 'set', id: 1, setting: 'item', value: 1 }, { type: 'set', id: 1, setting: 'count', value: 1 }, { type: 'set', id: 1, setting: 'need', value: 0 });
     runTo(run, DAY);
     const change = [...run.world.items.values()].find((i): i is Change => i.type === 'change')!;
-    emit(run.world, 'request', { op: 'arrived', id: change.id, value, day: 1 });
+    emit(run.world, 'request', { op: 'arrived', id: change.id, value, kind: 'feature', source: 'hand', wanted: 0.5, day: 1 });
     runTo(run, (1 + waited) * DAY);
     run.world.items.set(900, { id: 900, type: 'release', changes: [change] });
     emit(run.world, 'deploy', { op: 'live', id: 900, part: 2, changes: 1 });

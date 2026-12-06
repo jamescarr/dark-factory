@@ -27,6 +27,10 @@
  * grows with what that value lacks. So an outage costs nothing on the day and a great deal weeks
  * later, and the subscribers are slow to return because reputation is.
  *
+ * A segment with an SLA is promised uptime. The market sums the outage minutes of each month, as
+ * `outage` reads them from the truth, and when the month's bill goes out a minute past the SLA
+ * refunds a share of one month's bill to each of the segment's subscribers, as a `penalty` cost.
+ *
  * A feature costs upkeep for as long as it stays in the product, and counts towards the features
  * that make every defect and every release likelier to fail (see `incident.ts`), whether or not
  * anyone uses it. The `sunset` event takes one out: its upkeep and its share of that load go, and
@@ -40,6 +44,7 @@ import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { writerOf } from '../marketing';
 import { draw, drawKey } from '../draw';
 import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
+import { outage } from '../incident';
 import { cost, revenue } from '../money';
 import { SEGMENTS } from '../segments';
 import { sensing } from '../sight';
@@ -150,6 +155,10 @@ export interface Market {
   readonly worth: Worth;
   /** Subscribers at the end of each whole month so far. */
   readonly months: number[];
+  /** Outage minutes so far this month. */
+  down: number;
+  /** Dollars paid out in SLA penalties. */
+  penalties: number;
   /** The aware at the end of each whole month so far, all segments together. */
   readonly awareness: number[];
   /** The day the product first shipped, or -1 before it did. */
@@ -183,6 +192,10 @@ function tuningOf(rows: readonly SegmentRow[], numbers: MarketTuning): Record<st
     for (const n of row.needs) {
       flat[`${row.name}.need.${n.need}.value`] = n.value;
       flat[`${row.name}.need.${n.need}.minimum`] = n.minimum ? 1 : 0;
+    }
+    if (row.sla) {
+      flat[`${row.name}.sla.minutes`] = row.sla.minutes;
+      flat[`${row.name}.sla.refundPerMinute`] = row.sla.refundPerMinute;
     }
   }
   return flat;
@@ -246,6 +259,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       felt: 1,
       worth: newWorth(),
       months: [],
+      down: 0,
+      penalties: 0,
       awareness: [],
       since: -1,
     }),
@@ -256,7 +271,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           return;
         case 'request':
           if (event.data.op === 'arrived') {
-            state.worth.asked.set(event.data.id as number, { value: event.data.value as number, day: event.data.day as number });
+            const { id, value, kind, source, wanted, day } = event.data;
+            state.worth.asked.set(id as number, { value: value as number, kind: kind as string, source: source as string, wanted: wanted as number, arrived: day as number });
           }
           return;
         case 'deploy': {
@@ -270,9 +286,9 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
             // A change keeps the number of the request it was built from, so the request's worth is found by it.
             const asked = state.worth.asked.get(change.id);
             let value: number | undefined;
-            if (asked !== undefined) {
-              state.worth.built.push({ id: change.id, value: asked.value, sensed: 0, revealed: null });
-              value = asked.value * 0.5 ** (Math.max(0, dayOf(event.t) - asked.day) / tuning.waitingHalfLifeDays);
+            if (asked) {
+              state.worth.built.push({ id: change.id, value: asked.value, of: asked, sensed: 0, revealed: null });
+              value = asked.value * 0.5 ** (Math.max(0, dayOf(event.t) - asked.arrived) / tuning.waitingHalfLifeDays);
               state.lostWaiting += asked.value - value;
             }
             state.liveSince.set(change.id, dayOf(event.t));
@@ -333,10 +349,21 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
     },
     tick(world, state) {
       const last = (world.t + 1) % MONTH_MINUTES === 0;
+      state.down += outage(world);
       if (last) {
         const amount = subscribers(state) * world.price;
         if (amount > 0) revenue(world, amount, 'subscriptions');
         state.months.push(subscribers(state));
+        rows.forEach((row, i) => {
+          const past = row.sla ? state.down - row.sla.minutes : 0;
+          const count = whole(state.stocks[i]!.paying);
+          if (!(past > 0) || count === 0) return;
+          const penalty = count * world.price * Math.min(1, past * row.sla!.refundPerMinute);
+          if (!(penalty > 0)) return;
+          state.penalties += penalty;
+          cost(world, 'penalty', penalty, row.name);
+        });
+        state.down = 0;
         state.awareness.push(total(state, 'aware'));
       }
       if (minuteOfDay(world.t) !== 0 || state.shipped.size === 0) return;
@@ -438,6 +465,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'active', value: total(state, 'active') },
       { key: 'subscribers', value: subscribers(state) },
       { key: 'churned', value: whole(state.churned) },
+      { key: 'subscribers by segment', value: rows.map((row, i) => `${row.name} ${whole(state.stocks[i]!.paying)}`).join(', ') },
+      { key: 'penalties', value: Math.round(state.penalties) },
       { key: 'values revealed', value: state.worth.built.filter(b => b.revealed !== null).length },
       { key: 'value of requests built', value: valueBuilt(state.worth) },
       { key: 'subscribers by month', value: state.months.length === 0 ? 'none' : state.months.join(', ') },

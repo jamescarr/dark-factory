@@ -48,6 +48,9 @@ const quick: MarketTuning = {
   defectChurnPerMonth: 0,
 };
 
+/** `small` with a promise of uptime: 10 outage minutes a month, and each minute past that refunds a hundredth of a month's bill. */
+const promised: SegmentRow = { ...small, sla: { minutes: 10, refundPerMinute: 0.01 } };
+
 const rulesOf = (rows: readonly SegmentRow[], tuning: MarketTuning = MARKET) =>
   makeRules({
     parts: ['fixture', 'deploy', 'merge', 'production'].map(kind => RULES.parts.get(kind)!),
@@ -307,6 +310,74 @@ describe('money', () => {
     const run = openRun(new Run(rulesOf([small]), 1));
     runTo(run, 5 * DAY);
     expect(events(run, 'cost')).toEqual([]);
+  });
+});
+
+describe('the SLA', () => {
+  const penalties = (row: SegmentRow, outages: readonly { from: number; minutes: number }[]) => {
+    const run = openRun(new Run(rulesOf([row], quick), 1));
+    ship(run, { need: 0 });
+    ship(run, { need: 1 });
+    for (const o of outages) {
+      runTo(run, o.from);
+      send(run, { type: 'outage', from: o.from, minutes: o.minutes });
+    }
+    runTo(run, 3 * MONTH);
+    return { run, bills: events(run, 'cost').filter(e => e.data.account === 'penalty') };
+  };
+
+  test('outage minutes past it refund a share of the month’s bill to each subscriber, once the month ends', () => {
+    const { run, bills } = penalties(promised, [{ from: MONTH + 10 * DAY, minutes: 60 }]);
+    expect(bills.map(e => e.t)).toEqual([2 * MONTH - 1]);
+    const count = events(run, 'subscribers').filter(e => e.t < 2 * MONTH - 1).at(-1)!.data.count as number;
+    expect(count).toBeGreaterThan(0);
+    expect(bills[0]!.data).toEqual({ account: 'penalty', amount: count * 20 * 0.5, source: 'small' });
+    expect(read(run).penalties).toBe(count * 10);
+  });
+
+  test('a long outage refunds the whole bill and no more, and an outage inside it costs nothing', () => {
+    const long = penalties(promised, [{ from: MONTH + DAY, minutes: DAY }]);
+    const count = events(long.run, 'subscribers').filter(e => e.t < 2 * MONTH - 1).at(-1)!.data.count as number;
+    expect(long.bills.map(e => e.data.amount)).toEqual([count * 20]);
+    expect(penalties(promised, [{ from: MONTH + DAY, minutes: 10 }]).bills).toEqual([]);
+  });
+
+  test('the minutes of a month are counted for that month alone', () => {
+    const { bills } = penalties(promised, [{ from: MONTH - 20, minutes: 8 }, { from: MONTH + 5, minutes: 8 }]);
+    expect(bills).toEqual([]);
+  });
+
+  test('a segment with no SLA forgives any outage', () => {
+    expect(penalties(small, [{ from: MONTH + DAY, minutes: DAY }]).bills).toEqual([]);
+  });
+
+  test('a row with an SLA that cannot be kept says why', () => {
+    const bad = (sla: SegmentRow['sla']) => () => checkSegment({ ...small, sla });
+    expect(bad({ minutes: 0, refundPerMinute: 1 })).not.toThrow();
+    expect(bad({ minutes: -1, refundPerMinute: 0.1 })).toThrow('segment small: sla minutes');
+    expect(bad({ minutes: Number.POSITIVE_INFINITY, refundPerMinute: 0.1 })).toThrow('sla minutes');
+    expect(bad({ minutes: 10, refundPerMinute: 0 })).toThrow('sla refund');
+    expect(bad({ minutes: 10, refundPerMinute: 1.5 })).toThrow('sla refund');
+  });
+
+  test('the shipped rows: only the enterprise has one', () => {
+    expect(SEGMENTS.filter(s => s.sla).map(s => s.name)).toEqual(['enterprise']);
+  });
+
+  test('ship-enterprise signs up the hobbyists and the enterprise, and its long outage costs a penalty', () => {
+    const { lines, replayMatches } = play(RULES, {
+      layout: LAYOUTS.find(l => l.name === 'ship-enterprise')!,
+      bot: BOTS.find(b => b.name === 'idle')!,
+      days: 360,
+      seed: 1,
+      deck: false,
+    });
+    const value = (key: string) => lines.find(l => l.startsWith(`${key}: `))!.slice(key.length + 2);
+    const by = Object.fromEntries(value('subscribers by segment').split(', ').map(part => part.split(' ') as [string, string]));
+    expect(Number(by.enterprise)).toBeGreaterThan(0);
+    expect(Number(by.hobbyists)).toBeGreaterThan(0);
+    expect(Number(value('penalties'))).toBeGreaterThan(0);
+    expect(replayMatches).toBe(true);
   });
 });
 
