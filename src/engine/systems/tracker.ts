@@ -8,7 +8,7 @@
 import { held } from '../held';
 import { sendSignal } from '../factory';
 import type { System } from '../system';
-import { sent, TOOLS } from '../tracker';
+import { MIX_TUNING, sent, TOOLS } from '../tracker';
 
 interface Tracker {
   /** Items workers have taken out of the backlog themselves. */
@@ -17,6 +17,7 @@ interface Tracker {
 
 export const tracker: System<Tracker> = {
   name: 'tracker',
+  tuning: MIX_TUNING,
   init: () => ({ pulled: 0 }),
   tick(world) {
     for (const [id, station] of world.stations) if (station.row.connects) sendSignal(world, id, TOOLS.name, sent(station));

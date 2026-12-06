@@ -86,14 +86,14 @@ export const requests: System<Requests> = {
   name: 'requests',
   tuning: REQUEST,
   init: () => ({ owed: new Map(), originals: [], filed: 0, duplicates: 0, loud: 0, bugs: 0 }),
-  on(_world, state, event) {
+  on(world, state, event) {
     switch (event.kind) {
       case 'request':
         if (event.data.op !== 'arrived') return;
         state.filed += 1;
         if ((event.data.repeats as number) > 0) state.duplicates += 1;
         if (event.data.loud === true) state.loud += 1;
-        if (event.data.bug === true && event.data.source !== 'hand') state.bugs += 1;
+        if (event.data.bug === true && world.rules.parts.has(event.data.source as string)) state.bugs += 1;
     }
   },
   tick(world, state) {

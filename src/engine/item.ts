@@ -24,6 +24,9 @@ export type ScriptedType = (typeof SCRIPTED_TYPES)[number];
 export const KINDS = ['feature', 'bug', 'debt', 'reliability'] as const;
 export type Kind = (typeof KINDS)[number];
 
+/** The kinds by name, so no code compares a kind with a string literal. */
+export const [FEATURE, BUG, DEBT, RELIABILITY] = KINDS;
+
 export function isKind(value: unknown): value is Kind {
   return (KINDS as readonly unknown[]).includes(value);
 }
@@ -71,6 +74,8 @@ export interface Change {
   readonly clarity: number;
   /** The size of the ticket it came from. */
   readonly size: Size;
+  /** The kind of work of the ticket it came from: what it does when it ships (see `systems/incidents.ts`). */
+  readonly kind: Kind;
   /** Counts from 1; a rework that rolls the change again starts the next one. */
   attempt: number;
   /** The failure report of the latest attempt a gate failed, or null. */
@@ -129,6 +134,8 @@ export interface Ticket {
   readonly difficulty: number;
   readonly size: Size;
   readonly clarity: number;
+  /** The kind of work, visible: the request's, or the one the player named, or a feature. */
+  readonly kind: Kind;
   readonly need?: number;
   readonly injected?: boolean;
 }
@@ -138,14 +145,14 @@ export type Item = Ticket | Change | Release | Request;
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
   | Omit<Ticket, 'id'>
-  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly clarity: number; readonly need?: number }
+  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly clarity: number; readonly kind: Kind; readonly need?: number }
   | { readonly type: 'release' };
 
 /**
  * A change on attempt `attempt`, with no report and not merged, answering `need` when it has one.
- * `clarity` is that of its ticket. `removed` is the report whose failing checks the run removed, when it did.
+ * `clarity`, `size` and `kind` are those of its ticket. `removed` is the report whose failing checks the run removed, when it did.
  */
-export function newChange(id: number, quality: Quality, difficulty: number, size: Size, clarity: number, attempt: number, need?: number, removed?: FailureReport): Change {
+export function newChange(id: number, quality: Quality, difficulty: number, size: Size, clarity: number, kind: Kind, attempt: number, need?: number, removed?: FailureReport): Change {
   return {
     id,
     type: 'change',
@@ -153,6 +160,7 @@ export function newChange(id: number, quality: Quality, difficulty: number, size
     difficulty,
     size,
     clarity,
+    kind,
     attempt,
     report: null,
     merged: false,

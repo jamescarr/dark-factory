@@ -3,7 +3,8 @@
  * where each sits latent. Each new day the system deals every latent defect a chance to fire, with
  * the traffic and the feature count the day began with; a defect that went live today is first
  * dealt tomorrow. Whether a defect fires, and the minute it does, are draws keyed by the change,
- * the field and the day, so a smaller run's firings are always among a larger one's. A firing opens
+ * the field and the day, so a smaller run's firings are always among a larger one's. A bug change that goes live
+ * removes the oldest latent defect, and each reliability change that goes live lowers every defect's chance. A firing opens
  * an incident. Its first stage, detect, ends by itself: a part that cuts detect finds it sooner,
  * and with none it is found through churn, which takes the full stage. Every other stage waits for
  * the `respond` act or for a part that responds (see `response.ts`), so an incident nobody responds to
@@ -13,7 +14,7 @@
 import { byMonth, CLOCK, dayOf, minuteOfDay, monthOf } from '../clock';
 import { draw, drawKey } from '../draw';
 import { INCIDENT_TUNING, advance, cutter, fireChance, open, stageMinutes, trafficOf } from '../incident';
-import { QUALITY, defective } from '../item';
+import { BUG, QUALITY, RELIABILITY, defective } from '../item';
 import { STAGES, defectKey, type Defect } from '../production';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -33,12 +34,12 @@ interface Dealt {
 
 function deal(world: World, day: number): Dealt['due'] {
   const users = trafficOf(world);
-  const { features, latent } = world.production;
+  const { features, latent, reliability } = world.production;
   const due: Dealt['due'] = [];
   for (const defect of latent.values()) {
     if (defect.day >= day) continue;
     const at = [defect.change, QUALITY.indexOf(defect.field), day] as const;
-    if (draw(world.seed, FIRES, ...at) >= fireChance(users, features, defect)) continue;
+    if (draw(world.seed, FIRES, ...at) >= fireChance(users, features, defect, reliability)) continue;
     due.push({ minute: Math.floor(draw(world.seed, MINUTE, ...at) * CLOCK.minutesPerDay), defect });
   }
   // Array.prototype.sort is stable: firings in one minute keep the order the defects went live in.
@@ -60,6 +61,12 @@ export const incidents: System<Dealt> = {
         const size = release.changes.length;
         for (const change of release.changes) {
           production.features += 1;
+          // A bug change puts right the oldest defect still latent; a reliability change makes every defect less likely to fire.
+          if (change.kind === BUG) {
+            const oldest = production.latent.keys().next();
+            if (!oldest.done) production.latent.delete(oldest.value);
+          }
+          if (change.kind === RELIABILITY) production.reliability += 1;
           for (const field of QUALITY) {
             if (!defective(change.quality, field)) continue;
             const defect: Defect = { change: change.id, field, release: release.id, size, day: dayOf(event.t), strategy: release.strategy ?? 0 };

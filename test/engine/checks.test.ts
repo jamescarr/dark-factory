@@ -213,10 +213,12 @@ describe('a permanent check', () => {
       if (e.kind === 'run') quality.set(e.data.id as number, Object.fromEntries(QUALITY.map(f => [f, e.data[f] as number])));
       if (e.kind === 'item' && e.data.op === 'released') {
         const q = quality.get(e.data.id as number)!;
+        // A change waits for the nightly deploy after the suite looks at it: a check written in that wait did not see it.
+        const looked = starts.get(e.data.id as number) ?? e.t;
         for (const c of checks) {
           const field = c.data.field as string;
           if (q[field]! >= DEFECT.below) continue;
-          if (c.t <= e.t) leaked += 1;
+          if (c.t <= looked) leaked += 1;
           else beforeAny += 1;
         }
       }

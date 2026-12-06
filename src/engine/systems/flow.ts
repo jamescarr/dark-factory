@@ -54,7 +54,7 @@ import { held, take } from '../held';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
-import { FULL_CLARITY, QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type Request, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
+import { FULL_CLARITY, KINDS, QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type Request, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
 import { steers } from '../injection';
 import { look, noted, screen, type Look } from '../lens';
@@ -125,7 +125,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const taken = item.type === 'request' ? ticketFrom(world.seed, item) : item;
   const prior = taken.type === 'change' ? taken : null;
   const attempt = prior ? prior.attempt + 1 : 1;
-  const { difficulty, need, size, clarity: spec } = taken;
+  const { difficulty, need, size, kind, clarity: spec } = taken;
   const report = prior ? prior.report : null;
   const of: RunOf = { item: taken.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
@@ -137,7 +137,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const reach = lifted((version?.reach ?? model.reach) * entry.reach, entry.advice);
   const rolled = removing ? prior.quality : roll(world.seed, reach === model.reach ? model : { ...model, reach }, { ...of, shift: version?.shift });
   const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
-  const change = newChange(taken.id, quality, difficulty, size, spec, attempt, need, removing ? report : undefined);
+  const change = newChange(taken.id, quality, difficulty, size, spec, kind, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
   if (planted) change.planted = planted;
   // An injected request's flag follows its work; each run may be steered by what it carried.
@@ -442,15 +442,16 @@ function send(world: World, id: number, outlet: Outlet, port: string): boolean {
 function scripted(type: ScriptedType, settings: Readonly<Record<string, number>>): NewItem {
   const difficulty = settings.difficulty!;
   const size = SIZES[settings.size!]!;
+  const kind = KINDS[settings.kind!]!;
   const answers = settings.need! >= 0 ? { need: settings.need! } : {};
   // Work a layout feeds in was written whole.
   const clarity = FULL_CLARITY;
   switch (type) {
     case 'ticket':
-      return { type, difficulty, size, clarity, ...answers };
+      return { type, difficulty, size, clarity, kind, ...answers };
     case 'change': {
       const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
-      return { type, difficulty, size, clarity, quality, ...answers };
+      return { type, difficulty, size, clarity, kind, quality, ...answers };
     }
     case 'release':
       return { type };
@@ -527,7 +528,8 @@ function pull(world: World, id: number, station: Station, clarity: number): bool
   const price = priceOf(world, station, clarity);
   if (pass(world, id, station, item.id, price.rate, price.advice) !== 'paid') return false;
   take(world, item.id);
-  emit(world, 'item', { op: 'taken', id: item.id, part: id });
+  station.pulled[KINDS.indexOf(item.kind)]! += 1;
+  emit(world, 'item', { op: 'taken', id: item.id, part: id, kind: item.kind });
   startWork(world, id, station, item.id, clarity, true);
   return true;
 }

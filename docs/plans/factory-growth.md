@@ -107,7 +107,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a request's value has a half-life from the day it arrives: it fades while the work waits and, more slowly, after it ships. Each segment takes up only so many new features a month; features past that add upkeep and no users that month. Layout `ship-flood`. Summary lines: `value lost waiting:`, `features past appetite:`.
   *Done when:* shipping past the market's appetite adds cost and no users.
   *Proof:* `bun run play --layout ship-flood --days 180 --seed 1` → `features past appetite:` above 0 and a `subscribers:` no larger than `--layout ship-fit`.
-- [ ] **Q7 — Kinds of work** (after: 8, 33)
+- [x] **Q7 — Kinds of work** (after: 8, 33)
   *Change:* a request and its ticket carry a visible `kind`: feature, bug, debt or reliability. A bug ticket removes one latent defect when it ships. A reliability ticket lowers the baseline chance that defects fire. (Debt work gets its effect in bullet 16.) Incidents that close file a bug request. Wire conditions gain the fact `kind`, so a router can split the work. A worker's dispatch gains a `mix` setting: the share of each kind it pulls from the backlog. Layouts `all-features` and `mixed-work`.
   *Done when:* over 180 days `mixed-work` has fewer incidents than `all-features` on the same seed.
   *Proof:* `bun run play --layout mixed-work --users 2000 --days 180 --seed 1` prints a smaller `incidents:` than `--layout all-features`, and `work by kind:` with four counts.

@@ -33,6 +33,7 @@ import { suite } from './suite';
 import { tanks } from './tanks';
 import { tracker } from './tracker';
 import { wip } from './wip';
+import { work } from './work';
 
 export const SYSTEMS: readonly AnySystem[] = [
   advice,
@@ -68,4 +69,5 @@ export const SYSTEMS: readonly AnySystem[] = [
   tanks,
   tracker,
   wip,
+  work,
 ];
