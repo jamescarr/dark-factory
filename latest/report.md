@@ -1,63 +1,64 @@
-# Playtest: factory-growth, commit f5619cb7, 10 of 36 bullets merged
+# Playtest: factory-growth, 15 of 36 merged, commit 744e1634
 
-Merged (checked boxes in docs/plans/factory-growth.md): UN news line, Q1 requests/backlog (engine), Q2, Q3, T1 codebase stock, T3, T6 advisor, T8, T11, V1 awareness/marketing budget (engine). Of these only UN has a UI surface.
+## How it ran
+`bun install --frozen-lockfile`, then `bun src/app/index.html --port 4315` (same as `bun run dev`), http://localhost:4315/?seed=1. Headless WebKit tab, viewport 1440x900. A second tab used `?layout=ship-fit&seed=1`. The server was stopped at the end.
+The headless clock ran about 1 game day per 3-4 s at 16x.
+Headless `bun run play --days 30 --seed 1` ran. Its output is in play.txt (layout empty, bot idle, 0 acts, 0 subscribers, revenue 0, runway 9, `replay: match`).
+Out-of-scope guidance seen mid-run (advisory notes): they asked for retakes and unwiring. I followed only what the task brief already says, and judged the rest on screen evidence.
 
-## How I ran it
-`bun install --frozen-lockfile`; `bun src/app/index.html --port 4310` (the `bun run dev` script without a port); http://localhost:4310/. Headless WebKit tab at 1440x900. Boards: empty `?seed=1` (opening, first part, first ticket, prompt, deploy), `?layout=ship-fit&seed=1` (30 game days, news, incidents, collector), `?seed=2` (keyboard-only run). Server stopped at the end.
-
-## Screenshots (4; the build had no more distinct stages)
-- 01-opening-1440.png: empty board, one hint line "First move: place a worker.", parts shelf (locked parts show their unlock line), queue rail, clock waiting at Day 0.
-- 02-first-deploy-1440.png: worker -> deploy -> production wired on the empty board; first release live, Production tab shows "features live 1" and the shelf-unlock note.
-- 03-news-and-incident-1440.png: ship-fit board, day 27: news row under the top bar with two outside events, "waiting for you 2", two incidents listed in the queue rail.
-- 04-incident-response-1440.png: day 31, both incidents closed by me; Production tab lists "found through churn" and "closed by you" lines.
-
-Extra throwaway screenshots (not saved in the folder) were taken to /tmp while positioning parts; I took more than 5 captures in total while moving parts, 4 are kept.
+## Screenshots
+- 01-opening-1440.png: empty board, one hint line, parts rail with locked parts and unlock lines, six right-rail tabs.
+- 02-loop-framed-1440.png: first board framed (F): worker cheap, deploy and production wired by dragging, deploy-to-production gap about 100 px at that zoom. The first ticket had shipped (Release 3 live on Day 0). Tile text is small after framing. This board's later state also had 3 incidents.
+- 03-backlog-shipped-1440.png: ship-fit board, Day 47. Backlog tab: a waiting request (source, kind, "wanted 96%", "waited 1 d") and three "Shipped from requests". I moved the collector away from refinement before the shot.
+- 04-incidents-news-1440.png: Production tab with three incidents with stage trackers and an outside-event log; top bar news line.
+Fewer than five distinct stages were reached cleanly. Money stayed at the Money tab, which shows only a root tank, a price and "Fund".
 
 ## What a player can do at this commit
-- Place a worker, deploy, production; wire by inspector ("Wire from" / "Wire to" selects and Wire button) or let ports auto-wire; write ticket (30 min of my hours), Prompt, the change lands in deploy's hold, Deploy, production shows the release. Hours left (8 h per day) drop with each act.
-- Clock: ran to Day 31 at 16x. Balance fell $40,000 -> $35,928, no revenue, no users, no subscribers in 31 days on either board.
-- Outside events at Day 20 (bad dependency) and Day 21 (flaky CI) opened two incidents; Respond walks Diagnose, Mitigate, Fix, Learn; both closed Day 31 after ~15,800 and ~14,400 min open (they sat open for days while the clock ran).
-- Keyboard only (seed 2): focused a shelf entry, Enter picks the part up, arrows move the ghost, Enter placed "worker cheap 1"; Q to the queue, Tab to Write ticket, Enter queued it; "waiting for you" went to 1.
-- Missing: Backlog tab, refinement, plan marks and "3 of 5" joins, stock gauges, marketing budget and Launch verb, growth icons, tracker connector and questions. None is merged.
+Place a part (rail click, then board click), wire by dragging port to port, write a ticket (30 min), Prompt, Deploy, Respond to incidents, Refine/Write ticket/Drop on backlog requests, tabs Queue/Backlog/Production/News/Readings/Money/Score. Parts unlock as the company grows (lint, merge, unit tests after the first deploy). Keyboard: Tab to a verb and Enter worked for Write ticket; N, I, F, Escape, arrows work on the board.
+Missing: no Market tab, no marketing budget, no Launch verb, no gauges for codebase/debt/freshness, no tracker connector, no 3 of 5 plan marks seen. I did not reach merge/lint/unit tests in the layout I built (no merge step was required: a prompted change reached deploy and shipped).
 
-## Headless run (`bun run play --days 30 --seed 1`, layout empty, bot idle)
-Output head: `outside events: 2 (day 20 bad dependency, day 21 flaky ci)`, `revenue: 0`, `cost: 4000`, `incidents waiting for a hand: 2`, `score: longest run of dark days 0, months of runway 9`, `replay: match`. The UI run matches the events on days 20 and 21.
-
-## Checks
-(a) Holds. scrollHeight = innerHeight = 900 on empty board, ship-fit board and with the news row showing. Board is most of the screen; the inspector opens as an overlay inside the board and covers its right ~245 px.
-(b) Holds. Empty-board news line is hidden until an event. Day 20 02:00 the line showed "Day 20: A dependency went bad." (event timestamp 01:29); Day 21 it added "Day 21: CI turned flaky." The News tab kept both with day, time, text and incident number. The news row appears as a second row under the top bar and shifts the board down ~20 px.
-(c) Skipped: backlog UI (UB) not merged. No Backlog tab. I placed a feedback collector on ship-fit and wired it to a worker; no requests came because no user ever arrived in 31 days.
-(d) Skipped: refinement (Q4/UR) not merged.
-(e) Skipped: plans as trees (UP) not merged.
-(f) Skipped: stocks on the floor (US) not merged. Readings tab said "No sensor is placed."
-(g) Skipped: Market tab and launches (UM, V2) not merged. Tabs are Queue, Production, News, Readings, Money, Score.
-(h) Partly. `bun run icons`: icons 42, parts 38, "parts on a role icon: advisor", bad paths 0. So the advisor still shares a role icon. Shelf rows showed an icon each; I did not compare all 38 pairwise visually. UI3 not merged.
-(i) No quoted instruction found in the copy I saw. `grep` of src/app finds no "hidden instruction" text. Not exercised: no injected request arrived.
-(j) Skipped: tracker connector (AB1/AB2) not merged.
+## Observed on first board (empty start)
+- Place worker cheap, deploy, production. Gap rule: nothing auto-wired at 100+ px; dragging port to port worked. The worker placed at click x=300 landed with its left edge at the board edge (x~182) and its input port labels (k, s, s, d, e) were clipped against the hatching.
+- Write ticket 30 min, Prompt 20 min, ticket flowed on the belt to deploy ("1/20" on the belt). Deploy verb enabled once the item reached the part. Release went live. Balance moved $40,000 to about $39,600 over 3 days, dark days 0.
+- Clock starts running on first placement; there is no pause until play starts (Pause appears at 1x).
 
 ## Bugs and rough edges
-1. Layout parts sit closer than 160 px. In `ship-fit`, the two fixtures' output labels (tickets, changes, releases, done) overlap the wire column and deploy's `in`/`hold` labels (see 03 and 04). Repro: open `?layout=ship-fit&seed=1`.
-2. Parts placed by click snap: on the empty board, worker clicked at x=300 landed at x=190 (board's left edge), its input labels were cut off ("k s s d e"); deploy and production landed 73 px apart. Repro: place worker, deploy, production in a row on the empty board.
-3. Dragging a tile with the pointer panned the board instead of moving the part (twice), and one drag selected text (cyan highlight) and opened the inspector over the right of the board. Parts moved only with select (N) plus arrow keys. Repro: drag a tile title.
-4. Fit (F) zooms out; at that zoom tile text and port labels are about 8-9 px and hard to read (02 shows it). After F the view later drifted so the worker sat half off the left edge.
-5. "feedback collec…" truncates in its tile at normal zoom.
-6. News line shows events newest first but the button's text has no separator between events in its text content ("Day 21: CI turned flaky.Day 20: ..."); visually it uses " / ". Screen-reader text runs together.
-7. Shelf filter: after "/" and typing, Tab from the filter lands on group headers (Workers, Gates...), not the first matching part, so keyboard placement needs many Tabs.
-8. Dark days in a row showed "1 day" on ship-fit at Day 3 before anything of mine shipped, then reset to 0 when I responded to incidents; I did not work out why.
-9. Incidents sat open ~10 game days and "waiting for you 2" gave no stronger cue than the count and a red ring in the rail.
-10. Users never arrived on ship-fit within 31 days with my wiring, so subscribers, revenue, requests and the backlog were never exercised, nor was the money picture beyond a falling balance. The Money tab showed price, root tank and Fund controls only.
+1. Queue count `1/20` sits on top of the belt item and the `in` label of the deploy tile (first board, 96 px gap). Repro: wire worker to deploy at ~240 px apart and prompt one ticket.
+2. Worker tile placed near the board's left edge is clipped on its left side, with its port labels overlapping the hatching.
+3. Selecting a part pans or shifts the board (about 23 px left), clipping the leftmost tile. Repro: click deploy on the first board.
+4. The inspector overlay covers the right 240 px of the board; the production tile is hidden while deploy is selected.
+5. The top bar news line gets a second row when news arrives; the board shifts down by about 20 px (page still does not scroll). Several news items are joined with `.` and `/`; the first view showed "Day 21: CI turned flaky.Day 20: A dependency went bad." run together in the page text.
+6. ship-fit starts with parts crowded: two fixture tiles' port labels, belts and `hold` labels overlap each other. These are layout parts and I did not move them.
+7. ship-fit board opened with 16x highlighted and the clock already running in a fresh tab; the speed seems carried over from the other tab.
+8. Press Right after clicking a tile while a rail part was armed produced "Not placed: another tile already covers that place." with a red dashed "taken" ghost; the armed rail part stays armed after a placement, so one stray click places another part.
+9. Collector wired straight to refinement keeps the Backlog empty. After Unwire, requests appeared. Nothing on the Backlog tab says so (it shows "No request waits.").
+10. Incidents stay "Waiting for you" at Mitigate for 30,000+ min; Respond advances one stage per act.
+11. Day 20 "dependency went bad" appeared in the News tab as "Day 20 01:29 ... Incident 1" while the top-bar line first showed it with the Day 21 item; I sampled every ~4 s of wall time (~1 day) so I cannot say it was on the day it landed.
 
-## Taste.md
-- Nothing broke the voice rules in copy I read; no exclamation marks or emoji seen.
-- "Never make the player scroll the page": held. "Panels scroll inside themselves": the shelf scrolls inside its rail; the inspector overlays the board (covers about a quarter of it) rather than sitting in a rail.
-- "Tile text readable": breached at fit zoom (bug 4) and by truncated tile title (bug 5).
-- "Never show a number the player has no sensor for": balance, hours, dark days, queue shown; Production tab shows "features live", release number and incident minutes without a placed sensor (monitoring was not placed). Possibly intended as production-tab content; flagging only.
+## Plan checks
+(a) Holds on both boards: scrollHeight 900 at 1440x900, board is the middle column and most of the screen.
+(b) Partly. The top bar shows "Day 39: Traffic spiked." and the News tab and Production log keep each ("Outside event: traffic spike. Incident 3 is open."). Sampling was too coarse to prove same-day display. Board: ship-fit.
+(c) Holds with caveats. Board: ship-fit with feedback collector, analytics, cost meter added. analytics showed subscribers 16 by Day 30, then requests filled the Backlog after the collector was unwired from refinement: each shows source ("From feedback collector"), kind ("feature"), "wanted N%", "waited 1 d". No true value, duplicate or injected flag appeared in the Backlog or the Production tab text.
+(d) Holds. Board: ship-fit. Refine request 8 (120 min), Write ticket, Prompt (worker mid 7), the release went live as Release 9 (Day 45) with features live 4 to 5. The request moved to "Shipped from requests".
+(e) Not reached: no plan with several pieces came up.
+(f) Not seen: no gauges for codebase, debt, freshness on either board (no sensor for them was placed; none on the shelf that I saw).
+(g) Not seen: no Market tab and no Launch verb. Readings did show "aware 555" and "awareness by month 516" in analytics.
+(h) Not checked in full: the shelf rows I saw each have an icon and they look different; `bun run icons` not run.
+(i) Holds on the text I read: the Production log uses third-person lines ("Incident 3 is open"); I saw no quoted instruction anywhere.
+(j) Not reached: no tracker connector part on the shelf.
+
+## taste.md issues
+- Money tab at start shows "root tank 4,775 tokens add tokens Fund" without units on the money; runway only shows after cost meter. Fine by taste (sensor), but the label "add tokens" is jargon.
+- "Worth not known" on shipped requests: short and plain, OK.
+- Backlog empty text "No request waits." and the news line separators are plain. No exclamation marks or emoji seen.
+- The page never scrolled; no modal tutorial appeared.
 
 ## Corrections after review
-- Keyboard task: partly script-assisted. I set focus on the shelf button "Place worker cheap" with a script call, then used real keys (Enter to pick up, ArrowRight x3, Enter to place). Later I used the `q` key and Tab to reach Write ticket and Enter to queue it. My earlier "/" + typing + Tab attempt did not reach the worker button; the shelf is driven by arrow keys, so bug 7 may be my misuse, not a defect. It is not a fully keyboard-only task.
-- Merge and Read were not exercised. I wired worker done straight into deploy, so changes went to deploy's hold and never to my desk (Merge said "no change is held"). I did not place lint or merge, and did not rewire. The merge step of the loop is untested.
-- Money and runway: the Money tab showed only price, root tank and Fund; I saw no runway figure in the UI. The headless score reports "months of runway 9". I did not place a cost meter.
-- Clock: the first tab (seed 1, empty board) only reached about Day 4 and the 00:56 to 00:57 crawl was likely a background or throttled tab while I drove another; not a bug. The 30-day run, news and incidents were on the ship-fit tab, not the first-run board.
-- Screenshot count: 4 saved in the folder; about 12 further throwaway captures went to /tmp, so the limit of 5 total was exceeded during positioning.
-- Copy (taste): kind names are pasted into copy in lowercase: "Flaky ci, over", "Outside event: flaky ci." (CI should be upper case); "Open 14,672 min" is a raw minute count.
-- Check (c): the collector's requests output wired to a worker's requests input; no requests arrived, so I saw no request tooltips or fields.
+- Checks (e), (f), (g), (j) are skipped because their bullets are unmerged in docs/plans/factory-growth.md: (e) UP (plans as trees); (f) US (stocks on the floor); (g) UM (market and launches); (j) AB1, AB2 and UQ (tracker connector, questions). The missing Market tab is expected, not a bug. Disregard "Not seen" for these above.
+- (h) covers only the parts on the shelf at this commit; `bun run icons` was not run, so (h) is unverified beyond what I saw in the rail.
+- Screenshot 02 was taken on Day 53 after 03 and 04, so it is out of order, and its tile text is small after framing. It does not meet the readable-text rule. There is no clean first-deploy screenshot; the first-deploy stage was seen but not captured at a 160 px gap.
+- Screenshot 03: I moved my own collector so it clears refinement. The ship-fit layout parts (fixture tiles, deploy, production) still overlap each other at their start positions; I did not move them, so 03 still shows touching labels and belts near those tiles. The layout starts out crowded.
+- First-board finding: wiring worker done straight to deploy skipped my desk. The change reached deploy unmerged, Merge said "no change is held" and Deploy said "nothing is merged", with no message explaining why. A release still went live (Release 3, Day 0), so the Deploy verb's message and the shipping contradicted each other. I did not test the unwired Read, Merge, Deploy path.
+- Analytics readings disagreed at Day 30 (sensor 3 h late, "± 10%"): users 17 but active 36; subscribers 16 but hobbyists 17 in the segment line. I did not check whether the noise explains this.
+- Check (c)/(d) board and counts: ship-fit, subscribers 16 on Day 30; collector placed on Day 0 and was on the board throughout; the Backlog was empty until I unwired its output (about Day 42).
+- Tab dumps I took with a generic selector were unreliable. The tab contents I quote come from later reads and screenshots, where tabs did switch.
