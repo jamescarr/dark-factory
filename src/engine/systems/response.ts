@@ -9,6 +9,11 @@
  * short of a stage's cost it takes nothing and the incident waits for the player. An incident the
  * player has an act queued or in hand for is left to the player.
  *
+ * A part whose row `rollsBack` and whose `trigger` input reads 1 or more ends the mitigate stage of
+ * every incident a release opened (a defect that fired or a crashed deploy) the minute it is there,
+ * with no hand and no tokens; a responder leaves that stage to it. An incident the player has an act
+ * queued or in hand for is left to the player.
+ *
  * It changes the world only by emitting events: `signal`, `incident` and `cost`, and the stage
  * events `advance` emits. Placeholder numbers live in the part rows.
  */
@@ -17,7 +22,8 @@ import { sendSignal } from '../factory';
 import { advance, found, handled, stageMinutes } from '../incident';
 import { cost } from '../money';
 import { signalReading } from '../sight';
-import type { Incident } from '../production';
+import { triggered } from '../signal';
+import { STAGES, type Incident } from '../production';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -30,6 +36,8 @@ interface Response {
   stages: number;
   /** Tokens parts drew from the reserve. */
   tokens: number;
+  /** Mitigate stages a rollback ended on a signal. */
+  rollbacks: number;
 }
 
 /** Tells every signal wire an alerting part feeds how many incidents are detected and open now. */
@@ -52,7 +60,28 @@ function alerted(world: World, id: number): boolean {
   return false;
 }
 
-function respond(world: World, state: Response, id: number): void {
+/** The kind of the first part that rolls back while its trigger reads 1 or more; null when none does. */
+function rollingBack(world: World): string | null {
+  for (const station of world.stations.values()) if (station.row.rollsBack && triggered(station)) return station.row.kind;
+  return null;
+}
+
+/** True for an incident a release opened that is in its mitigate stage: what a rollback ends. */
+function rollable(incident: Incident): boolean {
+  return incident.outside === null && STAGES[incident.stage] === 'mitigate';
+}
+
+/** A triggered rollback ends the mitigate stage of every incident a release opened that the player has no act for. */
+function rollBack(world: World, state: Response, by: string): void {
+  const named = handled(world);
+  for (const incident of [...world.production.incidents.values()]) {
+    if (!rollable(incident) || named.has(incident.id)) continue;
+    state.rollbacks += 1;
+    advance(world, incident.id, by);
+  }
+}
+
+function respond(world: World, state: Response, id: number, rolling: boolean): void {
   const { row } = world.stations.get(id)!;
   // A stage that is done moves its incident on, and the next stage can be taken this same minute.
   for (const incident of [...world.production.incidents.values()]) {
@@ -64,7 +93,7 @@ function respond(world: World, state: Response, id: number): void {
   const waiting: Incident[] = [];
   for (const incident of world.production.incidents.values()) {
     if (incident.responder === id) busy += 1;
-    else if (incident.stage > 0 && incident.responder === null) waiting.push(incident);
+    else if (incident.stage > 0 && incident.responder === null && !(rolling && rollable(incident))) waiting.push(incident);
   }
   if (busy >= row.capacity || !alerted(world, id)) return;
   const named = handled(world);
@@ -85,13 +114,15 @@ function respond(world: World, state: Response, id: number): void {
 
 export const response: System<Response> = {
   name: 'response',
-  init: () => ({ level: 0, signals: 0, stages: 0, tokens: 0 }),
+  init: () => ({ level: 0, signals: 0, stages: 0, tokens: 0, rollbacks: 0 }),
   tick(world, state) {
     const { incidents } = world.production;
     if (incidents.size === 0 && state.level === 0) return;
     alert(world, state, found(world));
     if (incidents.size === 0) return;
-    for (const [id, station] of world.stations) if (station.row.responds) respond(world, state, id);
+    const by = rollingBack(world);
+    for (const [id, station] of world.stations) if (station.row.responds) respond(world, state, id, by !== null);
+    if (by !== null) rollBack(world, state, by);
   },
   readings(world, state) {
     let waiting = 0;
@@ -100,6 +131,7 @@ export const response: System<Response> = {
       { key: 'alerts sent', value: state.signals },
       { key: 'stages by responder', value: state.stages },
       { key: 'response tokens', value: state.tokens },
+      { key: 'rollbacks by signal', value: state.rollbacks },
       { key: 'incidents waiting for a hand', value: waiting },
     ];
   },

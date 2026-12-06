@@ -5,6 +5,7 @@
  */
 import type { Act } from './act';
 import { gauge } from './budget';
+import { spent } from './error-budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { load } from './factory';
 import { halted } from './gateway';
@@ -14,7 +15,7 @@ import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
-import { compare, holding } from './signal';
+import { compare, holding, triggered } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { sensing, sensorState, sightOf, type Sample } from './sight';
@@ -274,7 +275,7 @@ export function partStateReading(world: World, id: number): StateReading | null 
   if (station.work.length > 0 || row.reports.length > 0) return state('working');
   for (const incident of world.production.incidents.values()) if (incident.responder === id) return state('working');
   if (serving && world.production.features > 0) return state('working');
-  if ((row.compares && compare(station) >= 1) || (row.gauges && gauge(world, station) >= 1)) return state('working');
+  if ((row.compares && compare(station) >= 1) || (row.gauges && gauge(world, station) >= 1) || (row.budgets && spent(world, station)) || (row.rollsBack && triggered(station))) return state('working');
   return state(load(station) > 0 ? 'waiting' : 'idle');
 }
 

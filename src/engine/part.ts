@@ -10,7 +10,8 @@ import { PROTECTED } from './check';
 import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
 import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
-import { COOLDOWN, HOLD, LEVEL, SCALE, TEST } from './signal';
+import { OBJECTIVE } from './error-budget';
+import { COOLDOWN, HOLD, LEVEL, SCALE, TEST, TRIGGER } from './signal';
 import { GROUPS, signalReading, type Group } from './sight';
 import { EFFORT } from './roll';
 import { FLOOR } from './tank';
@@ -154,6 +155,10 @@ export interface PartRow {
   readonly gateway: GatewayRow | null;
   /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
   readonly gauges: boolean;
+  /** Sends 1 down its signal output while production has used up the outage its `objective` allows over the last 30 days, else 0; see `error-budget.ts`. */
+  readonly budgets: boolean;
+  /** While its `trigger` input reads 1 or more, ends the mitigate stage of an incident a release opened, at once; see `systems/response.ts`. */
+  readonly rollsBack: boolean;
   /** Fires the latent defects in production on purpose, each night at the quietest hour, each at the chance its `rate` setting names; see `chaos.ts`. */
   readonly provokes: boolean;
   /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
@@ -211,6 +216,8 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     autoscales: false,
     gateway: null,
     gauges: false,
+    budgets: false,
+    rollsBack: false,
     provokes: false,
     switches: false,
     estimates: null,
@@ -395,6 +402,22 @@ export function checkRow(row: PartRow): void {
     if (!own || own.min !== FLOOR.min || own.max !== FLOOR.max || own.step !== FLOOR.step) {
       bad(`a part that gauges the root tank has a ${FLOOR.name} setting from ${FLOOR.min} to ${FLOOR.max} in steps of ${FLOOR.step}`);
     }
+  }
+  if (row.budgets) {
+    if (row.ports.length !== 1 || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that keeps an error budget has one signal output and no input');
+    }
+    const own = settings.get(OBJECTIVE.name);
+    if (!own || own.min !== OBJECTIVE.min || own.max !== OBJECTIVE.max || own.step !== OBJECTIVE.step) {
+      bad(`a part that keeps an error budget has an ${OBJECTIVE.name} setting from ${OBJECTIVE.min} to ${OBJECTIVE.max} in steps of ${OBJECTIVE.step}`);
+    }
+  }
+  const trigger = row.ports.find(p => p.name === TRIGGER.name);
+  if (trigger && (trigger.dir !== 'in' || trigger.carries !== 'signal')) bad(`${TRIGGER.name} is a signal input`);
+  if (trigger && !row.rollsBack) bad(`only a part that rolls back has a ${TRIGGER.name} input`);
+  if (row.rollsBack) {
+    if (!trigger) bad(`a part that rolls back has a ${TRIGGER.name} input`);
+    if (row.cuts.mitigate === undefined) bad('a part that rolls back cuts mitigate');
   }
   if (row.provokes) {
     if (row.ports.length !== 0) bad('a part that provokes has no ports');

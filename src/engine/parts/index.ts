@@ -8,6 +8,7 @@ import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
+import { errorBudget } from './error-budget';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
@@ -43,6 +44,7 @@ export const PARTS: readonly PartRow[] = [
   deploy,
   digitalTwin,
   drop,
+  errorBudget,
   evaluator,
   featureFlags,
   fixture,
