@@ -1,5 +1,6 @@
 import { EVERY, FIRES, STRATEGY } from '../deploy';
 import { partRow } from '../part';
+import { HOLD } from '../signal';
 
 /**
  * Ships every change that reached it since the last deploy as one release. A change that arrives
@@ -16,6 +17,7 @@ export const deploy = partRow({
   ports: [
     { name: 'in', dir: 'in', carries: 'change', queue: 20 },
     { name: 'done', dir: 'out', carries: 'release' },
+    HOLD,
   ],
   capacity: 1,
   time: 10,

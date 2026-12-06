@@ -11,6 +11,7 @@ import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
 import { EFFORT, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
+import { holding } from './signal';
 import { emit, type World } from './world';
 
 /** Joins an output port to an input port that carries the same thing. */
@@ -26,6 +27,8 @@ export interface Wire {
   condition: Condition | null;
   /** Items that have gone down the wire. */
   carried: number;
+  /** The number a signal wire carries: the last one sent down it, 0 before any. Work wires carry none. */
+  value: number;
 }
 
 /**
@@ -72,7 +75,7 @@ export interface Station {
   last: number;
   /** Items that have come in over any wire. */
   received: number;
-  /** The last reading a tap sent to each signal input port. */
+  /** What each signal input port reads: the largest number on the wires and taps that feed it. A port nothing feeds has no entry. */
   readonly signals: Map<string, number>;
 }
 
@@ -103,10 +106,11 @@ export function addWire(world: World, from: number, fromPort: string, to: number
   if (!source || !target || source.carries !== target.carries) return false;
   const outlet = world.stations.get(from)!.outlets.get(fromPort)!;
   if (outlet.wires.some(w => w.to === to && w.toPort === toPort)) return false;
-  const wire: Wire = { id: world.nextWireId++, from, fromPort, to, toPort, carries: source.carries, condition: null, carried: 0 };
+  const wire: Wire = { id: world.nextWireId++, from, fromPort, to, toPort, carries: source.carries, condition: null, carried: 0, value: 0 };
   world.wires.set(wire.id, wire);
   outlet.wires.push(wire);
   emit(world, 'edit', { op: 'wire', id: wire.id, from, fromPort, to, toPort });
+  if (wire.carries === 'signal') settle(world, to, toPort);
   return true;
 }
 
@@ -120,11 +124,50 @@ function detach(world: World, wire: Wire): void {
     if (at < outlet.turn) outlet.turn -= 1;
     if (outlet.turn >= outlet.wires.length) outlet.turn = 0;
   }
+  if (wire.carries === 'signal') settle(world, wire.to, wire.toPort);
   dropTaps(world, tap => tap.on === 'wire' && tap.target === wire.id);
 }
 
+/**
+ * Sets what a signal input port reads: the largest number on the wires that lead into it and the
+ * taps that have sent to it. With nothing feeding it the port reads nothing, so a part is not held
+ * by a wire that is gone.
+ */
+export function settle(world: World, id: number, port: string): void {
+  const station = world.stations.get(id);
+  if (!station) return;
+  let reading: number | undefined;
+  const read = (value: number) => {
+    reading = reading === undefined ? value : Math.max(reading, value);
+  };
+  for (const wire of world.wires.values()) if (wire.carries === 'signal' && wire.to === id && wire.toPort === port) read(wire.value);
+  for (const tap of world.taps.values()) if (tap.to === id && tap.toPort === port && tap.sent >= 0) read(tap.sent);
+  if (reading === undefined) station.signals.delete(port);
+  else station.signals.set(port, reading);
+}
+
+/**
+ * Puts `value` on every signal wire that leaves an output port. A wire that already carries it is
+ * told nothing. Returns the number of wires told.
+ */
+export function sendSignal(world: World, from: number, port: string, value: number): number {
+  let told = 0;
+  for (const wire of world.stations.get(from)?.outlets.get(port)?.wires ?? []) {
+    if (wire.carries !== 'signal' || wire.value === value) continue;
+    wire.value = value;
+    told += 1;
+    settle(world, wire.to, wire.toPort);
+    emit(world, 'signal', { wire: wire.id, part: wire.to, port: wire.toPort, value });
+  }
+  return told;
+}
+
 function dropTaps(world: World, gone: (tap: Tap) => boolean): void {
-  for (const tap of [...world.taps.values()]) if (gone(tap)) world.taps.delete(tap.id);
+  for (const tap of [...world.taps.values()]) {
+    if (!gone(tap)) continue;
+    world.taps.delete(tap.id);
+    settle(world, tap.to, tap.toPort);
+  }
 }
 
 export function removeWire(world: World, id: number): boolean {
@@ -231,7 +274,10 @@ export function addTap(world: World, on: 'part' | 'wire', target: number, to: nu
 }
 
 export function removeTap(world: World, id: number): boolean {
-  if (!world.taps.delete(id)) return false;
+  const tap = world.taps.get(id);
+  if (!tap) return false;
+  world.taps.delete(id);
+  settle(world, tap.to, tap.toPort);
   emit(world, 'edit', { op: 'untap', id });
   return true;
 }
@@ -313,7 +359,7 @@ function changesWaiting(world: World, station: Station): Change[] {
 /** True when the part deploys, has a free slot and a change waits in its queue. */
 export function canDeploy(world: World, id: number): boolean {
   const station = world.stations.get(id);
-  if (!station?.row.deploys || station.work.length >= station.row.capacity) return false;
+  if (!station?.row.deploys || station.work.length >= station.row.capacity || holding(station)) return false;
   return changesWaiting(world, station).length > 0;
 }
 

@@ -14,7 +14,7 @@ import { TRIGGERS, EVERY, FIRES, STRATEGY_TUNING } from '../deploy';
 import { draw, drawKey } from '../draw';
 import { canDeploy, startDeploy, type Station } from '../factory';
 import { released } from '../hand';
-import { crashChance, crashDefects, openCrash, redeployed } from '../incident';
+import { crashChance, crashDefects, found, openCrash, redeployed } from '../incident';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -25,6 +25,8 @@ interface Deployed {
   changes: number;
   /** Releases that crashed the moment they went live. */
   failed: number;
+  /** Releases that went live while an incident was found and still open. */
+  during: number;
 }
 
 const CRASH = drawKey('deploy.crash');
@@ -37,6 +39,7 @@ function goLive(world: World, id: number, station: Station, state: Deployed): vo
       const size = release.changes.length;
       // The features already live: read before the `live` event adds this release's own.
       const chance = crashChance(world.production.features, size, crashDefects(release.changes));
+      if (found(world) > 0) state.during += 1;
       emit(world, 'deploy', { op: 'live', id: release.id, part: id, changes: size });
       released(world);
       redeployed(world);
@@ -60,7 +63,7 @@ function fire(world: World, id: number, station: Station): void {
 export const deploy: System<Deployed> = {
   name: 'deploy',
   tuning: STRATEGY_TUNING,
-  init: () => ({ releases: 0, changes: 0, failed: 0 }),
+  init: () => ({ releases: 0, changes: 0, failed: 0, during: 0 }),
   tick(world, state) {
     for (const [id, station] of world.stations) {
       if (station.row.serves) goLive(world, id, station, state);
@@ -70,6 +73,7 @@ export const deploy: System<Deployed> = {
   readings: (_world, state) => [
     { key: 'deploys', value: state.releases },
     { key: 'deploys failed', value: state.failed },
+    { key: 'deploys during a found incident', value: state.during },
     { key: 'changes deployed', value: state.changes },
     { key: 'changes per deploy', value: state.releases === 0 ? 0 : Math.round((state.changes / state.releases) * 10) / 10 },
   ],

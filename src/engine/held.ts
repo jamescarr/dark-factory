@@ -7,6 +7,7 @@ import { halted } from './effect';
 import { startWork, type Station } from './factory';
 import type { ActArgs } from './input';
 import type { Item, ItemType } from './item';
+import { holding } from './signal';
 import type { World } from './world';
 
 /** The line a held item waits in: the desk, or an unwired output's items. Null when it is anywhere else. */
@@ -41,10 +42,10 @@ export function take(world: World, id: number): void {
   line.splice(line.indexOf(id), 1);
 }
 
-/** The part `args.part` names when it has a model that takes `type` and a free place in work now. */
+/** The part `args.part` names when it has a model that takes `type`, a free place in work now and no hold on it. */
 export function freeWorker(world: World, args: ActArgs, type: ItemType): Station | null {
   const station = typeof args.part === 'number' ? world.stations.get(args.part) : undefined;
-  if (!station?.row.model || station.work.length >= station.row.capacity || halted(world, station)) return null;
+  if (!station?.row.model || station.work.length >= station.row.capacity || halted(world, station) || holding(station)) return null;
   return station.row.ports.some(p => p.dir === 'in' && p.carries === type) ? station : null;
 }
 
