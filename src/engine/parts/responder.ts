@@ -1,9 +1,11 @@
+import { ACCESS } from '../access';
 import { partRow } from '../part';
 
 /**
  * Works an incident's stages in the player's place when an alert reaches its `alert` port: one
  * incident at a time, each stage billing tokens drawn from the reserve tank. With the reserve empty
- * it does nothing and the incident waits for the player.
+ * it does nothing and the incident waits for the player. Its `production access` setting cuts its
+ * diagnose and mitigate time, and at `write` its work may cause incidents of its own.
  */
 export const responder = partRow({
   kind: 'responder',
@@ -16,4 +18,5 @@ export const responder = partRow({
   cost: 20,
   rent: 80,
   responds: true,
+  settings: [ACCESS],
 });

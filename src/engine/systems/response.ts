@@ -14,18 +14,26 @@
  * with no hand and no tokens; a responder leaves that stage to it. An incident the player has an act
  * queued or in hand for is left to the player.
  *
+ * A part's `production access` setting cuts its diagnose and mitigate stages, and with `write` each
+ * stage it takes has a draw, keyed by the incident and the stage, that may cause a new incident (see
+ * `access.ts`); those are counted, and so are the minutes production is down for them.
+ *
  * It changes the world only by emitting events: `signal`, `incident` and `cost`, and the stage
  * events `advance` emits. Placeholder numbers live in the part rows.
  */
+import { ACCESS_TUNING, PRODUCTION_ACCESS, accessCut, writes } from '../access';
 import { drawReserve } from '../budget';
+import { draw, drawKey } from '../draw';
 import { sendSignal } from '../factory';
-import { advance, found, handled, stageMinutes } from '../incident';
+import { advance, agentOutage, found, handled, openCaused, stageMinutes } from '../incident';
 import { cost } from '../money';
+import { STAGES, type Incident } from '../production';
 import { signalReading } from '../sight';
 import { triggered } from '../signal';
-import { STAGES, type Incident } from '../production';
 import type { System } from '../system';
 import { emit, type World } from '../world';
+
+const CAUSES = drawKey('response.causes');
 
 interface Response {
   /** The alert last sent; 0 before any, and again once every incident has closed. */
@@ -38,6 +46,10 @@ interface Response {
   tokens: number;
   /** Mitigate stages a rollback ended on a signal. */
   rollbacks: number;
+  /** Incidents the work of parts caused. */
+  caused: number;
+  /** Minutes of outage, summed over the users' share, that those incidents cost. */
+  agentMinutes: number;
 }
 
 /** Tells every signal wire an alerting part feeds how many incidents are detected and open now. */
@@ -82,7 +94,8 @@ function rollBack(world: World, state: Response, by: string): void {
 }
 
 function respond(world: World, state: Response, id: number, rolling: boolean): void {
-  const { row } = world.stations.get(id)!;
+  const station = world.stations.get(id)!;
+  const { row } = station;
   // A stage that is done moves its incident on, and the next stage can be taken this same minute.
   for (const incident of [...world.production.incidents.values()]) {
     if (incident.responder !== id || world.t < incident.until) continue;
@@ -102,24 +115,30 @@ function respond(world: World, state: Response, id: number, rolling: boolean): v
     if (named.has(incident.id)) continue;
     // Nobody responds without tokens: the incident waits for the player.
     if (!drawReserve(world, row.cost)) return;
-    const minutes = stageMinutes(world, incident);
+    const minutes = Math.max(1, Math.round(stageMinutes(world, incident) * accessCut(station, STAGES[incident.stage]!)));
     incident.responder = id;
     incident.until = world.t + minutes;
     state.tokens += row.cost;
     busy += 1;
     emit(world, 'incident', { op: 'response', id: incident.id, stage: incident.stage, part: id, tokens: row.cost, minutes });
     cost(world, row.account, row.cost, row.kind);
+    if (writes(station) && draw(world.seed, CAUSES, incident.id, incident.stage) < PRODUCTION_ACCESS.causes) {
+      openCaused(world, id);
+      state.caused += 1;
+    }
   }
 }
 
 export const response: System<Response> = {
   name: 'response',
-  init: () => ({ level: 0, signals: 0, stages: 0, tokens: 0, rollbacks: 0 }),
+  tuning: ACCESS_TUNING,
+  init: () => ({ level: 0, signals: 0, stages: 0, tokens: 0, rollbacks: 0, caused: 0, agentMinutes: 0 }),
   tick(world, state) {
     const { incidents } = world.production;
     if (incidents.size === 0 && state.level === 0) return;
     alert(world, state, found(world));
     if (incidents.size === 0) return;
+    state.agentMinutes += agentOutage(world);
     const by = rollingBack(world);
     for (const [id, station] of world.stations) if (station.row.responds) respond(world, state, id, by !== null);
     if (by !== null) rollBack(world, state, by);
@@ -133,6 +152,8 @@ export const response: System<Response> = {
       { key: 'response tokens', value: state.tokens },
       { key: 'rollbacks by signal', value: state.rollbacks },
       { key: 'incidents waiting for a hand', value: waiting },
+      { key: 'incidents caused by agents', value: state.caused },
+      { key: 'outage minutes from agents', value: Math.round(state.agentMinutes) },
     ];
   },
 };
