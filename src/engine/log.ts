@@ -2,7 +2,7 @@
  * The event log: append-only, with a digest folded over every event as it lands. Two runs that
  * played the same way have the same digest; a run that differs anywhere has a different one.
  */
-import { hash32 } from '../sim/rng';
+import { hash32 } from './rng';
 import { fingerprint } from './draw';
 
 export type Datum = number | string | boolean;

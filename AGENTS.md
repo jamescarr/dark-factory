@@ -14,9 +14,8 @@ This repository is a game that simulates agentic software development. Its subje
 ## Commands
 
 - Gate, before every push: `bun run check && bun test && bun run build`
-- Headless run of the new engine: `bun run play --bot <name> --layout <name> --days <n> --seed <n>`
-- The new app in a browser: `bun src/app/index.html`
-- The bootstrap game until the cutover: `bun run dev`
+- Headless run of the engine: `bun run play --bot <name> --layout <name> --days <n> --seed <n>`
+- The game in a browser: `bun run dev`
 
 Checks are worktree-isolated: yes
 
@@ -28,11 +27,10 @@ Setup: `bun install --frozen-lockfile`
 
 | Path | What |
 | --- | --- |
-| `src/engine/` | the simulator `docs/plans/company-sim.md` builds: no DOM, deterministic |
+| `src/engine/` | the simulator: no DOM, deterministic |
 | `src/app/` | the UI for it |
 | `src/cli/play.ts` | `bun run play` |
-| `test/engine/` | engine tests |
-| `src/sim/`, `src/web/`, the other `src/cli/*`, `test/*.test.ts` | the bootstrap; frozen until the plan's cutover bullet deletes it |
+| `test/engine/`, `test/app/` | engine and app tests |
 | `docs/design/software-factory-rules.md` | the game's design |
 | `docs/product/taste.md` | voice and look; binding for UI and copy |
 | `docs/plans/` | plans for `/plan-loop` |
