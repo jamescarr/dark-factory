@@ -8,6 +8,7 @@
  * features already live, its size and the hidden defects it carries, whoever is signed up. It still
  * ships; the crash opens an incident and takes production down (see `incident.ts`). Any release that
  * goes live first puts right the incidents of the releases before it that were detected and left open.
+ * A change in it that an injection steered then opens an incident an agent caused (see `injection.ts`).
  * A release going live also marks the day for the hand: a day with a release and no act is dark.
  */
 import { TRIGGERS, EVERY, FIRES, STRATEGY_TUNING } from '../deploy';
@@ -15,6 +16,7 @@ import { draw, drawKey } from '../draw';
 import { canDeploy, changesWaiting, startDeploy, type Station } from '../factory';
 import { released } from '../hand';
 import { crashChance, crashDefects, found, openCrash, redeployed } from '../incident';
+import { land } from '../injection';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -47,6 +49,7 @@ function goLive(world: World, id: number, station: Station, state: Deployed): vo
         state.failed += 1;
         openCrash(world, release.id, size, release.strategy ?? 0);
       }
+      land(world, release);
       world.items.delete(release.id);
       state.releases += 1;
       state.changes += size;

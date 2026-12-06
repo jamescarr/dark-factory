@@ -3,6 +3,7 @@ import type { MilestoneRow } from '../milestone';
 import { firstBadDependency } from './first-bad-dependency';
 import { firstDeploy } from './first-deploy';
 import { firstIncident } from './first-incident';
+import { firstInjection } from './first-injection';
 import { firstProviderOutage } from './first-provider-outage';
 import { firstSubscriber } from './first-subscriber';
 import { firstTrafficSpike } from './first-traffic-spike';
@@ -13,6 +14,7 @@ export const MILESTONES: readonly MilestoneRow[] = [
   firstBadDependency,
   firstDeploy,
   firstIncident,
+  firstInjection,
   firstProviderOutage,
   firstSubscriber,
   firstTrafficSpike,
