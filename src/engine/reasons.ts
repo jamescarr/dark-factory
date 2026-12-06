@@ -23,6 +23,8 @@ export const REASONS = {
   settingOffGrid: 'that value is not on the setting grid',
   settingAlreadySo: 'the setting already has that value',
   settingAtTop: 'the setting is already at its top',
+  versionNotOut: 'that model version is not out',
+  versionRetired: 'that model version has stopped',
   // Wires, rules, conditions and taps.
   portsDiffer: 'the two ports carry different things',
   wireDrawn: 'that wire is already drawn',

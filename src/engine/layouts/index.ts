@@ -20,6 +20,7 @@ import { holdOnBurn } from './hold-on-burn';
 import { live } from './live';
 import { liveAutoscaled } from './live-autoscaled';
 import { liveChaos } from './live-chaos';
+import { liveEvals } from './live-evals';
 import { liveGateway } from './live-gateway';
 import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
@@ -73,6 +74,7 @@ export const LAYOUTS: readonly Layout[] = [
   live,
   liveAutoscaled,
   liveChaos,
+  liveEvals,
   liveGateway,
   liveInstrumented,
   liveOutage,
