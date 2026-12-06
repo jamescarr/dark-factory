@@ -61,7 +61,6 @@ import { held, take } from '../held';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { GARDEN, GARDEN_EVERY } from '../debt';
-import { aidFor } from '../knowledge';
 import { trafficOf } from '../incident';
 import { DEBT, FULL_CLARITY, KINDS, QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type Request, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
@@ -139,7 +138,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need, size, kind, clarity: spec } = taken;
   const report = prior ? prior.report : null;
-  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, burden: entry.burden, aid: aidFor(world), report };
+  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, burden: entry.burden, aid: entry.aid, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
   const removing = prior !== null && report !== null && removes(world.seed, of);
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
