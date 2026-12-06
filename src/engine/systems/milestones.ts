@@ -4,8 +4,9 @@
  * its level; it stays reached, and one `milestone` event says so. Reaching one changes nothing
  * else in the run; the parts it unlocks are only allowed to be placed.
  *
- * The counts are folded from events, so this system depends on no other system's state and on
- * where it sits in the tick order.
+ * The counts are folded from events, so this system reads no other system's state. A milestone is
+ * reached on the first of its ticks after the count is met: an event a later system emits in the
+ * same tick is met one minute later.
  */
 import type { GameEvent } from '../log';
 import { checkMilestone, partsUnlocked, type MilestoneRow } from '../milestone';

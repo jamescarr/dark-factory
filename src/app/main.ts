@@ -24,6 +24,7 @@
 import { RULES } from '../engine/catalog';
 import type { Command } from '../engine/input';
 import { PRICE } from '../engine/market';
+import { whyLocked } from '../engine/milestone';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
 import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
@@ -171,7 +172,11 @@ function remove(id: number): void {
 
 function place(kind: string): void {
   const spot = freeSpot(run.world.parts.values(), board.centre());
-  if (!edit({ type: 'place', kind, x: spot.x, y: spot.y })) return;
+  if (!edit({ type: 'place', kind, x: spot.x, y: spot.y })) {
+    const why = whyLocked(run.world, RULES.parts.get(kind)!);
+    if (why !== null) say(`${why}.`);
+    return;
+  }
   board.select(run.world.nextPartId - 1, true);
 }
 
