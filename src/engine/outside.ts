@@ -3,11 +3,12 @@
  * on any one game day. Which days it lands on comes from the seed alone (see `systems/deck.ts`),
  * so a seed deals the same deck whatever the player builds.
  *
- * Every landing opens an incident (see `incident.ts`). A row's `effect` is what the event does to
- * the world while it is in force; a row with no effect only opens the incident. An effect ends by
- * itself after `minutes`, or when the incident's mitigate stage is done, whichever comes first;
- * with `minutes` at 0 only a response ends it, so an event nobody responds to keeps going.
- * `systems/outside.ts` runs the effects and `effect.ts` has the arithmetic.
+ * A landing opens an incident (see `incident.ts`), unless the row has a `market`: an event of the
+ * model market (see `versions.ts`) changes what a model tier is and opens nothing. A row's `effect` is
+ * what the event does to the world while it is in force; a row with no effect only opens the
+ * incident. An effect ends by itself after `minutes`, or when the incident's mitigate stage is done,
+ * whichever comes first; with `minutes` at 0 only a response ends it, so an event nobody responds to
+ * keeps going. `systems/outside.ts` runs the effects and `effect.ts` has the arithmetic.
  */
 import { DEFECT, QUALITY, type QualityField } from './item';
 
@@ -48,10 +49,32 @@ export interface EffectRow {
   readonly flake: Flake | null;
 }
 
+/** What an event of the model market does to one model tier, which the seed picks. */
+export interface MarketRow {
+  /** `new`: the tier gets a new version. `notice`: its oldest version in use is announced to stop. `drift`: every version in use shifts a quality field, with no announcement. */
+  readonly op: 'new' | 'notice' | 'drift';
+  /** `new`: what the new version adds to the newest version's reach. */
+  readonly reach: number;
+  /** `new`: the new version's price as a multiple of the newest version's, above 0 and at most 1. */
+  readonly price: number;
+  /** `new`: the chance, in [0, 1], that one quality field of the new version is worse. */
+  readonly worse: number;
+  /** `new`: how far the worse field falls. `drift`: how far a field moves, down or up. */
+  readonly by: number;
+  /** `notice`: whole days from the announcement to the day the version stops. */
+  readonly days: number;
+}
+
+/** A market event with every field not given set to its idle value. */
+export function marketRow(spec: Pick<MarketRow, 'op'> & Partial<MarketRow>): MarketRow {
+  return { reach: 0, price: 1, worse: 0, by: 0, days: 0, ...spec };
+}
+
 export interface OutsideRow {
   readonly kind: string;
   readonly perDay: number;
   readonly effect?: EffectRow;
+  readonly market?: MarketRow;
 }
 
 /** An effect with every field not given set to its idle value. */
@@ -65,6 +88,15 @@ export function checkOutside(row: OutsideRow): void {
     throw new Error(`outside event ${row.kind}: ${why}`);
   };
   if (!(row.perDay >= 0 && row.perDay <= 1)) bad('perDay is between 0 and 1');
+  const market = row.market;
+  if (market) {
+    if (row.effect) bad('a market event opens no incident and has no effect');
+    if (!(market.reach >= 0 && market.reach <= 1)) bad('a new version adds a reach between 0 and 1');
+    if (!(market.price > 0 && market.price <= 1)) bad('a new version costs above 0 and at most the newest version');
+    if (!(market.worse >= 0 && market.worse <= 1)) bad('a version is worse at a chance between 0 and 1');
+    if (!(market.by >= 0 && market.by <= 1)) bad('a field moves by a share between 0 and 1');
+    if (!Number.isInteger(market.days) || market.days < 0) bad('a notice gives a whole number of days of at least 0');
+  }
   const fx = row.effect;
   if (!fx) return;
   if (!Number.isInteger(fx.minutes) || fx.minutes < 0) bad('minutes is a whole number of at least 0');

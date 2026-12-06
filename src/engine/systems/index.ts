@@ -11,11 +11,13 @@ import { flow } from './flow';
 import { funding } from './funding';
 import { headroom } from './headroom';
 import { incidents } from './incidents';
+import { injections } from './injections';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
 import { marketing } from './marketing';
 import { milestones } from './milestones';
+import { models } from './models';
 import { outside } from './outside';
 import { postmortems } from './postmortems';
 import { reputation } from './reputation';
@@ -42,11 +44,13 @@ export const SYSTEMS: readonly AnySystem[] = [
   funding,
   headroom,
   incidents,
+  injections,
   lead,
   ledger,
   market,
   marketing,
   milestones,
+  models,
   outside,
   postmortems,
   reputation,

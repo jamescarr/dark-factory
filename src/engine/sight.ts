@@ -14,8 +14,8 @@
 import type { PartRow } from './part';
 import type { World } from './world';
 
-/** What a sensor can report. `health` is production's state, `delivery` the flow of work, `market` the users, `spend` the money going out, `suite` what the gates really catch. */
-export const GROUPS = ['health', 'delivery', 'market', 'spend', 'suite'] as const;
+/** What a sensor can report. `health` is production's state, `delivery` the flow of work, `market` the users, `spend` the money going out, `suite` what the gates really catch, `models` what each model tier measures on a fixed set. */
+export const GROUPS = ['health', 'delivery', 'market', 'spend', 'suite', 'models'] as const;
 export type Group = (typeof GROUPS)[number];
 
 export type Sight = Group | 'always' | 'never';
@@ -63,6 +63,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'ended': 'always',
   'effects in force': 'health',
   'escaped by month': 'never',
+  'eval tokens': 'spend',
   'evaluator rounds': 'delivery',
   'false positives': 'never',
   'features': 'market',
@@ -75,21 +76,32 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'funding': 'spend',
   'gate cost': 'spend',
   'gave up': 'spend',
+  'good requests bounced': 'never',
   'held for player': 'always',
   'hidden defects, easy tickets': 'never',
   'hidden defects, hard tickets': 'never',
   'hours left': 'always',
   'incidents': 'health',
+  'incidents after a swap': 'health',
   'incidents by month': 'health',
   'incidents caused by agents': 'health',
   'incidents closed': 'health',
   'incidents open': 'health',
   'incidents waiting for a hand': 'always',
+  'injected requests': 'never',
+  'injections caught': 'never',
+  'injections landed': 'health',
   'latent defects': 'never',
   'lead time': 'delivery',
   'lead time in work': 'delivery',
   'lead time waiting for player': 'delivery',
   'loud requests': 'never',
+  'measured quality, cheap': 'models',
+  'measured quality, cheap, newest': 'models',
+  'measured quality, mid': 'models',
+  'measured quality, mid, newest': 'models',
+  'measured quality, top': 'models',
+  'measured quality, top, newest': 'models',
   'marketing budget': 'always',
   'marketing missteps': 'never',
   'marketing spend': 'spend',
@@ -101,6 +113,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'minutes scaled up': 'health',
   'misrouted': 'never',
   'model credits': 'spend',
+  'model events': 'never',
   'month': 'always',
   'outage minutes': 'health',
   'outage minutes from agents': 'health',
@@ -128,6 +141,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'rent': 'spend',
   'reputation': 'health',
   'requests': 'market',
+  'requests bounced': 'delivery',
   'response tokens': 'spend',
   'reserve tank': 'spend',
   'revenue': 'market',

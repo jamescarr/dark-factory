@@ -10,12 +10,14 @@ import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
 import { errorBudget } from './error-budget';
+import { evalSuite } from './eval-suite';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { feedbackCollector } from './feedback-collector';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gateway } from './gateway';
+import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
@@ -49,12 +51,14 @@ export const PARTS: readonly PartRow[] = [
   digitalTwin,
   drop,
   errorBudget,
+  evalSuite,
   evaluator,
   featureFlags,
   feedbackCollector,
   fixture,
   fuelStop,
   gateway,
+  guardrail,
   holdoutScenarios,
   integrationSuite,
   lint,

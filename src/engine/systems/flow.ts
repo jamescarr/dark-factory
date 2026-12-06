@@ -17,8 +17,13 @@
  * any pass, so a tank that runs dry gives the item up. A round that passes leaves by `done`; the
  * last round that fails leaves by `failed`.
  *
+ * A part that screens requests looks at each request it finishes with its lens and turns away by
+ * `failed` the injected ones it catches and the good ones it bounces (see `turnAway`). A worker
+ * takes a request wired to it and works it as a small ticket; an injected one makes an injected
+ * change, which a run may steer (see `injection.ts`).
+ *
  * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
- * `dispatch` on, a part pulls a ticket whenever a slot is free; off, tickets wait for a hand. Each
+ * `dispatch` on, a part pulls a ticket or a request whenever a slot is free; off, they wait for a hand. Each
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
  * row's port order is served first, so work in progress (a rework) goes before a new ticket.
  *
@@ -34,27 +39,32 @@
  * A provider outage stops the runs of the workers on that provider, unless a gateway is placed:
  * then those runs go on at another provider, at a price and a reach the gateway's row sets (see
  * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled. A run on a worker
- * with an advisor wired to it is rolled at a reach lifted toward the advisor's (see `advice.ts`).
+ * with an advisor wired to it is rolled at a reach lifted toward the advisor's (see `advice.ts`). A run is
+ * rolled at the reach of the model version its worker is on, with that version's shift (see `versions.ts`);
+ * a worker whose version has stopped starts and finishes nothing until it is swapped.
  */
 import { lifted } from '../advice';
 import { byMonth, monthOf, stamp } from '../clock';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
-import { halted, move, priceOf } from '../gateway';
+import { move, priceOf, stopped } from '../gateway';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
-import { QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
+import { QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type Request, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
-import { look, noted, type Look } from '../lens';
+import { steers } from '../injection';
+import { look, noted, screen, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
+import { difficultyOf } from '../request';
 import { ROLL, removes, roll, type RunOf } from '../roll';
 import { ROUNDS } from '../rework';
 import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from '../route';
 import { holding } from '../signal';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
+import { versionOf } from '../versions';
 import { emit, type World } from '../world';
 
 /** True when an output with wires still holds items: the line behind it is stalled. */
@@ -104,10 +114,11 @@ interface Tally {
  */
 function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
   const item = world.items.get(entry.item);
-  if (!item || item.type === 'release' || item.type === 'request') return;
+  if (!item || item.type === 'release') return;
   const prior = item.type === 'change' ? item : null;
   const attempt = prior ? prior.attempt + 1 : 1;
-  const { difficulty, need, size } = item;
+  // A request is worked as a small ticket: how hard it is, is drawn from its number.
+  const { difficulty, need, size } = item.type === 'request' ? { difficulty: difficultyOf(world.seed, item.id), need: item.need, size: SIZES[0] } : item;
   const report = prior ? prior.report : null;
   const of: RunOf = { item: item.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, context: entry.context, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
@@ -115,12 +126,18 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
   const plant = removing ? null : takePlant(world);
   const moved = entry.reach < 1;
-  const reach = lifted(model.reach * entry.reach, entry.advice);
-  const rolled = removing ? prior.quality : roll(world.seed, reach === model.reach ? model : { ...model, reach }, of);
+  const version = versionOf(world, world.stations.get(id)!);
+  const reach = lifted((version?.reach ?? model.reach) * entry.reach, entry.advice);
+  const rolled = removing ? prior.quality : roll(world.seed, reach === model.reach ? model : { ...model, reach }, { ...of, shift: version?.shift });
   const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
   const change = newChange(item.id, quality, difficulty, size, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
   if (planted) change.planted = planted;
+  // An injected request's flag follows its work; each run may be steered by what it carried.
+  if (item.injected === true) {
+    change.injected = true;
+    if (steers(world.seed, item.id, attempt)) change.steered = id;
+  }
   world.items.set(item.id, change);
   const data: Record<string, number | string | boolean> = {
     id: item.id,
@@ -136,9 +153,23 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   };
   if (removing) data.removed = true;
   if (moved) data.fallback = true;
+  if (version) data.version = version.n;
   if (entry.advice > 0) data.advice = entry.advice;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
+}
+
+/**
+ * A part that screens requests looks at a request with its lens (see `lens.ts`). An injected one it
+ * catches, and a good one it bounces at its false positive rate, are turned away: the request leaves
+ * by `failed` and the log says which it was. Returns true when it turned the request away.
+ */
+function turnAway(world: World, id: number, station: Station, request: Request): boolean {
+  const { row } = station;
+  const verdict = screen(world.seed, row.lens!, row.screens!.catches, row.falsePositiveRate, request);
+  if (verdict === null) return false;
+  emit(world, 'item', { op: 'screened', id: request.id, part: id, verdict, injected: request.injected });
+  return true;
 }
 
 /**
@@ -302,7 +333,8 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
       continue;
     }
     const change = item?.type === 'change' ? item : null;
-    const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
+    const turned = item?.type === 'request' && row.screens !== null && turnAway(world, id, station, item);
+    const failed = turned || (change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally));
     const rounds = station.settings[ROUNDS.name];
     if (rounds !== undefined && change) tally.rounds += 1;
     if (failed && rounds !== undefined && entry.round < rounds) {
@@ -458,7 +490,7 @@ function giveUp(world: World, id: number, station: Station, item: number): void 
 
 /**
  * Starts what the part may: the first queue, in the row's port order, whose head can pay for the
- * pass (see `budget.ts`), a ticket only while dispatch is on. A head that cannot pay yet waits and
+ * pass (see `budget.ts`), a ticket or a request only while dispatch is on. A head that cannot pay yet waits and
  * the next queue is tried; a head with nothing left gives up and takes no slot.
  */
 function start(world: World, id: number, station: Station, tally: Tally): void {
@@ -469,7 +501,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
   for (let moved = true; moved && !row.deploys && work.length < row.capacity; ) {
     moved = false;
     for (const port of row.ports) {
-      if (port.dir !== 'in' || (port.carries === 'ticket' && !dispatching)) continue;
+      if (port.dir !== 'in' || ((port.carries === 'ticket' || port.carries === 'request') && !dispatching)) continue;
       const queue = station.queues.get(port.name)!;
       const item = queue.items[0];
       if (item === undefined) continue;
@@ -509,7 +541,7 @@ export const flow: System<Tally> = {
     for (const station of world.stations.values()) move(world, station);
     for (const [id, station] of world.stations) {
       // A halted part's work waits where it is: its clock does not run.
-      if (halted(world, station)) for (const entry of station.work) entry.until += 1;
+      if (stopped(world, station)) for (const entry of station.work) entry.until += 1;
       else finish(world, id, station, tally);
     }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
@@ -519,7 +551,7 @@ export const flow: System<Tally> = {
         tally.held += 1;
         tally.firstHeld ??= world.t;
       }
-      if (held || backedUp(station) || halted(world, station)) continue;
+      if (held || backedUp(station) || stopped(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
     }

@@ -9,6 +9,7 @@ import { spent } from './error-budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { load } from './factory';
 import { halted } from './gateway';
+import { retired } from './versions';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
 import { backlog } from './request';
@@ -464,8 +465,8 @@ export interface StateReading {
 
 /**
  * What a placed part is doing now, first match wins. `failed`: its model's provider is out, or it
- * serves the users while production is down by an incident that is found. `held`: a signal on its
- * `hold` input stops it. `full`: an input queue holds all it can. `working`: an item is in work, a
+ * serves the users while production is down by an incident that is found. `held`: the model version it
+ * runs on has stopped, or a signal on its `hold` input stops it. `full`: an input queue holds all it can. `working`: an item is in work, a
  * responder is on an incident, a sensor is reporting, a controller sends 1, or what it serves is up
  * with features live. `waiting`: it holds items and none is in work. Else `idle`. Null when no such part is placed.
  */
@@ -477,6 +478,7 @@ export function partStateReading(world: World, id: number): StateReading | null 
   for (const w of station.work) progress = Math.max(progress, Math.min(1, Math.max(0, (world.t - w.start) / Math.max(1, w.until - w.start))));
   const state = (s: PartState): StateReading => ({ state: s, progress });
   const serving = row.serves;
+  if (retired(world, station)) return state('held');
   if (halted(world, station) || (serving && down(world, true))) return state('failed');
   if (holding(station)) return state('held');
   for (const queue of station.queues.values()) if (queue.size > 0 && queue.items.length >= queue.size) return state('full');

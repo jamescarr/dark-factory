@@ -4,6 +4,7 @@ import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
 import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
+import { VERSION } from '../versions';
 
 /** The middle model tier. */
 export const workerMid = partRow({
@@ -15,6 +16,7 @@ export const workerMid = partRow({
   ports: [
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
+    { name: 'requests', dir: 'in', carries: 'request', queue: 4 },
     { name: 'done', dir: 'out', carries: 'change' },
     { name: 'gave up', dir: 'out', carries: 'change' },
     HOLD,
@@ -24,5 +26,5 @@ export const workerMid = partRow({
   time: 45,
   cost: 4,
   model: { tier: 'mid', reach: 0.6, provider: 'south', context: 200 },
-  settings: [EFFORT, DISPATCH, TEMPLATE, TANK],
+  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TANK],
 });

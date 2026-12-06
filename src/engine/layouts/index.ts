@@ -5,6 +5,8 @@ import { advisedTop } from './advised-top';
 import { autoRollback } from './auto-rollback';
 import { budgetFreeze } from './budget-freeze';
 import { collector } from './collector';
+import { collectorGuarded } from './collector-guarded';
+import { collectorLive } from './collector-live';
 import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
@@ -18,6 +20,7 @@ import { holdOnBurn } from './hold-on-burn';
 import { live } from './live';
 import { liveAutoscaled } from './live-autoscaled';
 import { liveChaos } from './live-chaos';
+import { liveEvals } from './live-evals';
 import { liveGateway } from './live-gateway';
 import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
@@ -54,6 +57,8 @@ export const LAYOUTS: readonly Layout[] = [
   autoRollback,
   budgetFreeze,
   collector,
+  collectorGuarded,
+  collectorLive,
   deployEvery2Days,
   deployNightly,
   empty,
@@ -67,6 +72,7 @@ export const LAYOUTS: readonly Layout[] = [
   live,
   liveAutoscaled,
   liveChaos,
+  liveEvals,
   liveGateway,
   liveInstrumented,
   liveOutage,
