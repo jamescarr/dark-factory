@@ -3,8 +3,9 @@ import type { Bot } from './bot';
 import { CLOCK, dayOf } from './clock';
 import { fingerprint } from './draw';
 import { longestDarkRun } from './hand';
+import { refusal } from './input';
 import type { Layout } from './layout';
-import { readings, seenReadings } from './readings';
+import { readings, seenReadings, whyReadings } from './readings';
 import type { Rules } from './rules';
 import { formatDigest, parseSave, restore, Run } from './run';
 import { scoreLine } from './scores';
@@ -20,13 +21,16 @@ export interface PlayOptions {
   readonly deck?: boolean;
   /** True prints only what the layout's sensors report, as the player would see it; every number is printed when absent. */
   readonly seen?: boolean;
+  /** The name of an act: the run ends with a line saying whether that act is possible and, if not, why. */
+  readonly why?: string;
 }
 
 /** One run to its end or its last day, and whether its save replays to the same digest. */
 function runOne(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { run: Run; replayMatches: boolean } {
   const run = new Run(rules, seed);
   for (const command of layout.inputs) {
-    if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused (${JSON.stringify(command)})`);
+    const why = refusal(run.world, command);
+    if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused, ${why} (${JSON.stringify(command)})`);
   }
   if (users !== undefined && !run.submit({ type: 'traffic', users })) throw new Error(`${users} is not a number of users`);
   if (deck === false && !run.submit({ type: 'deck', dealt: false })) throw new Error('the deck could not be switched off');
@@ -50,6 +54,11 @@ export function play(rules: Rules, options: PlayOptions): { lines: string[]; rep
   for (const { key, value } of seen ? seenReadings(run.world) : readings(run.world)) lines.push(`${key}: ${value}`);
   lines.push(scoreLine(run.world, seen));
   lines.push(`digest: ${formatDigest(run.digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
+  if (options.why !== undefined) {
+    const found = whyReadings(run.world).find(reading => reading.act === options.why);
+    if (!found) throw new Error(`no act is named ${options.why}`);
+    lines.push(`why ${found.act}: ${found.possible ? 'possible' : found.reason}`);
+  }
   return { lines, replayMatches };
 }
 

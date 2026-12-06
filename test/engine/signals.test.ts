@@ -5,6 +5,7 @@ import type { Command } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { checkRow, partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
+import { REASONS } from '../../src/engine/reasons';
 import { Run } from '../../src/engine/run';
 import { HOLD, LEVEL, TEST } from '../../src/engine/signal';
 
@@ -113,10 +114,10 @@ describe('hold', () => {
     );
     advance(run, 5);
     expect(run.world.stations.get(1)!.signals.get('hold')).toBe(1);
-    expect(RULES.acts.get('prompt')!.accepts(run.world, { part: 1 })).toBe(false);
+    expect(RULES.acts.get('prompt')!.refuses(run.world, { part: 1 })).toBe(REASONS.heldBySignal);
     send(run, { type: 'untap', id: 1 });
     advance(run, 2);
-    expect(RULES.acts.get('prompt')!.accepts(run.world, { part: 1 })).toBe(true);
+    expect(RULES.acts.get('prompt')!.refuses(run.world, { part: 1 })).toBeNull();
   });
 });
 

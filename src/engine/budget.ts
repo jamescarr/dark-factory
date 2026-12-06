@@ -6,16 +6,21 @@
  * root + reserve + every part's tank + every item's tank + spent = the start + everything funded.
  */
 import type { Station } from './factory';
+import { REASONS, type Reason } from './reasons';
 import { EFFORT, terms } from './roll';
 import { isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
 import { emit, type World } from './world';
 
-/** The player funds a tank from cash. The ledger moves the money when it sees the event. */
-export function fund(world: World, tank: TankName, amount: number): boolean {
-  if (!isTank(tank) || !Number.isFinite(amount) || !(amount > 0)) return false;
+/** Why a tank cannot be funded: it must be one that exists and the amount above zero. */
+export function fundRefusal(tank: unknown, amount: number): Reason | null {
+  if (!isTank(tank)) return REASONS.noSuchTank;
+  return Number.isFinite(amount) && amount > 0 ? null : REASONS.amountNotPositive;
+}
+
+/** The player funds a tank from cash. The ledger moves the money when it sees the event. The caller has checked `fundRefusal`. */
+export function fund(world: World, tank: TankName, amount: number): void {
   world.tanks[tank] += amount;
   emit(world, 'tank', { op: 'fund', tank, amount });
-  return true;
 }
 
 /** Takes `amount` from the reserve for incident response. Nothing is taken when the reserve holds less. */

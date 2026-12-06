@@ -4,10 +4,11 @@
  * here knows a part's kind: a worker is any part whose row has a model.
  */
 import { halted } from './effect';
-import { startWork, type Station } from './factory';
+import { startWork } from './factory';
 import type { ActArgs } from './input';
 import type { Item, ItemType } from './item';
 import { holding } from './signal';
+import { REASONS, type Reason } from './reasons';
 import type { World } from './world';
 
 /** The line a held item waits in: the desk, or an unwired output's items. Null when it is anywhere else. */
@@ -36,23 +37,40 @@ export function heldItem(world: World, args: ActArgs): Item | null {
   return world.items.get(id) ?? null;
 }
 
+/** Why `args.item` names no held item: it names none, or the item is not held. Null when it names one. */
+export function heldRefusal(world: World, args: ActArgs): Reason | null {
+  if (typeof args.item !== 'number') return REASONS.noItemNamed;
+  return heldItem(world, args) === null ? REASONS.notHeld : null;
+}
+
 /** Takes a held item out of its line. */
 export function take(world: World, id: number): void {
   const line = lineOf(world, id)!;
   line.splice(line.indexOf(id), 1);
 }
 
-/** The part `args.part` names when it has a model that takes `type`, a free place in work now and no hold on it. */
-export function freeWorker(world: World, args: ActArgs, type: ItemType): Station | null {
-  const station = typeof args.part === 'number' ? world.stations.get(args.part) : undefined;
-  if (!station?.row.model || station.work.length >= station.row.capacity || halted(world, station) || holding(station)) return null;
-  return station.row.ports.some(p => p.dir === 'in' && p.carries === type) ? station : null;
+/** Why `args.part` names no part that can start work on `type` now: it needs a model that takes `type`, a free place, a provider that is up and no signal holding it. */
+export function workerRefusal(world: World, args: ActArgs, type: ItemType): Reason | null {
+  if (typeof args.part !== 'number') return REASONS.noPartNamed;
+  const station = world.stations.get(args.part);
+  if (!station) return REASONS.noSuchPart;
+  if (!station.row.model) return REASONS.notAWorker;
+  if (!station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noSuchWork;
+  if (station.work.length >= station.row.capacity) return REASONS.workerBusy;
+  if (halted(world, station)) return REASONS.providerOut;
+  return holding(station) ? REASONS.heldBySignal : null;
 }
 
-/** The first part, in the order they were placed, that `freeWorker` accepts for `type`; null when none. */
+/** The first part, in the order they were placed, that `workerRefusal` has nothing to say of for `type`; null when none. */
 export function findWorker(world: World, type: ItemType): number | null {
-  for (const id of world.stations.keys()) if (freeWorker(world, { part: id }, type)) return id;
+  for (const id of world.stations.keys()) if (workerRefusal(world, { part: id }, type) === null) return id;
   return null;
+}
+
+/** Why no part at all can start work on `type` now. Only asked when `findWorker` finds none. */
+export function noWorkerReason(world: World, type: ItemType): Reason {
+  for (const station of world.stations.values()) if (station.row.model && station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noFreeWorker;
+  return REASONS.noWorkerPlaced;
 }
 
 /** Puts the item `args.item` to work on the part `args.part` at once, at `clarity`; the caller has checked both. */

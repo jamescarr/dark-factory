@@ -9,6 +9,7 @@
  */
 import { CLOCK, dayOf } from '../clock';
 import { investment } from '../money';
+import { REASONS, type Reason } from '../reasons';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -88,14 +89,20 @@ export function fundingOf(world: World): Funding | undefined {
   return index < 0 ? undefined : (world.state[index] as Funding);
 }
 
-/** Asks for a round. False when there is no funding system or a round is open; otherwise true, even when refused. */
-export function raiseRound(world: World): boolean {
+/** Why a round cannot be asked for: there must be a funding system and no round open. A raise after a missed round is not one of these: it is taken and counted as refused. */
+export function raiseRefusal(world: World): Reason | null {
   const state = fundingOf(world);
-  if (!state || state.round !== null) return false;
+  if (!state) return REASONS.noFunding;
+  return state.round === null ? null : REASONS.roundOpen;
+}
+
+/** Asks for a round. The caller has checked `raiseRefusal`. After a missed round the ask is taken and counted as refused. */
+export function raiseRound(world: World): void {
+  const state = fundingOf(world)!;
   if (state.closed) {
     state.refused += 1;
     emit(world, 'round', { round: state.raised + 1, outcome: 'refused' });
-    return true;
+    return;
   }
   const { tuning } = state;
   const scale = tuning.step ** state.raised;
@@ -108,7 +115,6 @@ export function raiseRound(world: World): boolean {
   state.round = { due, subscribers, revenue };
   emit(world, 'round', { round: state.raised, outcome: 'raised', cash, subscribers, revenue, day: dayOf(due) });
   investment(world, cash, 'round');
-  return true;
 }
 
 export const funding = fundingSystem();

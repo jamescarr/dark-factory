@@ -1,5 +1,6 @@
 import type { Act } from '../act';
-import { heldItem } from '../held';
+import { held, heldItem, heldRefusal } from '../held';
+import { REASONS } from '../reasons';
 import { emit } from '../world';
 
 const TUNING = { minutes: 5 };
@@ -11,9 +12,16 @@ const TUNING = { minutes: 5 };
 export const merge: Act = {
   name: 'merge',
   tuning: TUNING,
-  accepts(world, args) {
-    const item = heldItem(world, args);
-    return item?.type === 'change' && !item.merged;
+  refuses(world, args) {
+    const why = heldRefusal(world, args);
+    if (why !== null) return why;
+    const item = heldItem(world, args)!;
+    if (item.type !== 'change') return REASONS.notAChange;
+    return item.merged ? REASONS.changeMerged : null;
+  },
+  blocked(world) {
+    for (const id of held(world)) if (world.items.get(id)?.type === 'change') return REASONS.changesMerged;
+    return REASONS.noChangeHeld;
   },
   minutes: () => TUNING.minutes,
   apply(world, args) {
