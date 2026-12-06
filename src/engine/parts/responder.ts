@@ -8,6 +8,8 @@ import { partRow } from '../part';
 export const responder = partRow({
   kind: 'responder',
   role: 'controller',
+  icon: 'responder',
+  says: 'Works the stages of an incident when an alert reaches it.',
   ports: [{ name: 'alert', dir: 'in', carries: 'signal', queue: 1 }],
   capacity: 1,
   cost: 20,

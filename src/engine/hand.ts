@@ -2,7 +2,9 @@
  * The hand: the player is one worker with one pair of hands. An act is an input that takes game
  * time. Acts wait in a queue and the hand does them one at a time, in the order they were issued.
  * It works only inside the day's attention budget, `HAND.workMinutesPerDay`; an act it cannot
- * finish today carries over to tomorrow. A day on which no act was issued or worked is a dark day.
+ * finish today carries over to tomorrow. A day is dark when the player issued and worked no act and
+ * at least one release went live: the factory shipped without them. A day with an act ends the run
+ * of dark days; a day with neither leaves the run as it was.
  */
 import { dayOf } from './clock';
 import type { ActArgs } from './input';
@@ -35,7 +37,11 @@ export interface Hand {
   spent: number;
   /** The last day an act was issued or worked; -1 before any. */
   lastActDay: number;
-  /** The longest run of dark days an act has ended: the gap before the act that closed it. */
+  /** Dark days settled in the run now open: days a release went live on and no act was issued or worked. An act resets it. */
+  dark: number;
+  /** The latest day a release went live on that is not settled yet; -1 when none waits. */
+  liveDay: number;
+  /** The longest run of dark days so far, settled days only. */
   longestDark: number;
   /** Items on the desk, oldest first: written by hand and not yet given to a part. The player holds them. */
   readonly desk: number[];
@@ -44,7 +50,7 @@ export interface Hand {
 }
 
 export function newHand(): Hand {
-  return { queue: [], current: null, issued: 0, byAct: new Map(), done: 0, day: 0, spent: 0, lastActDay: -1, longestDark: 0, desk: [], read: new Map() };
+  return { queue: [], current: null, issued: 0, byAct: new Map(), done: 0, day: 0, spent: 0, lastActDay: -1, dark: 0, liveDay: -1, longestDark: 0, desk: [], read: new Map() };
 }
 
 // Not `emit` from './world': that module imports this one.
@@ -52,11 +58,30 @@ function note(world: World, kind: string, data: Record<string, Datum>): void {
   world.log.append({ t: world.t, kind, data });
 }
 
-/** Records that an act was issued or worked on `day`, closing the dark days since the last one. */
+/** Settles the day a release last went live on, once that day is over: a day without an act adds to the run. */
+function settle(hand: Hand, today: number): void {
+  if (hand.liveDay < 0 || hand.liveDay >= today) return;
+  if (hand.liveDay !== hand.lastActDay) {
+    hand.dark += 1;
+    hand.longestDark = Math.max(hand.longestDark, hand.dark);
+  }
+  hand.liveDay = -1;
+}
+
+/** Records that an act was issued or worked on `day`: it ends the run of dark days. */
 function touch(hand: Hand, day: number): void {
   if (day === hand.lastActDay) return;
-  hand.longestDark = Math.max(hand.longestDark, day - hand.lastActDay - 1);
+  settle(hand, day);
+  hand.dark = 0;
   hand.lastActDay = day;
+}
+
+/** A release went live. A day with one and no act, once it is over, is dark; a day with neither leaves the run as it was. */
+export function released(world: World): void {
+  const { hand } = world;
+  const today = dayOf(world.t);
+  settle(hand, today);
+  hand.liveDay = today;
 }
 
 /** Put an act the world has accepted in the queue. The hand starts on it when it is free. */
@@ -125,9 +150,11 @@ export function minutesLeft(world: World): number {
   return HAND.workMinutesPerDay - (hand.day === dayOf(world.t) ? hand.spent : 0);
 }
 
-/** Whole days since the last day an act was issued or worked; the day in progress is not counted. */
+/** The run of dark days now: the settled days, and yesterday or earlier if a release went live on it and no act did. The day in progress is not counted. */
 export function darkStreak(world: World): number {
-  return Math.max(0, dayOf(world.t) - 1 - world.hand.lastActDay);
+  const { hand } = world;
+  const open = hand.liveDay >= 0 && hand.liveDay < dayOf(world.t) && hand.liveDay !== hand.lastActDay;
+  return hand.dark + (open ? 1 : 0);
 }
 
 /** The longest run of dark days so far, counting the run still open. */

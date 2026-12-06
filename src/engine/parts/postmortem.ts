@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const postmortem = partRow({
   kind: 'postmortem',
   role: 'controller',
+  icon: 'postmortem',
+  says: 'Turns every closed incident into a permanent check.',
   rent: 40,
   learns: true,
 });

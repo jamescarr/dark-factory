@@ -7,6 +7,8 @@ import { partRow, passPorts } from '../part';
 export const lint = partRow({
   kind: 'lint',
   role: 'gate',
+  icon: 'lint',
+  says: 'Checks a change for upkeep problems, quickly and cheaply.',
   ports: passPorts('change', 4, true),
   capacity: 1,
   time: 2,

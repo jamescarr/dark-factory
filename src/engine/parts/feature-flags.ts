@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const featureFlags = partRow({
   kind: 'feature flags',
   role: 'controller',
+  icon: 'feature-flags',
+  says: 'Turns a feature off without a release.',
   rent: 40,
   cuts: { mitigate: 0.5 },
 });
