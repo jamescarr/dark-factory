@@ -131,6 +131,8 @@ const MAX_STEP_SECONDS = 0.25;
 const TAP_SLOP = 4;
 /** Screen pixels kept between a revealed part and the edge of what is visible. */
 const REVEAL_MARGIN = 24;
+/** World pixels beside a selected part that its port names take. */
+const LABEL_ROOM = 56;
 /** A press this close to a port, in world pixels or this many screen pixels (the larger), takes hold of the port. */
 const PORT_REACH = { world: 12, screen: 16 };
 /** A press this close to a wire, in screen pixels, selects it. */
@@ -615,11 +617,18 @@ export class Board {
     this.schedule();
   }
 
+  /** Pan the least that shows the selected part clear of the panels over the canvas, for when a panel over the board grows. A selected wire or no selection pans nothing. */
+  bringSelected(): void {
+    const id = this.selectedPart;
+    if (id !== null && this.carry === null && this.pointers.size === 0) this.bring(id);
+  }
+
   /** Pan the least that shows a part clear of the panels over the canvas. */
   private bring(id: number): void {
     const part = this.host.part(id);
     if (!part) return;
-    const view = reveal(this.view, { x: part.x, y: part.y, w: PART.w, h: PART.h }, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
+    // The port names are written beside the selected part: they are kept clear of the panel too.
+    const view = reveal(this.view, { x: part.x - LABEL_ROOM, y: part.y, w: PART.w + 2 * LABEL_ROOM, h: PART.h }, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
     if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
   }
 
@@ -751,7 +760,7 @@ export class Board {
       this.pull = null;
       this.schedule();
       if (!pull.moved) {
-        this.select(pull.origin.part);
+        this.select(pull.origin.part, true);
         return;
       }
       const bodies = this.bodies();
@@ -772,6 +781,8 @@ export class Board {
         if (this.taken(drag, drag.id)) this.host.refuse('move', TAKEN);
         else this.host.move(drag.id, drag.x, drag.y);
       }
+      // The panel for the part opened when the press began; now the pointer is up the view may pan to keep the part clear of it.
+      this.bring(drag.id);
       this.schedule();
     }
     if (this.tap && this.tap.pointer === e.pointerId) {
