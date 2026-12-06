@@ -10,6 +10,7 @@ import { scribe } from './scribe';
 import { shipsFit } from './ships-fit';
 import { shipsMisfit } from './ships-misfit';
 import { sunsetter } from './sunsetter';
+import { swapper } from './swapper';
 
 export const BOTS: readonly Bot[] = [
   clicker,
@@ -22,4 +23,5 @@ export const BOTS: readonly Bot[] = [
   shipsFit,
   shipsMisfit,
   sunsetter,
+  swapper,
 ];

@@ -13,6 +13,7 @@ import { REASONS, type Reason } from './reasons';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { isTank, type TankName } from './tank';
 import { raiseRefusal, raiseRound } from './systems/funding';
+import { placeVersion } from './versions';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -147,7 +148,9 @@ export function apply(world: World, command: Command): boolean {
       const { kind, x, y } = command;
       const id = world.nextPartId++;
       world.parts.set(id, { id, kind, x, y });
-      world.stations.set(id, newStation(world.rules.parts.get(kind)!, world.t));
+      const station = newStation(world.rules.parts.get(kind)!, world.t);
+      placeVersion(world, station);
+      world.stations.set(id, station);
       emit(world, 'edit', { op: 'place', id, kind, x, y });
       break;
     }

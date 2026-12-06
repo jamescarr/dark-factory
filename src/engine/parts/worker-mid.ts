@@ -3,6 +3,7 @@ import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
 import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
+import { VERSION } from '../versions';
 
 /** The middle model tier. */
 export const workerMid = partRow({
@@ -22,5 +23,5 @@ export const workerMid = partRow({
   time: 45,
   cost: 4,
   model: { tier: 'mid', reach: 0.6, provider: 'south', context: 200 },
-  settings: [EFFORT, DISPATCH, TEMPLATE, TANK],
+  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TANK],
 });

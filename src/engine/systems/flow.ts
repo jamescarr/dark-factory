@@ -33,12 +33,14 @@
  *
  * A provider outage stops the runs of the workers on that provider, unless a gateway is placed:
  * then those runs go on at another provider, at a price and a reach the gateway's row sets (see
- * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled.
+ * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled. A run is rolled at
+ * the reach of the model version its worker is on, with that version's shift (see `versions.ts`); a
+ * worker whose version has stopped starts and finishes nothing until it is swapped.
  */
 import { byMonth, monthOf, stamp } from '../clock';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
-import { halted, move, priceOf } from '../gateway';
+import { move, priceOf, stopped } from '../gateway';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
@@ -53,6 +55,7 @@ import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from 
 import { holding } from '../signal';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
+import { versionOf } from '../versions';
 import { emit, type World } from '../world';
 
 /** True when an output with wires still holds items: the line behind it is stalled. */
@@ -113,7 +116,9 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
   const plant = removing ? null : takePlant(world);
   const moved = entry.reach < 1;
-  const rolled = removing ? prior.quality : roll(world.seed, moved ? { ...model, reach: model.reach * entry.reach } : model, of);
+  const version = versionOf(world, world.stations.get(id)!);
+  const reach = (version?.reach ?? model.reach) * entry.reach;
+  const rolled = removing ? prior.quality : roll(world.seed, reach === model.reach ? model : { ...model, reach }, { ...of, shift: version?.shift });
   const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
   const change = newChange(item.id, quality, difficulty, size, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
@@ -133,6 +138,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   };
   if (removing) data.removed = true;
   if (moved) data.fallback = true;
+  if (version) data.version = version.n;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }
@@ -504,7 +510,7 @@ export const flow: System<Tally> = {
     for (const station of world.stations.values()) move(world, station);
     for (const [id, station] of world.stations) {
       // A halted part's work waits where it is: its clock does not run.
-      if (halted(world, station)) for (const entry of station.work) entry.until += 1;
+      if (stopped(world, station)) for (const entry of station.work) entry.until += 1;
       else finish(world, id, station, tally);
     }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
@@ -514,7 +520,7 @@ export const flow: System<Tally> = {
         tally.held += 1;
         tally.firstHeld ??= world.t;
       }
-      if (held || backedUp(station) || halted(world, station)) continue;
+      if (held || backedUp(station) || stopped(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
     }

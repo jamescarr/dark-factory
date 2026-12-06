@@ -15,6 +15,7 @@ import { REASONS, type Reason } from './reasons';
 import { EFFORT, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { holding } from './signal';
+import { VERSION, versionRefusal } from './versions';
 import { emit, type World } from './world';
 
 /** Joins an output port to an input port that carries the same thing. */
@@ -211,7 +212,8 @@ export function settingRefusal(world: World, id: number, setting: string, value:
   if (!row) return REASONS.noSuchSetting;
   if (row.act !== undefined) return REASONS.settingByAct;
   if (!fits(row, value)) return REASONS.settingOffGrid;
-  return station.settings[setting] === value ? REASONS.settingAlreadySo : null;
+  if (station.settings[setting] === value) return REASONS.settingAlreadySo;
+  return setting === VERSION.name ? versionRefusal(world, station, value) : null;
 }
 
 /** Sets a setting. The caller has checked `settingRefusal`. */

@@ -15,6 +15,7 @@ import { OBJECTIVE } from './error-budget';
 import { COOLDOWN, HOLD, LEVEL, SCALE, TEST, TRIGGER } from './signal';
 import { GROUPS, signalReading, type Group } from './sight';
 import { EFFORT } from './roll';
+import { VERSION } from './versions';
 import { FLOOR } from './tank';
 import { TEMPLATE } from './trigger';
 
@@ -187,6 +188,11 @@ export interface PartRow {
   readonly estimates: { readonly noise: number } | null;
   /** While users are served, files requests at the output port that carries them, at the rate and with the shares its row names; see `systems/requests.ts`. */
   readonly collects: CollectsRow | null;
+  /**
+   * Runs the fixed set of tickets on every model tier each `every` days and bills `tokens` for each
+   * version measured; its `models` group reports what that measures; see `versions.ts`.
+   */
+  readonly measures: { readonly tokens: number; readonly every: number } | null;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -242,6 +248,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     switches: false,
     estimates: null,
     collects: null,
+    measures: null,
     ...spec,
   };
 }
@@ -492,6 +499,19 @@ export function checkRow(row: PartRow): void {
     if (!(perUserPerDay >= 0) || !Number.isFinite(perUserPerDay)) bad('a part that collects files at least 0 requests for each user each day');
     for (const [name, share] of [['duplicates', duplicates], ['loud', loud], ['bugs', bugs]] as const) {
       if (!(share >= 0 && share <= 1)) bad(`the share of ${name} is between 0 and 1`);
+    }
+  }
+  if (row.measures) {
+    const { tokens, every } = row.measures;
+    if (row.role !== 'sensor' || !row.reports.includes('models')) bad('a part that measures is a sensor that reports models');
+    if (!(tokens > 0) || !Number.isFinite(tokens)) bad('a part that measures bills tokens above 0 for each version');
+    if (!Number.isInteger(every) || every < 1) bad('a part that measures runs its set every whole number of days of at least 1');
+  }
+  const version = settings.get(VERSION.name);
+  if (version) {
+    if (row.role !== 'worker' || row.model === null) bad(`only a worker with a model has a ${VERSION.name} setting`);
+    if (version.min !== VERSION.min || version.max !== VERSION.max || version.step !== VERSION.step) {
+      bad(`${VERSION.name} runs from ${VERSION.min} to ${VERSION.max} in steps of ${VERSION.step}`);
     }
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
