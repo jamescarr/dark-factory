@@ -4,7 +4,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { controlReading, partStateReading, type ControlReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { inspectorLines, portMeaning, tileLine } from '../../src/app/control';
-import { partName } from '../../src/app/wiring';
+import { partName, reachable } from '../../src/app/wiring';
 import { openRun } from '../open';
 
 const name = (id: number) => `part ${id}`;
@@ -123,6 +123,21 @@ describe('a controller shows its level and where its input stands', () => {
   test('an autoscaler shows its level too, and a part with no level has none', () => {
     expect(read(withKind('autoscaler'), 2).level).toMatchObject({ input: null, side: null });
     expect(read(withKind('threshold'), 1).level).toBeNull();
+  });
+});
+
+describe('the inspector wires a signal by keyboard', () => {
+  test('a signal output offers every hold, select and trigger input on the board, and a signal input offers the signal outputs', () => {
+    const run = openRun(new Run(RULES, 1));
+    for (const kind of ['threshold', 'deploy', 'ticket router', 'rollback']) expect(run.submit({ type: 'place', kind, x: 0, y: 0 })).toBe(true);
+    const parts = [...run.world.parts.values()];
+    const rowOf = (kind: string) => RULES.parts.get(kind);
+    const wires = [...run.world.wires.values()];
+    const [threshold, deploy, router, rollback] = parts.map(p => p.id) as [number, number, number, number];
+    const out = reachable(parts, rowOf, wires, { part: threshold, port: 'out', dir: 'out', carries: 'signal' });
+    for (const target of [{ part: deploy, port: 'hold' }, { part: router, port: 'select' }, { part: rollback, port: 'trigger' }]) expect(out).toContainEqual(target);
+    const into = reachable(parts, rowOf, wires, { part: deploy, port: 'hold', dir: 'in', carries: 'signal' });
+    expect(into).toContainEqual({ part: threshold, port: 'out' });
   });
 });
 

@@ -356,7 +356,8 @@ export function controlReading(world: World, id: number): ControlReading | null 
   const heldBy: number[] = [];
   if (holding(station)) {
     for (const wire of world.wires.values()) {
-      if (wire.carries === 'signal' && wire.to === id && wire.toPort === HOLD.name && wire.value >= 1 && !heldBy.includes(wire.from)) heldBy.push(wire.from);
+      if (wire.carries !== 'signal' || wire.to !== id || wire.toPort !== HOLD.name || heldBy.includes(wire.from)) continue;
+      if ((signalValueReading(world, wire.id) ?? 0) >= 1) heldBy.push(wire.from);
     }
     for (const tap of world.taps.values()) {
       if (tap.to !== id || tap.toPort !== HOLD.name || tap.sent < 1) continue;
