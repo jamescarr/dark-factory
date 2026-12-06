@@ -2,7 +2,7 @@
  * A run and its save. The simulation is deterministic, so a save is the seed plus every input and
  * the minute it took effect: replaying them rebuilds the exact world.
  */
-import { hash32 } from '../sim/rng';
+import { hash32 } from './rng';
 import { apply, parseCommand, type Command, type Input } from './input';
 import type { Rules } from './rules';
 import { newWorld, step, type World } from './world';

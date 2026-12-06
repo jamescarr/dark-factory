@@ -6,11 +6,8 @@
     "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json",
     "test": "bun test",
     "play": "bun src/cli/play.ts",
-    "shift": "bun src/cli/shift.ts",
-    "sweep": "bun src/cli/sweep.ts",
-    "economy": "bun src/cli/economy.ts",
-    "dev": "bun src/web/index.html",
-    "build": "bun build src/web/index.html --outdir dist --minify && bun build src/app/index.html --outdir dist/next --minify"
+    "dev": "bun src/app/index.html",
+    "build": "bun build src/app/index.html --outdir dist --minify"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

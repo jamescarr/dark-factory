@@ -1,12 +1,12 @@
 /**
- * Name-keyed draws on `src/sim/rng.ts`. A draw is fixed by the run's seed, a name, and what the
+ * Name-keyed draws on `rng.ts`. A draw is fixed by the run's seed, a name, and what the
  * draw is about (item, attempt, lens, day). Nothing else goes in, so no draw depends on call order
  * or on which other systems are registered.
  *
  *   const FLAKE = drawKey('ci.flake');
  *   draw(world.seed, FLAKE, itemId, attempt);
  */
-import { hash32 } from '../sim/rng';
+import { hash32 } from './rng';
 
 declare const keyBrand: unique symbol;
 /** A draw name, hashed once. Make one per question a module asks, at module level. */

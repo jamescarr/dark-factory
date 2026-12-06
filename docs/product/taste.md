@@ -43,5 +43,5 @@
 
 ## Decisions log
 
-- 2026-12-05 — Derived from the bootstrap UI (`src/web/style.css`) and its copy; nothing here is new direction.
+- 2026-12-05 — Derived from the bootstrap UI (its stylesheet and copy); nothing here is new direction.
 - 2026-12-05 — A run opens on an empty board with zero parts.
