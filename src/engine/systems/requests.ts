@@ -93,7 +93,7 @@ export const requests: System<Requests> = {
         state.filed += 1;
         if ((event.data.repeats as number) > 0) state.duplicates += 1;
         if (event.data.loud === true) state.loud += 1;
-        if (event.data.bug === true && world.rules.parts.has(event.data.source as string)) state.bugs += 1;
+        if (event.data.bug === true && world.rules.parts.get(event.data.source as string)?.collects) state.bugs += 1;
     }
   },
   tick(world, state) {
