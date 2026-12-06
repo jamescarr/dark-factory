@@ -55,6 +55,7 @@ describe('a refused command', () => {
   const refused: readonly [string, string, Command, Reason][] = [
     ['empty', 'an unknown kind', { type: 'place', kind: 'nothing', x: 0, y: 0 }, REASONS.noSuchKind],
     ['empty', 'a place that is not a point', { type: 'place', kind: 'worker mid', x: NaN, y: 0 }, REASONS.notAPlace],
+    ['empty', 'a part the company has not unlocked', { type: 'place', kind: 'worker mid', x: 0, y: 0 }, REASONS.notUnlocked],
     ['empty', 'moving a part that is not placed', { type: 'move', id: 9, x: 0, y: 0 }, REASONS.noSuchPart],
     ['empty', 'removing a part that is not placed', { type: 'remove', id: 9 }, REASONS.noSuchPart],
     ['prompt-deploy', 'a wire between ports that carry different things', { type: 'wire', from: 1, fromPort: 'done', to: 3, toPort: 'in' }, REASONS.portsDiffer],

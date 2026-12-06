@@ -91,8 +91,8 @@ export function refusal(world: World, command: Command): Reason | null {
   switch (command.type) {
     case 'place':
       if (!world.rules.parts.has(command.kind)) return REASONS.noSuchKind;
-      if (!unlocked(world, command.kind)) return REASONS.notUnlocked;
-      return Number.isFinite(command.x) && Number.isFinite(command.y) ? null : REASONS.notAPlace;
+      if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return REASONS.notAPlace;
+      return unlocked(world, command.kind) ? null : REASONS.notUnlocked;
     case 'move':
       if (!world.parts.has(command.id)) return REASONS.noSuchPart;
       return Number.isFinite(command.x) && Number.isFinite(command.y) ? null : REASONS.notAPlace;
