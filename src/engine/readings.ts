@@ -22,6 +22,7 @@ import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
 import type { World } from './world';
+import { worthState } from './worth';
 
 export interface Reading {
   readonly key: string;
@@ -303,6 +304,35 @@ export interface BacklogReading {
 export function backlogReadings(world: World): BacklogReading[] {
   const today = dayOf(world.t);
   return backlog(world).map(r => ({ id: r.id, kind: r.kind, source: r.source, wanted: r.wanted, arrived: r.arrived, waited: today - r.arrived }));
+}
+
+/** The true value of a feature that was built from a request, as a sensor that reports the market says it. */
+export interface RevealedValue {
+  /** The request, and the ticket and change made from it, share this number. */
+  readonly id: number;
+  /** In [0, 1], to two decimals, off the truth by up to the sensor's noise. */
+  readonly value: number;
+}
+
+/**
+ * The features built from requests whose true value is now a reading, in the order they shipped. A
+ * value is revealed once a sensor that reports the market has been placed for the days the market
+ * system says, in a row, since the feature shipped. Those days stand in for the sensor's lag: once
+ * revealed, a value shows at once. It is shown only while such a sensor is placed, as rough
+ * as the best one is. Empty with no sensor, and for a feature whose days have not passed. A world
+ * whose rules have no `sensors` system shows the truth.
+ */
+export function revealedValues(world: World): RevealedValue[] {
+  const worth = worthState(world);
+  const how = sensing(world).get('market');
+  if (!worth || !how) return [];
+  const out: RevealedValue[] = [];
+  for (const built of worth.built) {
+    if (built.revealed === null) continue;
+    const value = sensorState(world) ? said(world, `value ${built.id}`, built.value, built.revealed, how.noise) : built.value;
+    out.push({ id: built.id, value: Math.round(Math.min(1, Math.max(0, value)) * 100) / 100 });
+  }
+  return out;
 }
 
 /** Tokens in a tank, and what it holds when full. */

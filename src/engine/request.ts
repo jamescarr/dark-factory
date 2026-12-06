@@ -20,8 +20,8 @@ import { emit } from './world';
 export const REQUEST = {
   /** How far, up or down, what users seem to want strays from what the request is worth. */
   wantedNoise: 0.1,
-  /** What a loud request seems to be wanted at, at least; the most is 1. */
-  loudFloor: 0.6,
+  /** What a loud request seems to be wanted at, at least; the most is 1. The loud minorities are the loudest, so the top of what is wanted is where they sit. */
+  loudFloor: 0.85,
   /** The share of its drawn value that a loud request is really worth. */
   loudValue: 0.3,
   /** The least a request is worth. */
