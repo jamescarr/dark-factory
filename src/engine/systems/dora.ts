@@ -100,6 +100,8 @@ export function fold(state: Dora, event: GameEvent): void {
       const id = data.id as number;
       switch (data.op) {
         case 'opened':
+          // An incident a part's work caused inside a sandbox opened already mitigated: it was never down.
+          if (data.contained === true) return;
           state.open.set(id, t);
           // An outside event's incident came from no release.
           if (data.release !== undefined) state.failed.add(data.release as number);

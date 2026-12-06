@@ -177,7 +177,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `chaos` (controller, setting `rate`): each night at the hour traffic is lowest it fires latent defects in production on purpose, each at a chance set by `rate`. A defect fired this way opens an incident like any other, at that hour's traffic. Layout `live-chaos`: `live-responder` with `chaos`. Summary line: `fired by chaos:`.
   *Done when:* over 180 days `live-chaos` ends with fewer latent defects than `live-responder`, and its outage minutes fall in the quiet hours.
   *Proof:* `bun run play --layout live-chaos --days 180 --seed 1` → `fired by chaos:` above 0 and a smaller `latent defects:` than `--layout live-responder`.
-- [ ] **A7 — Production access and the sandbox** (after: 13)
+- [x] **A7 — Production access and the sandbox** (after: 13)
   *Change:* `responder` gains a `production access` setting (`none`, `read`, `write`): more access cuts its diagnose and mitigate time further, and with `write` each stage it works has a seeded chance of causing a new incident, counted apart. New row `sandbox` (controller, with a rent): while placed, an incident caused by an agent opens already mitigated and costs no reputation. Layouts `live-responder-write` and `live-responder-sandboxed`. Summary lines: `incidents caused by agents:` and `outage minutes from agents:`.
   *Done when:* `write` access restores faster than `none` and causes incidents; the sandbox keeps the speed and removes their outage minutes.
   *Proof:* `bun run play --layout live-responder-write --days 180 --seed 1` → `incidents caused by agents:` above 0 and a smaller `time to restore:` than `--layout live-responder`; `--layout live-responder-sandboxed` → `outage minutes from agents: 0`.
