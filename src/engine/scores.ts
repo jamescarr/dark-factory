@@ -1,5 +1,6 @@
 /**
- * The run's scores: longest run of dark days, months of runway, margin and token spend per revenue
+ * The run's scores: longest run of dark days (days a release went live and the player did no act),
+ * months of runway, margin and token spend per revenue
  * dollar. They are readings, and `scoreLine` is the summary line before `digest:`. There is no win
  * state: a score says how the run went, and the run ends only when cash goes below zero.
  */
