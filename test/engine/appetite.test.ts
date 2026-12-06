@@ -116,11 +116,12 @@ describe('a segment takes up only so many new features a month', () => {
     const run = openRun(new Run(rulesOf(segment(1)), 1));
     for (const need of [0, 0, 0, 1]) ship(run, need);
     runTo(run, DAY);
-    expect(stock(run).waiting.size).toBe(3);
+    const waiting = [...stock(run).waiting];
+    expect(waiting.length).toBe(3);
     runTo(run, MONTH + DAY);
-    expect(stock(run).waiting.size).toBe(2);
+    expect([...stock(run).waiting]).toEqual(waiting.slice(1));
     runTo(run, 2 * MONTH + DAY);
-    expect(stock(run).waiting.size).toBe(1);
+    expect([...stock(run).waiting]).toEqual(waiting.slice(2));
     runTo(run, 3 * MONTH + DAY);
     expect(stock(run).waiting.size).toBe(0);
     // Each of the three that waited counts once, however long it waited.
