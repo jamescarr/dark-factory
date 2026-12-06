@@ -1,13 +1,13 @@
 /**
- * The player's queue: the act in hand with its time left and what is queued behind it, the hours
- * left today and the dark-day streak, one button per act, and everything that waits for a hand and
+ * The player's queue: the act in hand with its time left and what is queued behind it, one button
+ * per act, and everything that waits for a hand and
  * where. A button takes the first way its act could be issued now, from the engine's offers; the
  * thing chosen in the list, and the part chosen on the board, narrow that. It names no act but the
  * first verb and no part kind. The buttons are built once and kept, so a click never lands on a
  * node that was swapped under it, and every text node is written only when it changes.
  */
-import type { ActReading, OfferReading, Reading, Waiting, WaitingReading } from '../engine/readings';
-import { sentence, text } from './format';
+import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
+import { sentence } from './format';
 import { describeGaveUp, describeHand, describeOffer, describeWaiting, refused, verb, verbOrder, type WaitingNote } from './queue';
 
 export interface QueueHost {
@@ -96,8 +96,6 @@ export class QueuePanel {
   private readonly detail = element('p', undefined, 'detail');
   private readonly now = document.createTextNode('');
   private readonly next = document.createTextNode('');
-  private readonly hours = document.createTextNode('');
-  private readonly dark = document.createTextNode('');
   /** The key of the row the player chose to act on, or none. */
   private chosen: string | null = null;
   private shown = '';
@@ -105,14 +103,13 @@ export class QueuePanel {
   private readonly told = new Set<number>();
   /** The first render only takes note of what is already waiting; it announces nothing. */
   private primed = false;
-  private last: readonly Reading[] = [];
 
   constructor(
     private readonly root: HTMLElement,
     private readonly host: QueueHost,
   ) {
     const hand = element('dl', undefined, 'hand');
-    for (const [name, node] of [['In hand', this.now], ['Next', this.next], ['Hours left today', this.hours], ['Dark days in a row', this.dark]] as const) {
+    for (const [name, node] of [['In hand', this.now], ['Next', this.next]] as const) {
       const row = element('div');
       const value = element('dd');
       value.append(node);
@@ -146,17 +143,11 @@ export class QueuePanel {
     root.replaceChildren(element('h2', 'Your queue'), hand, buttons, this.detail, heading, this.list, this.empty);
   }
 
-  /** Draw again from `readings` when the run, or what the player has chosen, changed. */
-  render(readings: readonly Reading[]): void {
-    this.last = readings;
+  /** Draw again when the run, or what the player has chosen, changed. */
+  render(): void {
     const stamp = `${this.host.stamp()}|${this.chosen ?? ''}|${this.host.part() ?? ''}`;
     if (stamp === this.shown) return;
     this.shown = stamp;
-    const get = (key: string) => readings.find(r => r.key === key)?.value;
-    const hours = get('hours left');
-    const dark = get('dark days in a row');
-    if (typeof hours === 'number') setText(this.hours, `${text(hours)} h`);
-    if (typeof dark === 'number') setText(this.dark, `${text(dark)} ${dark === 1 ? 'day' : 'days'}`);
     const hand = describeHand(this.host.acts());
     setText(this.now, hand.now);
     setText(this.next, hand.next);
@@ -220,7 +211,7 @@ export class QueuePanel {
     button.append(mark(note.what, note.gaveUp), name, place);
     button.addEventListener('click', () => {
       this.chosen = this.chosen === note.key ? null : note.key;
-      this.render(this.last);
+      this.render();
     });
     item.append(button);
     return { key: note.key, item, button, title, where };
@@ -250,6 +241,6 @@ export class QueuePanel {
     if (!offer || entry.button.getAttribute('aria-disabled') === 'true') return;
     if (!this.host.issue(offer)) return;
     this.host.say(`${sentence(offer.act)} queued.`);
-    this.render(this.last);
+    this.render();
   }
 }

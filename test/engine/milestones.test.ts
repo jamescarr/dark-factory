@@ -2,10 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import { CLOCK } from '../../src/engine/clock';
-import { parseCommand } from '../../src/engine/input';
+import { parseCommand, refusal } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
-import { checkMilestone, partsUnlocked, whyLocked } from '../../src/engine/milestone';
+import { checkMilestone, partsUnlocked } from '../../src/engine/milestone';
 import { MILESTONES } from '../../src/engine/milestones';
+import { REASONS } from '../../src/engine/reasons';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { restore, parseSave, Run } from '../../src/engine/run';
@@ -60,10 +61,10 @@ describe('a run on the empty layout', () => {
     const fresh = new Run(RULES, 1);
     expect(fresh.submit(place('monitoring'))).toBe(false);
     expect(fresh.world.parts.size).toBe(0);
-    expect(whyLocked(fresh.world, RULES.parts.get('monitoring')!)).toBe('monitoring unlocks at first deploy');
+    expect(refusal(fresh.world, place('monitoring'))).toBe(REASONS.notUnlocked);
     expect(fresh.submit(place('worker cheap'))).toBe(true);
     expect(run.submit(place('monitoring'))).toBe(true);
-    expect(whyLocked(run.world, RULES.parts.get('monitoring')!)).toBeNull();
+    expect(refusal(run.world, place('monitoring'))).toBeNull();
   });
 
   test('a refused place leaves the log and the save as they were', () => {

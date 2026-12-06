@@ -54,7 +54,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### UI track: one bullet at a time
 
-- [ ] **F1 — The floor fills the window**
+- [x] **F1 — The floor fills the window**
   *Change:* `src/app/index.html`, `src/app/style.css` and the panel modules. The page is exactly one viewport high. A top bar, one line, holds the clock, the speed controls and what is always shown (balance, hours left, dark days, what waits). A left rail holds the parts and scrolls inside itself. A right rail shows one panel at a time behind tabs: Queue, Production, Readings, Money (price and fund), Score. The production panel and the sensor readings move into that rail. The board takes the rest. At 390 px the two rails become bottom drawers, closed at first. The region keys (`P`, `Q`) keep working.
   *Done when:* at 1440 by 900 on `?layout=prompt-deploy-monitored` with `analytics`, `metrics` and `cost meter` also placed, the page does not scroll and the board covers at least 60% of the viewport; every part button is reachable by wheel and by Tab.
   *Proof:* PR body has that board at 1440 px and 390 px, and the pasted values of `document.documentElement.scrollHeight`, `innerHeight` and the canvas's width and height.
@@ -109,15 +109,15 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/engine/part.ts`: three string fields on `PartRow`, default `''`: `icon` (the name of its icon; empty means its role's), `says` (one sentence of at most 70 characters, in the third person, saying what the part does for the factory; it describes and never instructs) and `unlock` (the milestone that puts it on the shelf; empty means from the start). `checkRow` fails a `says` over 70 characters. Set `icon` (the kind with hyphens for spaces; the three workers share `worker` plus their tier, as `worker-cheap`) and `says` on the 21 existing rows; leave `unlock` empty. Add `bun run parts` (`src/cli/parts.ts`, and its line in `AGENTS.md` Commands): one line per row, `kind | role | icon | unlock | says`, then `parts: N, without says: N`.
   *Done when:* every row prints with an icon name and a sentence, and `bun run play --layout live --days 60 --seed 1` prints the lines it printed before, `digest:` aside.
   *Proof:* `bun run parts | tail -1` → `parts: 21, without says: 0`.
-- [ ] **L2 — Bills by the day; burn and runway hold steady**
+- [x] **L2 — Bills by the day; burn and runway hold steady**
   *Change:* `src/engine/systems/ledger.ts`. Overhead bills each day, a thirtieth of the month's, as rent does. `burn` is cash out less cash in over the last 30 days, scaled to a 30-day rate while the run is younger than that; `runway` is cash over that burn. The tuning numbers stay.
   *Done when:* for the idle bot on the empty layout `burn` is within 5% of 4000 on every day from 1 to 90 and `runway` never prints `Infinity`.
   *Proof:* `for d in 29 30 31 60; do bun run play --days $d --seed 1 | grep -E '^(burn|runway):'; done` → four `burn:` lines between 3800 and 4200 and no `Infinity`.
-- [ ] **K2 — A dark day is a day the factory shipped without you**
+- [x] **K2 — A dark day is a day the factory shipped without you**
   *Change:* `src/engine/hand.ts`, `src/engine/scores.ts`. A day is dark when the player issued and worked no act and at least one release went live. A day with an act ends the run of dark days. A day with neither leaves the run as it was. `dark days in a row` and the score `longest run of dark days` follow this rule and stay always visible.
   *Done when:* an idle run on an empty board scores no dark days, and a factory that ships every night with no acts counts each of those days.
   *Proof:* `bun run play --days 30 --seed 1` → `dark days in a row: 0`; `bun run play --layout deploy-nightly --days 10 --seed 1` → `dark days in a row:` above 0.
-- [ ] **N1 — Every refusal has a reason**
+- [x] **N1 — Every refusal has a reason**
   *Change:* `src/engine/input.ts`, `src/engine/act.ts` and the acts. One function says whether a command or an act would be refused now and why, as a reason from a fixed list kept in one file (for example `no worker has a free place`, `no deploy part reaches production`, `nothing is merged`, `the tank is empty`, `the run has ended`). `apply` uses the same checks, so the two cannot disagree. A readings call gives, for each act, whether it is possible now and the reason when it is not. `bun run play` takes `--why <act>` and ends with `why <act>: possible` or `why <act>: <reason>`.
   *Done when:* every refused command and act in the engine names a reason from the list.
   *Proof:* `bun run play --days 1 --seed 1 --why deploy` → a `why deploy:` line with a reason; `bun run play --layout prompt-deploy --days 1 --seed 1 --why prompt` → `why prompt: possible`.

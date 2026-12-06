@@ -110,7 +110,7 @@ describe('first month in profit', () => {
     sells(run, 150);
     expect(run.submit({ type: 'fund', tank: 'root', amount: 100 })).toBe(true);
     runTo(run, MONTH + 1);
-    expect(read(run)['burn by month']).toBe('200, 100');
+    expect(read(run)['burn by month']).toBe('200, 3');
     expect(read(run)['first month in profit']).toBe('none');
   });
 });

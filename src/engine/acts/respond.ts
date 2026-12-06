@@ -1,6 +1,7 @@
 import type { Act } from '../act';
 import { advance, stageMinutes } from '../incident';
 import type { ActArgs } from '../input';
+import { REASONS } from '../reasons';
 import type { World } from '../world';
 
 const open = (world: World, args: ActArgs) => (typeof args.incident === 'number' ? world.production.incidents.get(args.incident) : undefined);
@@ -12,10 +13,13 @@ const open = (world: World, args: ActArgs) => (typeof args.incident === 'number'
  */
 export const respond: Act = {
   name: 'respond',
-  accepts: (world, args) => {
+  refuses: (world, args) => {
     const incident = open(world, args);
-    return incident !== undefined && incident.stage > 0 && incident.responder === null;
+    if (incident === undefined) return REASONS.noIncidentNamed;
+    if (incident.stage === 0) return REASONS.incidentUnfound;
+    return incident.responder === null ? null : REASONS.incidentWorked;
   },
+  blocked: world => (world.production.incidents.size === 0 ? REASONS.noIncident : REASONS.incidentsBusy),
   minutes: (world, args) => stageMinutes(world, open(world, args)!),
   apply: (world, args) => advance(world, args.incident as number, 'hand'),
 };

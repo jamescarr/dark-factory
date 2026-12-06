@@ -142,7 +142,7 @@ The player has a lens. It catches the most and is the slowest.
 
 Work waiting on the player adds lead time.
 
-A day with zero acts is a dark day.
+A day is a dark day when the player issued and worked no act and at least one release went live: the factory shipped without them. A day with an act ends the run of dark days; a day with neither leaves the run as it was.
 
 Check: a bot that only prompts, reads, merges, and deploys ships work and runs out of hours each day. Waiting on the player dominates its lead time. A save with acts replays to the same state.
 
@@ -164,7 +164,7 @@ Every part has rent. Rent is the carrying cost of a tool.
 
 Infrastructure scales with users, in steps.
 
-Fixed overhead bills every month, whatever the player does.
+Fixed overhead bills every day, a thirtieth of the month's, whatever the player does.
 
 Support, compliance, and marketing costs arrive with scale.
 

@@ -1,5 +1,6 @@
 import type { Act } from '../act';
-import { canDeploy, startDeploy } from '../factory';
+import { deployRefusal, startDeploy } from '../factory';
+import { REASONS } from '../reasons';
 
 const TUNING = { minutes: 15 };
 
@@ -11,7 +12,12 @@ const TUNING = { minutes: 15 };
 export const deploy: Act = {
   name: 'deploy',
   tuning: TUNING,
-  accepts: (world, args) => typeof args.part === 'number' && canDeploy(world, args.part),
+  refuses: (world, args) => (typeof args.part === 'number' ? deployRefusal(world, args.part) : REASONS.noPartNamed),
+  blocked(world) {
+    const deployers = [...world.stations.values()].filter(station => station.row.deploys);
+    if (deployers.length === 0) return REASONS.noDeployPart;
+    return deployers.every(station => station.work.length >= station.row.capacity) ? REASONS.deployPartBusy : REASONS.nothingMerged;
+  },
   minutes: () => TUNING.minutes,
   apply: (world, args) => startDeploy(world, args.part as number, 'hand'),
 };

@@ -3,7 +3,7 @@ import { RULES } from '../../src/engine/catalog';
 import { readings, seenReadings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { sightOf } from '../../src/engine/sight';
-import { bankReadings, ending, priceOf, stripReadings, written } from '../../src/app/money';
+import { bankReadings, barReadings, ending, priceOf, stripReadings, written } from '../../src/app/money';
 
 const keys = (list: readonly { key: string }[]) => list.map(r => r.key);
 
@@ -33,6 +33,14 @@ describe('the money on screen', () => {
     expect(keys(bankReadings(seen))).toEqual(['balance']);
     expect(stripReadings(seen)).toEqual([]);
     expect(priceOf(seen)).toBe(20);
+  });
+
+  test('the top bar holds the bank line, the hand and what waits, each with its unit', () => {
+    const seen = seenReadings(new Run(RULES, 1).world);
+    const bar = barReadings(seen, 3);
+    expect(keys(bar)).toEqual(['balance', 'hours left', 'dark days in a row', 'waiting for you']);
+    expect(bar.map(written).slice(1)).toEqual(['8 h', '0 days', '3']);
+    expect(written({ key: 'dark days in a row', value: 1 })).toBe('1 day');
   });
 
   test('each money reading is written with its unit, below zero too', () => {

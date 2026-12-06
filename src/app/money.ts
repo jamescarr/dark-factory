@@ -11,6 +11,14 @@ import { ROOT } from './tank';
 /** In the bank line, in this order, when the engine returns them. The balance is always seen; runway is seen with a sensor that reports spend. */
 export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
 
+/** Also in the top bar, always seen: the player's own hours today and the run of dark days. */
+export const HAND_KEYS: readonly string[] = ['hours left', 'dark days in a row'];
+
+/** What the top bar shows besides the clock: the bank line, the hand's two numbers and how many things wait for the player. */
+export function barReadings(all: readonly Reading[], waiting: number): Reading[] {
+  return [...bankReadings(all), ...HAND_KEYS.flatMap(key => all.filter(r => r.key === key)), { key: 'waiting for you', value: waiting }];
+}
+
 /** Kept in a sensor's line, in this order, when its group has them; every other reading of the group folds under "More from" that sensor. */
 export const STRIP_FIRST: readonly string[] = ['incidents', 'outage minutes', 'reputation', 'deploys', 'merged', 'subscribers', 'revenue', 'burn'];
 
@@ -66,7 +74,10 @@ export function written({ key, value }: Reading): string {
     case 'runway':
     case 'months of runway':
       return value === Infinity ? '\u221e months' : `${text(value)} ${value === 1 ? 'month' : 'months'}`;
+    case 'hours left':
+      return `${text(value)} h`;
     case 'longest run of dark days':
+    case 'dark days in a row':
       return `${text(value)} ${value === 1 ? 'day' : 'days'}`;
     case 'token spend per revenue dollar':
       return `${text(value)} ${value === 1 ? 'token' : 'tokens'}`;

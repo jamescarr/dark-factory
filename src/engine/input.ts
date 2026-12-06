@@ -2,16 +2,17 @@
  * Inputs are the only way the outside changes the world: layout edits and player acts, each applied
  * at a minute. An input the world refuses changes nothing and is not recorded.
  */
-import { fund } from './budget';
-import { addTap, addWire, newStation, removeStation, removeTap, removeWire, setCondition, setRule, setSetting } from './factory';
+import { fund, fundRefusal } from './budget';
+import { addTap, addWire, conditionRefusal, newStation, removeStation, removeTap, removeWire, ruleRefusal, setCondition, setRule, setSetting, settingRefusal, tapRefusal, unwireRefusal, untapRefusal, wireRefusal } from './factory';
 import { enqueue } from './hand';
 import type { Datum } from './log';
 import { PRICE } from './market';
-import { whyLocked } from './milestone';
+import { unlocked } from './milestone';
 import { fits } from './part';
+import { REASONS, type Reason } from './reasons';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { isTank, type TankName } from './tank';
-import { raiseRound } from './systems/funding';
+import { raiseRefusal, raiseRound } from './systems/funding';
 import { emit, type World } from './world';
 
 export type ActArgs = Readonly<Record<string, Datum>>;
@@ -84,89 +85,138 @@ export interface Input {
   readonly command: Command;
 }
 
-/** True when the command happened. A refused command leaves the world and its log as they were. */
-export function apply(world: World, command: Command): boolean {
-  if (world.ended !== null) return false;
+/** The way a command is refused: why it would change nothing now, or null when `apply` would take it. */
+export function refusal(world: World, command: Command): Reason | null {
+  if (world.ended !== null) return REASONS.runEnded;
   switch (command.type) {
-    case 'place': {
-      const { kind, x, y } = command;
-      const row = world.rules.parts.get(kind);
-      if (!row || !Number.isFinite(x) || !Number.isFinite(y) || whyLocked(world, row) !== null) return false;
-      const id = world.nextPartId++;
-      world.parts.set(id, { id, kind, x, y });
-      world.stations.set(id, newStation(row, world.t));
-      emit(world, 'edit', { op: 'place', id, kind, x, y });
-      return true;
-    }
-    case 'move': {
-      const part = world.parts.get(command.id);
-      if (!part || !Number.isFinite(command.x) || !Number.isFinite(command.y)) return false;
-      part.x = command.x;
-      part.y = command.y;
-      emit(world, 'edit', { op: 'move', id: part.id, x: part.x, y: part.y });
-      return true;
-    }
-    case 'remove': {
-      if (!world.parts.delete(command.id)) return false;
-      emit(world, 'edit', { op: 'remove', id: command.id });
-      removeStation(world, command.id);
-      return true;
-    }
+    case 'place':
+      if (!world.rules.parts.has(command.kind)) return REASONS.noSuchKind;
+      if (!unlocked(world, command.kind)) return REASONS.notUnlocked;
+      return Number.isFinite(command.x) && Number.isFinite(command.y) ? null : REASONS.notAPlace;
+    case 'move':
+      if (!world.parts.has(command.id)) return REASONS.noSuchPart;
+      return Number.isFinite(command.x) && Number.isFinite(command.y) ? null : REASONS.notAPlace;
+    case 'remove':
+      return world.parts.has(command.id) ? null : REASONS.noSuchPart;
     case 'wire':
-      return addWire(world, command.from, command.fromPort, command.to, command.toPort);
+      return wireRefusal(world, command.from, command.fromPort, command.to, command.toPort);
     case 'unwire':
-      return removeWire(world, command.id);
+      return unwireRefusal(world, command.id);
     case 'rule':
-      return setRule(world, command.id, command.port, command.rule);
+      return ruleRefusal(world, command.id, command.port, command.rule);
     case 'condition':
-      return setCondition(world, command.id, command.condition);
+      return conditionRefusal(world, command.id, command.condition);
     case 'tap':
-      return addTap(world, command.on, command.target, command.to, command.toPort);
+      return tapRefusal(world, command.on, command.target, command.to, command.toPort);
     case 'untap':
-      return removeTap(world, command.id);
+      return untapRefusal(world, command.id);
     case 'set':
-      return setSetting(world, command.id, command.setting, command.value);
+      return settingRefusal(world, command.id, command.setting, command.value);
     case 'price':
-      if (!fits(PRICE, command.value) || world.price === command.value) return false;
-      world.price = command.value;
-      emit(world, 'price', { value: command.value });
-      return true;
+      if (!fits(PRICE, command.value)) return REASONS.priceOffGrid;
+      return world.price === command.value ? REASONS.priceAlreadySo : null;
     case 'traffic':
-      if (!isCount(command.users) || world.production.pinned === command.users) return false;
-      world.production.pinned = command.users;
-      emit(world, 'traffic', { users: command.users });
-      return true;
+      if (!isCount(command.users)) return REASONS.usersNotCount;
+      return world.production.pinned === command.users ? REASONS.trafficAlreadySo : null;
     case 'outage': {
       const { from, minutes } = command;
       const { scripted } = world.production;
-      if (!isCount(from) || !isCount(minutes) || minutes < 1 || from + minutes <= world.t) return false;
-      if (scripted?.from === from && scripted.until === from + minutes) return false;
-      world.production.scripted = { from, until: from + minutes };
-      emit(world, 'outage', { op: 'scripted', from, minutes });
-      return true;
+      if (!isCount(from) || !isCount(minutes) || minutes < 1 || from + minutes <= world.t) return REASONS.outageNotAhead;
+      return scripted?.from === from && scripted.until === from + minutes ? REASONS.outageAlreadySo : null;
     }
     case 'act': {
       const act = world.rules.acts.get(command.act);
-      if (!act || !act.accepts(world, command.args)) return false;
-      enqueue(world, act.name, command.args);
-      return true;
+      return act ? act.refuses(world, command.args) : REASONS.noSuchAct;
     }
     case 'fund':
-      return fund(world, command.tank, command.amount);
+      return fundRefusal(command.tank, command.amount);
     case 'raise':
-      return raiseRound(world);
+      return raiseRefusal(world);
+    case 'deck':
+      return world.outside.dealt === command.dealt ? REASONS.deckAlreadySo : null;
+    case 'open':
+      return null;
+  }
+}
+
+/** True when the command happened. A refused command (see `refusal`) leaves the world and its log as they were. */
+export function apply(world: World, command: Command): boolean {
+  if (refusal(world, command) !== null) return false;
+  switch (command.type) {
+    case 'place': {
+      const { kind, x, y } = command;
+      const id = world.nextPartId++;
+      world.parts.set(id, { id, kind, x, y });
+      world.stations.set(id, newStation(world.rules.parts.get(kind)!, world.t));
+      emit(world, 'edit', { op: 'place', id, kind, x, y });
+      break;
+    }
+    case 'move': {
+      const part = world.parts.get(command.id)!;
+      part.x = command.x;
+      part.y = command.y;
+      emit(world, 'edit', { op: 'move', id: part.id, x: part.x, y: part.y });
+      break;
+    }
+    case 'remove':
+      world.parts.delete(command.id);
+      emit(world, 'edit', { op: 'remove', id: command.id });
+      removeStation(world, command.id);
+      break;
+    case 'wire':
+      addWire(world, command.from, command.fromPort, command.to, command.toPort);
+      break;
+    case 'unwire':
+      removeWire(world, command.id);
+      break;
+    case 'rule':
+      setRule(world, command.id, command.port, command.rule);
+      break;
+    case 'condition':
+      setCondition(world, command.id, command.condition);
+      break;
+    case 'tap':
+      addTap(world, command.on, command.target, command.to, command.toPort);
+      break;
+    case 'untap':
+      removeTap(world, command.id);
+      break;
+    case 'set':
+      setSetting(world, command.id, command.setting, command.value);
+      break;
+    case 'price':
+      world.price = command.value;
+      emit(world, 'price', { value: command.value });
+      break;
+    case 'traffic':
+      world.production.pinned = command.users;
+      emit(world, 'traffic', { users: command.users });
+      break;
+    case 'outage':
+      world.production.scripted = { from: command.from, until: command.from + command.minutes };
+      emit(world, 'outage', { op: 'scripted', from: command.from, minutes: command.minutes });
+      break;
+    case 'act':
+      enqueue(world, command.act, command.args);
+      break;
+    case 'fund':
+      fund(world, command.tank, command.amount);
+      break;
+    case 'raise':
+      raiseRound(world);
+      break;
     case 'open':
       if (!world.unlocks.open) {
         world.unlocks.open = true;
         emit(world, 'open', {});
       }
-      return true;
+      break;
     case 'deck':
-      if (world.outside.dealt === command.dealt) return false;
       world.outside.dealt = command.dealt;
       emit(world, 'deck', { dealt: command.dealt });
-      return true;
+      break;
   }
+  return true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

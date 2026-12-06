@@ -5,7 +5,6 @@
  * unlocks every part at once. `systems/milestones.ts` counts and reaches; this file says what a
  * milestone is and what is locked.
  */
-import type { PartRow } from './part';
 import type { World } from './world';
 
 /** The counts a milestone may name: live releases, incidents opened, changes merged, subscribers, and outside events landed. */
@@ -49,11 +48,6 @@ export function reached(world: World, name: string): boolean {
 export function unlocked(world: World, kind: string): boolean {
   const row = world.rules.parts.get(kind);
   return row !== undefined && reached(world, row.unlock);
-}
-
-/** Why a part may not be placed yet, or null when it may. */
-export function whyLocked(world: World, row: PartRow): string | null {
-  return reached(world, row.unlock) ? null : `${row.kind} unlocks at ${row.unlock}`;
 }
 
 /** The parts a player is offered, as unlocked of all; a scripted part is never offered and is left out of both. */

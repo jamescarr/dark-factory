@@ -9,6 +9,7 @@ import type { Carries, Change, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
+import { REASONS, type Reason } from './reasons';
 import { EFFORT, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { emit, type World } from './world';
@@ -96,18 +97,27 @@ export function newStation(row: PartRow, t: number): Station {
   };
 }
 
-/** A wire from an output port to an input port of the same type. The only wiring rule. */
-export function addWire(world: World, from: number, fromPort: string, to: number, toPort: string): boolean {
-  const source = world.stations.get(from)?.row.ports.find(p => p.dir === 'out' && p.name === fromPort);
-  const target = world.stations.get(to)?.row.ports.find(p => p.dir === 'in' && p.name === toPort);
-  if (!source || !target || source.carries !== target.carries) return false;
+/** Why a wire from an output port to an input port cannot be drawn: the only wiring rule is that both ports carry the same thing. Null when it can. */
+export function wireRefusal(world: World, from: number, fromPort: string, to: number, toPort: string): Reason | null {
+  const source = world.stations.get(from);
+  const target = world.stations.get(to);
+  if (!source || !target) return REASONS.noSuchPart;
+  const out = source.row.ports.find(p => p.dir === 'out' && p.name === fromPort);
+  if (!out) return REASONS.noSuchOutput;
+  const into = target.row.ports.find(p => p.dir === 'in' && p.name === toPort);
+  if (!into) return REASONS.noSuchInput;
+  if (out.carries !== into.carries) return REASONS.portsDiffer;
+  return source.outlets.get(fromPort)!.wires.some(w => w.to === to && w.toPort === toPort) ? REASONS.wireDrawn : null;
+}
+
+/** Draws a wire. The caller has checked `wireRefusal`. */
+export function addWire(world: World, from: number, fromPort: string, to: number, toPort: string): void {
+  const source = world.stations.get(from)!.row.ports.find(p => p.dir === 'out' && p.name === fromPort)!;
   const outlet = world.stations.get(from)!.outlets.get(fromPort)!;
-  if (outlet.wires.some(w => w.to === to && w.toPort === toPort)) return false;
   const wire: Wire = { id: world.nextWireId++, from, fromPort, to, toPort, carries: source.carries, condition: null, carried: 0 };
   world.wires.set(wire.id, wire);
   outlet.wires.push(wire);
   emit(world, 'edit', { op: 'wire', id: wire.id, from, fromPort, to, toPort });
-  return true;
 }
 
 function detach(world: World, wire: Wire): void {
@@ -127,45 +137,49 @@ function dropTaps(world: World, gone: (tap: Tap) => boolean): void {
   for (const tap of [...world.taps.values()]) if (gone(tap)) world.taps.delete(tap.id);
 }
 
-export function removeWire(world: World, id: number): boolean {
-  const wire = world.wires.get(id);
-  if (!wire) return false;
-  detach(world, wire);
+/** Takes a wire away. The caller has checked `unwireRefusal`. */
+export function removeWire(world: World, id: number): void {
+  detach(world, world.wires.get(id)!);
   emit(world, 'edit', { op: 'unwire', id });
-  return true;
 }
 
-/** True when the setting exists, nothing but an act changes it, `value` is on its grid and differs from the current one. */
-export function setSetting(world: World, id: number, setting: string, value: number): boolean {
+export function unwireRefusal(world: World, id: number): Reason | null {
+  return world.wires.has(id) ? null : REASONS.noSuchWire;
+}
+
+/** Why a setting cannot be set: it must exist, nothing but an act changes it, `value` is on its grid and differs from the current one. */
+export function settingRefusal(world: World, id: number, setting: string, value: number): Reason | null {
   const station = world.stations.get(id);
-  const row = station?.row.settings.find(s => s.name === setting);
-  if (!station || !row || row.act !== undefined || !fits(row, value) || station.settings[setting] === value) return false;
+  if (!station) return REASONS.noSuchPart;
+  const row = station.row.settings.find(s => s.name === setting);
+  if (!row) return REASONS.noSuchSetting;
+  if (row.act !== undefined) return REASONS.settingByAct;
+  if (!fits(row, value)) return REASONS.settingOffGrid;
+  return station.settings[setting] === value ? REASONS.settingAlreadySo : null;
+}
+
+/** Sets a setting. The caller has checked `settingRefusal`. */
+export function setSetting(world: World, id: number, setting: string, value: number): void {
+  world.stations.get(id)!.settings[setting] = value;
+  emit(world, 'edit', { op: 'set', id, setting, value });
+}
+
+/** Why an act cannot raise a setting a step: the part has it, an act raises it and it is not at its top. */
+export function raiseRefusal(world: World, id: number, setting: string): Reason | null {
+  const station = world.stations.get(id);
+  if (!station) return REASONS.noSuchPart;
+  const row = station.row.settings.find(s => s.name === setting);
+  if (!row) return REASONS.noSuchSetting;
+  if (row.act === undefined) return REASONS.settingNotByAct;
+  return station.settings[setting]! < row.max ? null : REASONS.settingAtTop;
+}
+
+/** Raises an act's setting one step. The caller has checked `raiseRefusal`. */
+export function raiseSetting(world: World, id: number, setting: string): void {
+  const station = world.stations.get(id)!;
+  const value = stepUp(station.row.settings.find(s => s.name === setting)!, station.settings[setting]!);
   station.settings[setting] = value;
   emit(world, 'edit', { op: 'set', id, setting, value });
-  return true;
-}
-
-/** The station and row of a setting that an act raises, when it has room to rise. */
-function raisable(world: World, id: number, setting: string): { station: Station; row: SettingRow } | null {
-  const station = world.stations.get(id);
-  const row = station?.row.settings.find(s => s.name === setting);
-  if (!station || !row || row.act === undefined || !(station.settings[setting]! < row.max)) return null;
-  return { station, row };
-}
-
-/** True when the part has the setting, an act raises it and it is not at its top. */
-export function canRaise(world: World, id: number, setting: string): boolean {
-  return raisable(world, id, setting) !== null;
-}
-
-/** Raises an act's setting one step. False when it cannot rise. */
-export function raiseSetting(world: World, id: number, setting: string): boolean {
-  const found = raisable(world, id, setting);
-  if (!found) return false;
-  const value = stepUp(found.row, found.station.settings[setting]!);
-  found.station.settings[setting] = value;
-  emit(world, 'edit', { op: 'set', id, setting, value });
-  return true;
 }
 
 /** An item that is gone from the world, not held: its tank goes back to the root. */
@@ -193,47 +207,71 @@ export function removeStation(world: World, id: number): void {
   world.stations.delete(id);
 }
 
-/** True when the port is an output that carries work, the rule is one of the four and it is not the current one. */
-export function setRule(world: World, id: number, port: string, rule: string): boolean {
+/** Why an output port cannot take a rule: it must be an output that carries work, the rule one of the four and not the current one. */
+export function ruleRefusal(world: World, id: number, port: string, rule: string): Reason | null {
   const station = world.stations.get(id);
-  const outlet = station?.outlets.get(port);
-  const row = station?.row.ports.find(p => p.dir === 'out' && p.name === port);
-  if (!outlet || !row || row.carries === 'signal' || !isRule(rule) || outlet.rule === rule) return false;
+  if (!station) return REASONS.noSuchPart;
+  const row = station.row.ports.find(p => p.dir === 'out' && p.name === port);
+  if (!row) return REASONS.noSuchOutput;
+  if (row.carries === 'signal') return REASONS.signalHasNoRule;
+  if (!isRule(rule)) return REASONS.noSuchRule;
+  return station.outlets.get(port)!.rule === rule ? REASONS.ruleAlreadySo : null;
+}
+
+/** Sets an output's rule. The caller has checked `ruleRefusal`. */
+export function setRule(world: World, id: number, port: string, rule: RouteRule): void {
+  const outlet = world.stations.get(id)!.outlets.get(port)!;
   outlet.rule = rule;
   outlet.turn = 0;
   emit(world, 'edit', { op: 'rule', id, port, rule });
-  return true;
 }
 
-/** True when the wire carries work, the condition asks about a known fact and it differs from the current one. */
-export function setCondition(world: World, id: number, condition: Condition | null): boolean {
+/** Why a wire cannot take a condition: it must carry work, the condition must ask about a known fact and differ from the current one. */
+export function conditionRefusal(world: World, id: number, condition: Condition | null): Reason | null {
   const wire = world.wires.get(id);
-  if (!wire || wire.carries === 'signal' || sameCondition(wire.condition, condition)) return false;
-  if (condition !== null && (!isFact(condition.fact) || !Number.isFinite(condition.value))) return false;
-  wire.condition = condition;
+  if (!wire) return REASONS.noSuchWire;
+  if (wire.carries === 'signal') return REASONS.signalHasNoCondition;
+  if (condition !== null && (!isFact(condition.fact) || !Number.isFinite(condition.value))) return REASONS.noSuchFact;
+  return sameCondition(wire.condition, condition) ? REASONS.conditionAlreadySo : null;
+}
+
+/** Sets or clears a wire's condition. The caller has checked `conditionRefusal`. */
+export function setCondition(world: World, id: number, condition: Condition | null): void {
+  world.wires.get(id)!.condition = condition;
   if (condition === null) emit(world, 'edit', { op: 'uncondition', wire: id });
   else emit(world, 'edit', { op: 'condition', wire: id, fact: condition.fact, test: condition.test, value: condition.value });
-  return true;
 }
 
-/** A tap on a part or a work wire, feeding a signal input port. Refused when either end is missing or it repeats a tap. */
-export function addTap(world: World, on: 'part' | 'wire', target: number, to: number, toPort: string): boolean {
-  if (on === 'part' ? !world.stations.has(target) : (world.wires.get(target)?.carries ?? 'signal') === 'signal') return false;
-  const port = world.stations.get(to)?.row.ports.find(p => p.dir === 'in' && p.name === toPort);
-  if (!port || port.carries !== 'signal') return false;
+/** Why a tap on a part or a work wire cannot feed a signal input port: both ends must exist and the tap must be new. */
+export function tapRefusal(world: World, on: 'part' | 'wire', target: number, to: number, toPort: string): Reason | null {
+  if (on === 'part' ? !world.stations.has(target) : !world.wires.has(target)) return on === 'part' ? REASONS.noSuchPart : REASONS.noSuchWire;
+  if (on === 'wire' && world.wires.get(target)!.carries === 'signal') return REASONS.tapNeedsWork;
+  const station = world.stations.get(to);
+  if (!station) return REASONS.noSuchPart;
+  const port = station.row.ports.find(p => p.dir === 'in' && p.name === toPort);
+  if (!port) return REASONS.noSuchInput;
+  if (port.carries !== 'signal') return REASONS.portTakesNoSignal;
   for (const tap of world.taps.values()) {
-    if (tap.on === on && tap.target === target && tap.to === to && tap.toPort === toPort) return false;
+    if (tap.on === on && tap.target === target && tap.to === to && tap.toPort === toPort) return REASONS.tapPlaced;
   }
+  return null;
+}
+
+/** Places a tap. The caller has checked `tapRefusal`. */
+export function addTap(world: World, on: 'part' | 'wire', target: number, to: number, toPort: string): void {
   const tap: Tap = { id: world.nextTapId++, on, target, to, toPort, sent: -1 };
   world.taps.set(tap.id, tap);
   emit(world, 'edit', { op: 'tap', id: tap.id, on, target, to, toPort });
-  return true;
 }
 
-export function removeTap(world: World, id: number): boolean {
-  if (!world.taps.delete(id)) return false;
+export function untapRefusal(world: World, id: number): Reason | null {
+  return world.taps.has(id) ? null : REASONS.noSuchTap;
+}
+
+/** Takes a tap away. The caller has checked `untapRefusal`. */
+export function removeTap(world: World, id: number): void {
+  world.taps.delete(id);
   emit(world, 'edit', { op: 'untap', id });
-  return true;
 }
 
 /** The items a part holds: queued, in work and waiting at its outputs. */
@@ -310,11 +348,18 @@ function changesWaiting(world: World, station: Station): Change[] {
   return waiting;
 }
 
-/** True when the part deploys, has a free slot and a change waits in its queue. */
-export function canDeploy(world: World, id: number): boolean {
+/** Why a part cannot deploy now: it must deploy, have a free slot and have a change waiting in its queue. */
+export function deployRefusal(world: World, id: number): Reason | null {
   const station = world.stations.get(id);
-  if (!station?.row.deploys || station.work.length >= station.row.capacity) return false;
-  return changesWaiting(world, station).length > 0;
+  if (!station) return REASONS.noSuchPart;
+  if (!station.row.deploys) return REASONS.notADeployPart;
+  if (station.work.length >= station.row.capacity) return REASONS.noFreeSlot;
+  return changesWaiting(world, station).length > 0 ? null : REASONS.nothingWaits;
+}
+
+/** True when `deployRefusal` has nothing to say. */
+export function canDeploy(world: World, id: number): boolean {
+  return deployRefusal(world, id) === null;
 }
 
 /**

@@ -2,9 +2,9 @@
  * The clock and the readout. The readout is one cell per reading it is given, in the order given,
  * each written with its unit. It names no reading itself, so a reading added to the engine shows up
  * with no change; the strip adds the clock's two, and the bank line and the score are more readouts.
- * Under the clock the strip has one block per group a placed sensor reports, headed by that sensor's
- * name: a few readings in its line and the rest folded under one control. With no sensor placed
- * the strip is the clock and nothing else.
+ * The strip has the clock's two readings and, in the Readings tab, one block per group a placed sensor
+ * reports, headed by that sensor's name: a few readings in its line and the rest folded under one
+ * control. With no sensor placed the tab has no block.
  */
 import type { Reading } from '../engine/readings';
 import { clockTime } from './format';
