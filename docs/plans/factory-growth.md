@@ -51,7 +51,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### UI track: one bullet at a time
 
-- [ ] **UN — The news line**
+- [x] **UN — The news line**
   *Change:* `src/app/`: one line in the top bar tells what the outside world did, newest first, in the third person and plain ("A provider is down.", "Traffic tripled."), with a News tab in the right rail that keeps the last thirty. An event that opens an incident links to it. Nothing here needs a sensor: outside events are announced when they land.
   *Done when:* on `?layout=live&seed=1` every event the `outside events:` summary line names appears in the News tab on its day.
   *Proof:* PR body shows the line and the tab at 1440 px and 390 px and lists every string.
