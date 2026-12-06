@@ -10,6 +10,7 @@ export const REASONS = {
   noSuchNeed: 'that need does not exist',
   // Parts, ports and settings.
   noSuchKind: 'no such kind of part exists',
+  notUnlocked: 'the part is not unlocked yet',
   notAPlace: 'that place is not a point on the board',
   noPartNamed: 'no part was named',
   noSuchPart: 'no such part is placed',

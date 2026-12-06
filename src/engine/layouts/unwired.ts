@@ -4,6 +4,7 @@ import type { Layout } from '../layout';
 export const unwired: Layout = {
   name: 'unwired',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind: 'fixture', x: 0, y: 160 },
     { type: 'set', id: 2, setting: 'item', value: 1 },

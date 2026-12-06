@@ -10,6 +10,7 @@ import type { Layout } from '../layout';
 export const loopStrictLargeTanks: Layout = {
   name: 'loop-strict-large-tanks',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind: 'fixture', x: 0, y: 160 },
     { type: 'place', kind: 'worker cheap', x: 240, y: 80 },

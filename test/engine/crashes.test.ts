@@ -6,6 +6,7 @@ import { INCIDENT, crashChance, crashDefects, down } from '../../src/engine/inci
 import type { Command } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { productionReadings, readings } from '../../src/engine/readings';
 
 const DAY = CLOCK.minutesPerDay;
@@ -35,7 +36,7 @@ interface Build {
  * makes `changes` merged changes, one a minute, each with a hidden correctness defect. The deck is off.
  */
 function build(seed: number, { changes, parts = [], users }: Build): Run {
-  const run = new Run(RULES, seed);
+  const run = openRun(new Run(RULES, seed));
   send(
     run,
     { type: 'deck', dealt: false },
@@ -210,7 +211,7 @@ describe('a deploy that crashes', () => {
 
 describe('incidents by month', () => {
   test('is none before the first minute and counts every incident in the month it opened', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     expect(read(run)['incidents by month']).toBe('none');
     send(run, ...LAYOUTS.find(l => l.name === 'live')!.inputs, { type: 'traffic', users: 10000 });
     runTo(run, 75 * DAY);
@@ -226,7 +227,7 @@ describe('the clicker on prompt-deploy', () => {
   const clicker = BOTS.find(b => b.name === 'clicker')!;
 
   function play(days: number): Run {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     for (const command of layout.inputs) send(run, command);
     const policy = clicker.start();
     while (run.world.t < days * DAY && run.world.ended === null) {

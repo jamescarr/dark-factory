@@ -9,6 +9,7 @@ export const workerMid = partRow({
   role: 'worker',
   icon: 'worker-mid',
   says: 'A middle model tier: steadier than cheap, cheaper than top.',
+  unlock: 'first subscriber',
   ports: [
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },

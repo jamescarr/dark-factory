@@ -9,6 +9,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
 const HAND_ACTS = ['merge', 'move item', 'prompt', 're-prompt', 'read result', 'write ticket'];
@@ -57,7 +58,7 @@ function feed(run: Run, count: number, quality: number): void {
 
 describe('the acts that move work', () => {
   test('from an empty board one change ships with acts alone, and every run took a full prompt', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     submit(run, worker);
     doAct(run, 'write ticket');
     expect(run.world.hand.desk).toEqual([1]);
@@ -86,7 +87,7 @@ describe('the acts that move work', () => {
   });
 
   test('a prompt takes a held ticket to a worker with a free place, and nothing else', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     submit(run, worker);
     submit(run, { type: 'place', kind: 'unit tests', x: 0, y: 100 });
     doAct(run, 'write ticket');
@@ -107,7 +108,7 @@ describe('the acts that move work', () => {
   });
 
   test('a prompt and a re-prompt refuse items of the wrong kind, and a change is read once', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     feed(run, 1, 1);
     submit(run, worker);
     // The fixture is part 1 and the worker is part 2.
@@ -128,7 +129,7 @@ describe('the acts that move work', () => {
   });
 
   test('a failure re-prompts to a new attempt at full clarity, which has to be read again', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     feed(run, 1, 0.2);
     submit(run, { type: 'place', kind: 'worker mid', x: 0, y: 0 });
     doAct(run, 'read result', { item: 1 });
@@ -159,7 +160,7 @@ describe('the acts that move work', () => {
   });
 
   test('reading a change full of faults catches most of them', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     feed(run, 60, 0.2);
     const caught = Object.fromEntries(QUALITY.map(f => [f, 0]));
     for (let id = 1; id <= 60; id++) {
@@ -170,7 +171,7 @@ describe('the acts that move work', () => {
   });
 
   test('move item hands a held item to a part, as a wire would, and a full queue refuses it', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     feed(run, 4, 1);
     submit(run, worker);
     submit(run, { type: 'place', kind: 'unit tests', x: 0, y: 100 });
@@ -211,7 +212,7 @@ describe('lead time', () => {
   }
 
   test('a change shipped by hand splits into time in work and time waiting for the player', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     submit(run, worker);
     doAct(run, 'write ticket');
     doAct(run, 'prompt', { item: 1, part: 1 });
@@ -232,7 +233,7 @@ describe('lead time', () => {
   });
 
   test('time in a queue or on a wire is neither; wiring a held output stops the wait at that minute', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     submit(run, worker);
     doAct(run, 'write ticket');
     doAct(run, 'prompt', { item: 1, part: 1 });
@@ -254,7 +255,7 @@ describe('lead time', () => {
   });
 
   test('a factory wired end to end never waits for the player', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     const commands: Command[] = [
       { type: 'place', kind: 'fixture', x: 0, y: 0 },
       { type: 'set', id: 1, setting: 'every', value: 50 },
@@ -273,7 +274,7 @@ describe('lead time', () => {
   });
 
   test('an empty board and a board nothing has merged on show no lead time', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     stepTo(run, 10);
     expect(Object.keys(read(run)).some(k => k.startsWith('lead time'))).toBe(false);
   });
@@ -285,7 +286,7 @@ describe('the hand bot on one worker', () => {
 
   for (const seed of [1, 2, 3]) {
     test(`seed ${seed}: ships changes, spends every hour, waits mostly on itself, and replays`, () => {
-      const run = new Run(RULES, seed);
+      const run = openRun(new Run(RULES, seed));
       for (const c of layout.inputs) submit(run, c);
       const policy = bot.start();
       for (let day = 0; day < 10; day++) {

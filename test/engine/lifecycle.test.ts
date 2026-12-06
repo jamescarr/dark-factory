@@ -10,6 +10,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { checkRow, partRow, passPorts } from '../../src/engine/part';
 import { readings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { doraOf } from '../../src/engine/systems/dora';
 
 const DAY = CLOCK.minutesPerDay;
@@ -99,7 +100,7 @@ describe('the deploy strategy setting', () => {
   });
 
   test('its rent shows in the monthly rent reading, and a bad index is refused', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, { type: 'place', kind: 'deploy', x: 0, y: 0 });
     const own = Number(read(run).rent);
     expect(own).toBe(RULES.parts.get('deploy')!.rent);
@@ -124,7 +125,7 @@ interface Build {
  * is a big one. The deck is off and nobody is signed up.
  */
 function build(seed: number, { strategy, parts = [] }: Build = {}): Run {
-  const run = new Run(RULES, seed);
+  const run = openRun(new Run(RULES, seed));
   send(
     run,
     { type: 'deck', dealt: false },
@@ -278,7 +279,7 @@ describe('a release that goes live after a crash', () => {
 describe('staging in front of production', () => {
   /** A fixture (1) makes `count` merged changes with a hidden operability fault, one every 100 minutes; each is deployed at once. */
   function stage(seed: number, withStaging: boolean, count = 40): Run {
-    const run = new Run(RULES, seed);
+    const run = openRun(new Run(RULES, seed));
     send(
       run,
       { type: 'deck', dealt: false },
@@ -341,7 +342,7 @@ describe('staging in front of production', () => {
   });
 
   test('a release with several changes keeps the changes it did not catch and goes on', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'deck', dealt: false },
@@ -394,7 +395,7 @@ describe('the simple path as it grows', () => {
   const clicker = BOTS.find(b => b.name === 'clicker')!;
 
   function play(name: string, days: number, seed: number): Run {
-    const run = new Run(RULES, seed);
+    const run = openRun(new Run(RULES, seed));
     for (const command of LAYOUTS.find(l => l.name === name)!.inputs) send(run, command);
     const policy = clicker.start();
     while (run.world.t < days * DAY && run.world.ended === null) {

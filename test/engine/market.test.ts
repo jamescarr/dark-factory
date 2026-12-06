@@ -10,6 +10,7 @@ import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { SEGMENTS } from '../../src/engine/segments';
 import { deploy } from '../../src/engine/systems/deploy';
 import { flow } from '../../src/engine/systems/flow';
@@ -101,7 +102,7 @@ function ship(run: Run, { need, merged = true, ...quality }: Shipped = {}) {
 }
 
 function layoutRun(name: string, rules = RULES, seed = 1): Run {
-  const run = new Run(rules, seed);
+  const run = openRun(new Run(rules, seed));
   send(run, { type: 'deck', dealt: false }, ...LAYOUTS.find(l => l.name === name)!.inputs);
   return run;
 }
@@ -123,7 +124,7 @@ describe('the product and the funnel', () => {
   });
 
   test('a change nobody deployed is no feature, and a change in two releases counts once', () => {
-    const run = new Run(rulesOf([small], quick), 1);
+    const run = openRun(new Run(rulesOf([small], quick), 1));
     const id = run.world.nextPartId;
     const set = (setting: string, value: number): Command => ({ type: 'set', id, setting, value });
     send(run, { type: 'place', kind: 'fixture', x: 0, y: 0 }, set('item', 1), set('count', 1), set('need', 0));
@@ -141,7 +142,7 @@ describe('the product and the funnel', () => {
   });
 
   test('a change ships when the release that carries it goes live, and not when the merge part merges it', () => {
-    const run = new Run(rulesOf([small], quick), 1);
+    const run = openRun(new Run(rulesOf([small], quick), 1));
     ship(run, { need: 0, merged: false });
     const to = depot(run);
     // The change goes through the merge part instead of straight into the deploy.
@@ -157,7 +158,7 @@ describe('the product and the funnel', () => {
   });
 
   test('the need a ticket answers survives the run that turns it into a change', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'place', kind: 'worker cheap', x: 0, y: 0 },
@@ -172,14 +173,14 @@ describe('the product and the funnel', () => {
   });
 
   test('nobody signs up until every minimum need is covered, then people come', () => {
-    const one = new Run(rulesOf([small], quick), 1);
+    const one = openRun(new Run(rulesOf([small], quick), 1));
     ship(one, { need: 0 });
     ship(one, { need: 2 });
     runTo(one, 60 * DAY);
     expect(read(one)).toMatchObject({ features: 2, subscribers: 0, 'signed up': 0, active: 0 });
     expect(read(one).aware).toBe(50);
 
-    const both = new Run(rulesOf([small], quick), 1);
+    const both = openRun(new Run(rulesOf([small], quick), 1));
     ship(both, { need: 0 });
     ship(both, { need: 1 });
     runTo(both, 60 * DAY);
@@ -187,7 +188,7 @@ describe('the product and the funnel', () => {
   });
 
   test('a feature that fits nothing does not cover its need', () => {
-    const run = new Run(rulesOf([small], quick), 1);
+    const run = openRun(new Run(rulesOf([small], quick), 1));
     ship(run, { need: 0 });
     ship(run, { need: 1, fit: 0 });
     runTo(run, 60 * DAY);
@@ -195,7 +196,7 @@ describe('the product and the funnel', () => {
   });
 
   test('subscribers reach the segment size and never pass it', () => {
-    const run = new Run(rulesOf([small], quick), 1);
+    const run = openRun(new Run(rulesOf([small], quick), 1));
     send(run, { type: 'price', value: 0 });
     ship(run, { need: 0 });
     ship(run, { need: 1 });
@@ -241,7 +242,7 @@ describe('the product and the funnel', () => {
 
   test('defects past a segment’s patience drive subscribers away', () => {
     const churned = (correctness: number) => {
-      const run = new Run(rulesOf([small], { ...quick, churnPerMonth: MARKET.churnPerMonth, defectChurnPerMonth: MARKET.defectChurnPerMonth }), 1);
+      const run = openRun(new Run(rulesOf([small], { ...quick, churnPerMonth: MARKET.churnPerMonth, defectChurnPerMonth: MARKET.defectChurnPerMonth }), 1));
       ship(run, { need: 0, correctness });
       ship(run, { need: 1, correctness });
       runTo(run, 60 * DAY);
@@ -256,7 +257,7 @@ describe('the product and the funnel', () => {
 
 describe('money', () => {
   test('subscribers bill monthly as revenue at the price in force that day', () => {
-    const run = new Run(rulesOf([small], quick), 1);
+    const run = openRun(new Run(rulesOf([small], quick), 1));
     send(run, { type: 'price', value: 8 });
     ship(run, { need: 0 });
     ship(run, { need: 1 });
@@ -287,7 +288,7 @@ describe('money', () => {
 
   test('every feature bills upkeep each day, more for a harder one to maintain', () => {
     const upkeep = (maintainability: number) => {
-      const run = new Run(rulesOf([small]), 1);
+      const run = openRun(new Run(rulesOf([small]), 1));
       ship(run, { need: 0, maintainability });
       runTo(run, 3 * DAY);
       return events(run, 'cost').filter(e => e.data.account === 'upkeep' && e.data.source === 'product');
@@ -300,7 +301,7 @@ describe('money', () => {
   });
 
   test('a run with no features bills no upkeep', () => {
-    const run = new Run(rulesOf([small]), 1);
+    const run = openRun(new Run(rulesOf([small]), 1));
     runTo(run, 5 * DAY);
     expect(events(run, 'cost')).toEqual([]);
   });

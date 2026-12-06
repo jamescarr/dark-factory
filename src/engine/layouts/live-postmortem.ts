@@ -20,6 +20,7 @@ const feed = (id: number, need: number): Command[] => [
 export const livePostmortem: Layout = {
   name: 'live-postmortem',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind: 'fixture', x: 0, y: 160 },
     { type: 'place', kind: 'worker mid', x: 240, y: 80 },

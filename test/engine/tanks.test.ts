@@ -12,6 +12,7 @@ import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { flow } from '../../src/engine/systems/flow';
 import { ledgerSystem, LEDGER } from '../../src/engine/systems/ledger';
 import { tanks as tanksSystem } from '../../src/engine/systems/tanks';
@@ -28,7 +29,7 @@ function summary(name: string, seed: number, days: number): Record<string, strin
 }
 
 function started(commands: readonly Command[], seed = 1, rules = RULES): Run {
-  const run = new Run(rules, seed);
+  const run = openRun(new Run(rules, seed));
   for (const c of commands) expect(run.submit(c)).toBe(true);
   return run;
 }
@@ -314,7 +315,7 @@ describe('funding', () => {
   });
 
   test('a fund of nothing, of less than nothing, or of a tank that is not there is refused and not saved', () => {
-    const run = started([]);
+    const run = new Run(RULES, 1);
     for (const bad of [fund('root', 0), fund('root', -5), fund('root', NaN), { type: 'fund', tank: 'part', amount: 5 } as unknown as Command]) {
       expect(run.submit(bad)).toBe(false);
     }

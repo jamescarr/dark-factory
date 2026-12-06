@@ -8,6 +8,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { play } from '../../src/engine/play';
 import { offerReadings, readings, waitingReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
 
@@ -33,7 +34,7 @@ const worker: Command = { type: 'place', kind: 'worker mid', x: 0, y: 0 };
 
 describe('prompt with no ticket chosen', () => {
   test('writes its own ticket and starts the run, in one act that takes the time of both', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, worker);
     const minutes = (name: string, args: Record<string, number>) => RULES.acts.get(name)!.minutes(run.world, args);
     doAct(run, 'write ticket');
@@ -61,7 +62,7 @@ describe('prompt with no ticket chosen', () => {
   });
 
   test('is refused with no worker free, for a part that is no worker and for a need that does not exist', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, worker, { type: 'place', kind: 'deploy', x: 240, y: 0 });
     expect(run.submit(act('prompt'))).toBe(false);
     expect(run.submit(act('prompt', { part: 9 }))).toBe(false);
@@ -76,7 +77,7 @@ describe('prompt with no ticket chosen', () => {
   });
 
   test('a prompt that names a held ticket still runs that ticket and writes none', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, worker);
     doAct(run, 'write ticket');
     doAct(run, 'prompt', { item: 1, part: 1 });
@@ -86,7 +87,7 @@ describe('prompt with no ticket chosen', () => {
   });
 
   test('the offers list a held ticket before a new one, and a new one when none is held', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, worker);
     const offer = () => offerReadings(run.world, waitingReadings(run.world), null).find(o => o.act === 'prompt');
     expect(offer()!.args).toEqual({ part: 1 });
@@ -97,7 +98,7 @@ describe('prompt with no ticket chosen', () => {
 
 describe('a part that deploys merges what reaches it', () => {
   test('one click on prompt and one on deploy ship a feature, with no other act', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, ...layout('prompt-deploy'));
     doAct(run, 'prompt', { part: 1 });
     runTo(run, run.world.t + DAY);
@@ -110,7 +111,7 @@ describe('a part that deploys merges what reaches it', () => {
   });
 
   test('a held change carried to a deploy by hand is merged there', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, { type: 'place', kind: 'fixture', x: 0, y: 0 }, { type: 'place', kind: 'deploy', x: 240, y: 0 }, { type: 'place', kind: 'production', x: 480, y: 0 });
     send(run, { type: 'wire', from: 2, fromPort: 'done', to: 3, toPort: 'in' });
     for (const [setting, value] of [['item', 1], ['every', 1], ['count', 1]] as const) send(run, { type: 'set', id: 1, setting, value });
@@ -127,7 +128,7 @@ describe('a part that deploys merges what reaches it', () => {
   });
 
   test('only a part that deploys does it: a change that reaches anything else stays as it was', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, { type: 'place', kind: 'fixture', x: 0, y: 0 }, { type: 'place', kind: 'unit tests', x: 240, y: 0 });
     for (const [setting, value] of [['item', 1], ['every', 1], ['count', 3]] as const) send(run, { type: 'set', id: 1, setting, value });
     send(run, { type: 'wire', from: 1, fromPort: 'changes', to: 2, toPort: 'in' });
@@ -137,7 +138,7 @@ describe('a part that deploys merges what reaches it', () => {
   });
 
   test('a merge part in front of the deploy still does the merging', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, ...layout('deploy-nightly'));
     runTo(run, 10 * DAY);
     const merged = events(run, 'item', 'merged');
@@ -164,6 +165,6 @@ describe('the clicker bot on prompt-deploy', () => {
   });
 
   test('an empty run reads no acts by name', () => {
-    expect(read(new Run(RULES, 1))['acts by name']).toBe('none');
+    expect(read(openRun(new Run(RULES, 1)))['acts by name']).toBe('none');
   });
 });

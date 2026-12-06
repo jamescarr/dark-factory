@@ -10,6 +10,7 @@ import { checkRow, partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
 // Enough users that a latent defect fires on the first day it is dealt.
@@ -41,7 +42,7 @@ interface Build {
  * The deck is off: these tests are about the incidents that escaped defects open, not the outside's.
  */
 function build(specs: Spec[], { users, parts = [] }: Build = {}): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   send(
     run,
     { type: 'deck', dealt: false },
@@ -139,7 +140,7 @@ describe('the chance a defect fires', () => {
 
   test('ten times the users opens more incidents, and every incident of the smaller run is in the larger', () => {
     const at = (users: number) => {
-      const run = new Run(RULES, 1);
+      const run = openRun(new Run(RULES, 1));
       send(run, ...LAYOUTS.find(l => l.name === 'live')!.inputs, { type: 'deck', dealt: false }, { type: 'traffic', users });
       runTo(run, 60 * DAY);
       return events(run, 'incident', 'opened').map(e => `${e.data.change} ${e.data.field}`);

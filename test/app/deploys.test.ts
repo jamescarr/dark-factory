@@ -6,6 +6,7 @@ import { describeDeploy, deploysAfter, DEPLOYS, visibleDeploys, type Deploy } fr
 import { describeNews } from '../../src/app/incidents';
 import { incidentReadings, newsReadings, offerReadings, productionReadings, readings, waitingReadings, type NewsReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
 
@@ -29,7 +30,7 @@ const state = (run: Run, known = true) => productionReadings(run.world, known).f
 
 describe('the simple path from the empty board', () => {
   test('a worker, a deploy and a production part: one prompt, one deploy, and a feature is live', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     expect(productionReadings(run.world, true)).toEqual([]);
     send(
       run,
@@ -61,7 +62,7 @@ describe('the simple path from the empty board', () => {
 
 /** The simple path with a fixture that makes `changes` merged changes with hidden defects, deployed once at minute 60; the deck is off. */
 function build(seed: number, changes: number, parts: string[]): Run {
-  const run = new Run(RULES, seed);
+  const run = openRun(new Run(RULES, seed));
   send(
     run,
     { type: 'deck', dealt: false },
@@ -146,7 +147,7 @@ describe('a deploy that crashes', () => {
   });
 
   test('an incident an outside event opened is known the minute it lands', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'place', kind: 'production', x: 0, y: 0 },

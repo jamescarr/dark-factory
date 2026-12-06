@@ -4,6 +4,7 @@ import type { Layout } from '../layout';
 export const gateTwoLenses: Layout = {
   name: 'gate-two-lenses',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'set', id: 1, setting: 'item', value: 1 },
     { type: 'set', id: 1, setting: 'every', value: 20 },
