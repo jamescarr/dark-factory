@@ -45,6 +45,7 @@ import { tiers } from './tiers';
 import { twoStrikes } from './two-strikes';
 import { unadvisedCheap } from './unadvised-cheap';
 import { unwired } from './unwired';
+import { wideFrontNarrowGate } from './wide-front-narrow-gate';
 
 export const LAYOUTS: readonly Layout[] = [
   advisedCheap,
@@ -92,4 +93,5 @@ export const LAYOUTS: readonly Layout[] = [
   twoStrikes,
   unadvisedCheap,
   unwired,
+  wideFrontNarrowGate,
 ];

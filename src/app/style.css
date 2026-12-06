@@ -1147,6 +1147,92 @@ button[aria-pressed='true'] {
   color: var(--text);
 }
 
+/* One line of the last few outside events, newest first, under the rest of the bar; it is cut at the edge and a press opens the News tab. */
+.news-line {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  text-align: left;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  background: none;
+  border: 0;
+}
+
+.news-line:hover {
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+.news-line span:first-child {
+  color: var(--bright);
+}
+
+.news-line span + span::before {
+  content: '/';
+  margin: 0 8px;
+}
+
+.news-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  font-size: 12px;
+}
+
+.news-tab h2 {
+  margin: 0;
+  font-family: var(--caps);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--bright);
+}
+
+.news-tab ol.events {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.news-tab ol.events li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+}
+
+.news-tab ol.events time {
+  color: var(--muted);
+}
+
+.news-tab ol.events .what {
+  color: var(--bright);
+}
+
+.news-tab ol.events button {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.news-tab button[aria-disabled='true'],
+.news-tab button[aria-disabled='true']:hover {
+  color: var(--muted);
+  border-color: rgba(0, 240, 255, 0.12);
+  cursor: default;
+}
+
+.production ul.incidents > li:focus-visible {
+  outline-offset: 0;
+}
+
 .side {
   display: flex;
   flex-direction: column;
@@ -1196,6 +1282,7 @@ button[aria-pressed='true'] {
 }
 
 #production:not([hidden]) + .empty,
+#news:not([hidden]) + .empty,
 .groups:not(:empty) + .empty {
   display: none;
 }

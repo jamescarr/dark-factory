@@ -54,6 +54,7 @@ const HIDDEN = [
   'misrouted',
   'planted defects',
   'removals blocked',
+  'rotted while waiting',
   'tokens burned by false positives',
 ];
 
