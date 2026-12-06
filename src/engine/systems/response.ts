@@ -71,11 +71,11 @@ function rollable(incident: Incident): boolean {
   return incident.outside === null && STAGES[incident.stage] === 'mitigate';
 }
 
-/** A triggered rollback ends the mitigate stage of every incident a release opened that the player has no act for. */
+/** A triggered rollback ends the mitigate stage of every incident a release opened that no responder is working and the player has no act for. */
 function rollBack(world: World, state: Response, by: string): void {
   const named = handled(world);
   for (const incident of [...world.production.incidents.values()]) {
-    if (!rollable(incident) || named.has(incident.id)) continue;
+    if (!rollable(incident) || incident.responder !== null || named.has(incident.id)) continue;
     state.rollbacks += 1;
     advance(world, incident.id, by);
   }

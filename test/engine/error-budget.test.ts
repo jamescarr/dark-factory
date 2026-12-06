@@ -101,6 +101,20 @@ describe('the budget-freeze layout', () => {
     expect(spend.prior).toBeCloseTo(days.reduce((a, b) => a + b, 0), 6);
   });
 
+  test('an outage counts for exactly 30 days: on day 29 it still spends the budget and on day 30 it is gone', () => {
+    const run = started([
+      { type: 'place', kind: 'error budget', x: 0, y: 0 },
+      { type: 'outage', from: 100, minutes: 500 },
+    ]);
+    const spentAt = (t: number) => {
+      while (run.world.t < t) run.step();
+      return left(spendOf(run.world)!, 0) <= 0;
+    };
+    expect(spentAt(700)).toBe(true);
+    expect(spentAt(29 * DAY + 100)).toBe(true);
+    expect(spentAt(30 * DAY + 100)).toBe(false);
+  });
+
   test('a tighter objective freezes sooner', () => {
     const first = (objective: number) => {
       const run = started([...layout('budget-freeze').inputs, ...(objective === 0 ? [] : [{ type: 'set', id: 9, setting: 'objective', value: objective } as const])]);
