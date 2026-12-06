@@ -70,7 +70,7 @@ export function move(world: World, station: Station): void {
     if (entry.reach < 1) continue;
     entry.reach = via.reach;
     const tank = world.tanks.items.get(entry.item);
-    const owed = terms(station.row, entry.effort, world.permanent.size).tokens * (via.premium - 1);
+    const owed = terms(station.row, entry.effort, world.permanent.size, entry.context).tokens * (via.premium - 1);
     const taken = Math.min(owed, tank?.level ?? 0);
     if (!tank || !(taken > 0)) continue;
     tank.level -= taken;
