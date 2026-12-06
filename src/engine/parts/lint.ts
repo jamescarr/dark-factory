@@ -9,6 +9,7 @@ export const lint = partRow({
   role: 'gate',
   icon: 'lint',
   says: 'Checks a change for upkeep problems, quickly and cheaply.',
+  unlock: 'first deploy',
   ports: passPorts('change', 4, true),
   capacity: 1,
   time: 2,

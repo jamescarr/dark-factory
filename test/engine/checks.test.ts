@@ -12,6 +12,7 @@ import { readings } from '../../src/engine/readings';
 import { ROLL, removes, terms, type RunOf } from '../../src/engine/roll';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { flow } from '../../src/engine/systems/flow';
 
 const DAY = CLOCK.minutesPerDay;
@@ -27,7 +28,7 @@ const send = (run: Run, ...commands: Command[]) => {
 };
 const layout = (name: string) => LAYOUTS.find(l => l.name === name)!.inputs;
 const started = (name: string, seed = 1): Run => {
-  const run = new Run(RULES, seed);
+  const run = openRun(new Run(RULES, seed));
   send(run, ...layout(name));
   return run;
 };
@@ -50,7 +51,7 @@ type Spec = Partial<Record<QualityField, number>>;
  * The deck is off: these tests are about the incidents escaped defects open, not the outside's.
  */
 function shipping(specs: Spec[], parts: string[] = []): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   send(
     run,
     { type: 'deck', dealt: false },
@@ -126,7 +127,7 @@ describe('a postmortem', () => {
 describe('a permanent check', () => {
   /** Fixture 1 makes `count` changes with a correctness fault and sends them to `kind`, part 2. */
   function gated(kind: string, count: number): Run {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'place', kind: 'fixture', x: 0, y: 0 },
@@ -251,7 +252,7 @@ describe('a false positive', () => {
       precision: 0.5,
     });
     const rules = makeRules({ parts: [RULES.parts.get('fixture')!, RULES.parts.get('worker mid')!, gate], systems: [flow], acts: [] });
-    const run = new Run(rules, 1);
+    const run = openRun(new Run(rules, 1));
     send(
       run,
       { type: 'place', kind: 'fixture', x: 0, y: 0 },
@@ -373,7 +374,7 @@ describe('removing a check', () => {
   });
 
   test('a gate on another lens still catches a change that removed the first check', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'place', kind: 'fixture', x: 0, y: 0 },

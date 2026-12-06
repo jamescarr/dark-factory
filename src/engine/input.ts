@@ -7,6 +7,7 @@ import { addTap, addWire, newStation, removeStation, removeTap, removeWire, setC
 import { enqueue } from './hand';
 import type { Datum } from './log';
 import { PRICE } from './market';
+import { whyLocked } from './milestone';
 import { fits } from './part';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { isTank, type TankName } from './tank';
@@ -70,7 +71,12 @@ export interface DeckSwitch {
   readonly dealt: boolean;
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch;
+/** Unlocks every part, whatever the milestones. Once open, a run stays open; an `open` on an open run is accepted and changes nothing. */
+export interface Open {
+  readonly type: 'open';
+}
+
+export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch | Open;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -85,7 +91,7 @@ export function apply(world: World, command: Command): boolean {
     case 'place': {
       const { kind, x, y } = command;
       const row = world.rules.parts.get(kind);
-      if (!row || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+      if (!row || !Number.isFinite(x) || !Number.isFinite(y) || whyLocked(world, row) !== null) return false;
       const id = world.nextPartId++;
       world.parts.set(id, { id, kind, x, y });
       world.stations.set(id, newStation(row, world.t));
@@ -149,6 +155,12 @@ export function apply(world: World, command: Command): boolean {
       return fund(world, command.tank, command.amount);
     case 'raise':
       return raiseRound(world);
+    case 'open':
+      if (!world.unlocks.open) {
+        world.unlocks.open = true;
+        emit(world, 'open', {});
+      }
+      return true;
     case 'deck':
       if (world.outside.dealt === command.dealt) return false;
       world.outside.dealt = command.dealt;
@@ -230,6 +242,8 @@ export function parseCommand(value: unknown): Command | null {
       return { type: 'raise' };
     case 'deck':
       return typeof value.dealt === 'boolean' ? { type: 'deck', dealt: value.dealt } : null;
+    case 'open':
+      return { type: 'open' };
     default:
       return null;
   }

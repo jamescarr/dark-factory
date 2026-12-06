@@ -12,6 +12,7 @@ import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { SYSTEMS } from '../../src/engine/systems';
 import { deckOf } from '../../src/engine/systems/deck';
 import { outsideOf } from '../../src/engine/systems/outside';
@@ -41,7 +42,7 @@ function rulesOf(effect: EffectRow, kind = 'test event') {
 
 /** Builds the board, runs until the first event lands, then switches the deck off so exactly one lands. Returns the run and the minute it landed. */
 function landOnce(effect: EffectRow, board: readonly Command[]): { run: Run; landed: number } {
-  const run = new Run(rulesOf(effect), 1);
+  const run = openRun(new Run(rulesOf(effect), 1));
   send(run, ...board);
   while (events(run, 'outside').length === 0) run.step();
   const landed = events(run, 'outside')[0]!.t;
@@ -82,7 +83,7 @@ describe('the deck lands as incidents', () => {
 
   test('turning the deck off leaves the run otherwise as it was before the first landing', () => {
     const at = (deck: boolean) => {
-      const run = new Run(RULES, 1);
+      const run = openRun(new Run(RULES, 1));
       if (!deck) send(run, { type: 'deck', dealt: false });
       runTo(run, 15 * DAY);
       return run.world.log.events.filter(e => e.kind !== 'deck').length;
@@ -91,7 +92,7 @@ describe('the deck lands as incidents', () => {
   });
 
   test('the deck switch is refused when it changes nothing, parses, and replays from a save', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     expect(run.submit({ type: 'deck', dealt: true })).toBe(false);
     expect(run.submit({ type: 'deck', dealt: false })).toBe(true);
     expect(run.submit({ type: 'deck', dealt: false })).toBe(false);
@@ -319,7 +320,7 @@ describe('every kind of the deck moves a summary line', () => {
           systems: SYSTEMS.map(s => (s.name === 'deck' ? deckOf([{ ...row, perDay: 1 }]) : s.name === 'outside' ? outsideOf([row]) : s)),
           acts: ACTS,
         });
-        const run = new Run(rules, 1);
+        const run = openRun(new Run(rules, 1));
         send(run, ...board);
         if (!dealt) send(run, { type: 'deck', dealt: false });
         runTo(run, 6 * DAY);

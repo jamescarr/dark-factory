@@ -6,6 +6,7 @@ export const review = partRow({
   role: 'gate',
   icon: 'review',
   says: 'A model reads a change for fit and upkeep, and reports it vaguely.',
+  unlock: 'first incident',
   ports: passPorts('change', 4, true),
   capacity: 2,
   time: 10,

@@ -6,6 +6,7 @@ export const merge = partRow({
   role: 'gate',
   icon: 'merge',
   says: 'Merges the changes that reach it.',
+  unlock: 'first deploy',
   ports: passPorts('change', 4, false),
   capacity: 1,
   time: 2,
