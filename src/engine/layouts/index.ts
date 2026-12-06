@@ -37,6 +37,7 @@ import { liveResponderWrite } from './live-responder-write';
 import { liveTwin } from './live-twin';
 import { loop } from './loop';
 import { loopEvaluator } from './loop-evaluator';
+import { loopGardened } from './loop-gardened';
 import { loopHoldout } from './loop-holdout';
 import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
@@ -103,6 +104,7 @@ export const LAYOUTS: readonly Layout[] = [
   liveTwin,
   loop,
   loopEvaluator,
+  loopGardened,
   loopHoldout,
   loopProtected,
   loopStrictLargeTanks,
