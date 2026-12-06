@@ -2,7 +2,9 @@
  * Reputation: what the market thinks of the product's uptime, in [0, 1], starting full. It builds
  * slowly while production is up and drops fast with every minute it is down, as `down` reads it:
  * inside a scripted outage or while an incident is not yet mitigated, by the share of the users it harms. A day settles at its last
- * minute and is announced as a `reputation` event whenever it moved. The funnel's retention step
+ * minute and is announced as a `reputation` event whenever it moved. A month of marketing work that
+ * did the brand harm (a `marketing` event with `op: 'misstep'`) takes `misstepFall` off at once and is
+ * announced the same way. The funnel's retention step
  * hears the event and lets it bite only after a lag; see `systems/market.ts`.
  *
  * Placeholder numbers until the balance bullet.
@@ -17,6 +19,8 @@ export const REPUTATION = {
   risePerDay: 0.005,
   /** Lost over a whole day of outage; twenty times what a day of uptime earns. */
   fallPerDay: 0.1,
+  /** Lost the minute a month of marketing work does the brand harm. */
+  misstepFall: 0.15,
 };
 
 export type ReputationTuning = typeof REPUTATION;
@@ -34,6 +38,17 @@ export function reputationOf(tuning: ReputationTuning = REPUTATION): System<Stan
     name: 'reputation',
     tuning,
     init: () => ({ value: 1, today: 0, total: 0 }),
+    on(world, state, event) {
+      switch (event.kind) {
+        case 'marketing': {
+          if (event.data.op !== 'misstep') return;
+          const value = Math.max(0, state.value - tuning.misstepFall);
+          if (value === state.value) return;
+          state.value = value;
+          emit(world, 'reputation', { value, outage: 0 });
+        }
+      }
+    },
     tick(world, state) {
       // A canary that fails harms only the users it reached: a share of a minute.
       const harm = outage(world);

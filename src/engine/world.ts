@@ -8,6 +8,7 @@ import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
 import { newUnlocks, type Unlocks } from './milestone';
 import { PRICE } from './market';
+import { newMarketing, type Marketing } from './marketing';
 import { newOutside, type Outside } from './outside';
 import { newProduction, type Production } from './production';
 import type { Rules } from './rules';
@@ -54,6 +55,8 @@ export interface World {
   readonly tanks: Tanks;
   /** What one subscription costs per month; the player's `price` input changes it. */
   price: number;
+  /** What the player spends on marketing a month and the tier that writes it; the player's inputs change them. */
+  readonly marketing: Marketing;
   /** One entry per system, in registry order. */
   readonly state: unknown[];
   /** Why the run ended, or null while it runs. An ended world no longer ticks and refuses inputs. */
@@ -84,6 +87,7 @@ export function newWorld(rules: Rules, seed: number): World {
     money: { cost: 0, revenue: 0, tokens: 0 },
     tanks: newTanks(),
     price: PRICE.value,
+    marketing: newMarketing(),
     state: rules.systems.map(s => s.init()),
     ended: null,
   };
