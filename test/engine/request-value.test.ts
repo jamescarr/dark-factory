@@ -42,7 +42,7 @@ const revenue = (botName: string, seed = 1): number => {
   return Number(lines.find(l => l.startsWith('revenue: '))!.slice('revenue: '.length));
 };
 
-const row = (needs: SegmentRow['needs']): SegmentRow => ({ name: 'seg', size: 100, needs, price: 10, patience: 0.5 });
+const row = (needs: SegmentRow['needs']): SegmentRow => ({ name: 'seg', size: 100, needs, price: 10, patience: 0.5, appetite: 3 });
 const feature = (need: number, fit: number, value?: number): Feature => ({ id: need, need, fit, quality: 1, upkeep: 0, ...(value === undefined ? {} : { value }) });
 
 describe('a feature carries what its request was worth', () => {

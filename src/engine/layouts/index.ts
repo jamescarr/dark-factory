@@ -43,6 +43,7 @@ import { promptDeployGated } from './prompt-deploy-gated';
 import { promptDeployMonitored } from './prompt-deploy-monitored';
 import { routedTiers } from './routed-tiers';
 import { shipFit } from './ship-fit';
+import { shipFlood } from './ship-flood';
 import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
 import { twoStrikes } from './two-strikes';
@@ -94,6 +95,7 @@ export const LAYOUTS: readonly Layout[] = [
   promptDeployMonitored,
   routedTiers,
   shipFit,
+  shipFlood,
   shipMisfit,
   tiers,
   twoStrikes,

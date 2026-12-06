@@ -11,4 +11,5 @@ export const enterprise: SegmentRow = {
   ],
   price: 500,
   patience: 0.1,
+  appetite: 2,
 };

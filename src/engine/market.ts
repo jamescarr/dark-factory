@@ -1,9 +1,10 @@
 /**
  * The market's rows and the arithmetic on them. A segment is a row: how many people it holds, the
- * needs it has with what each is worth to it, the monthly price it bears and its patience for
- * defects. Needs are numbers, `0` to `NEEDS - 1`; which a segment has is hidden and no reading
- * returns it. A feature is what a merged change adds to the product: the need it answers, how well
- * it fits, its quality and what it costs to keep. `systems/market.ts` runs the funnel on these.
+ * needs it has with what each is worth to it, the monthly price it bears, its patience for defects
+ * and its appetite, how many new features it takes up in a month. Needs are numbers, `0` to
+ * `NEEDS - 1`; which a segment has is hidden and no reading returns it. A feature is what a merged
+ * change adds to the product: the need it answers, how well it fits, its quality and what it costs
+ * to keep. `systems/market.ts` runs the funnel on these.
  */
 import type { SettingRow } from './part';
 
@@ -37,6 +38,12 @@ export interface SegmentRow {
   readonly price: number;
   /** How many defects it forgives, in [0, 1]. */
   readonly patience: number;
+  /**
+   * How many new features answering one of its needs it takes up in a month, a whole number of at
+   * least 1. A feature past that waits for the next month and brings the segment no users until it
+   * is taken up, though it costs upkeep from the day it ships.
+   */
+  readonly appetite: number;
 }
 
 export interface Feature {
@@ -47,10 +54,12 @@ export interface Feature {
   /** How well it answers it, in [0, 1]. */
   readonly fit: number;
   /**
-   * What the request it was built from was truly worth, in (0, 1]; absent when it was built from
-   * none. It sets how much of its need the feature answers: a request worth little answers a thin
-   * slice however well it is built, and the slices of the features answering one need add up (see
-   * `BREADTH`). A feature with no value answers its need in full, as well as it fits.
+   * What the request it was built from is worth now, in (0, 1]; absent when it was built from none.
+   * It starts as what the request was truly worth less what waiting cost it, and fades more slowly
+   * once the feature ships. It sets how much of its need the feature answers: a request worth
+   * little answers a thin slice however well it is built, and the slices of the features answering
+   * one need add up (see `BREADTH`). A feature with no value answers its need in full, as well as
+   * it fits.
    */
   readonly value?: number;
   /** In [0, 1]; what is missing is defects. */
@@ -67,6 +76,7 @@ export function checkSegment(row: SegmentRow): void {
   if (!Number.isInteger(row.size) || row.size < 0) bad('size is a whole number of at least 0');
   if (!(row.price > 0) || !Number.isFinite(row.price)) bad('price is above 0');
   if (!(row.patience >= 0 && row.patience <= 1)) bad('patience is in 0 to 1');
+  if (!Number.isInteger(row.appetite) || row.appetite < 1) bad('appetite is a whole number of at least 1');
   const seen = new Set<number>();
   for (const { need, value } of row.needs) {
     if (!Number.isInteger(need) || need < 0 || need >= NEEDS) bad(`need ${need} is a whole number from 0 to ${NEEDS - 1}`);
