@@ -111,7 +111,7 @@ function amountOf(world: World, usage: Usage, measure: Measure): number {
 
 function add(days: Map<number, number>, day: number, amount: number): void {
   days.set(day, (days.get(day) ?? 0) + amount);
-  days.delete(day - WINDOW - 1);
+  for (const old of days.keys()) if (old < day - WINDOW) days.delete(old);
 }
 
 export function scaleOf(rows: readonly ScaleRow[] = SCALE): System<Usage> {
