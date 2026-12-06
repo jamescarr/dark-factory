@@ -4,7 +4,7 @@ import { partRow } from '../part';
  * Watches production, so an incident is found in minutes and not through churn. It cuts detect to a
  * fiftieth, and its `alert` port carries the number of incidents found and still open to whatever is
  * wired to it. It reads the health of production: incidents, outage minutes, failed deploys and
- * reputation.
+ * reputation. It is the quickest and steadiest sensor.
  */
 export const monitoring = partRow({
   kind: 'monitoring',
@@ -16,4 +16,7 @@ export const monitoring = partRow({
   cuts: { detect: 0.02 },
   alerts: true,
   reports: ['health'],
+  lag: 5,
+  noise: 0.02,
+  perUser: 30,
 });

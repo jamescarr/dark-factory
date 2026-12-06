@@ -113,6 +113,12 @@ export interface PartRow {
   readonly responds: boolean;
   /** While placed, the groups of readings the player may see; see `sight.ts`. Reporting changes nothing in the run. */
   readonly reports: readonly Group[];
+  /** Game minutes a reading is old when this sensor shows it: a sensor shows the newest sample at least this old. */
+  readonly lag: number;
+  /** The share of a reading's truth, in [0, 1), that its noise may add or take away. */
+  readonly noise: number;
+  /** Dollars per 1,000 users per month, billed each day to `cloud` while the sensor is placed. */
+  readonly perUser: number;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -150,6 +156,9 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     alerts: false,
     responds: false,
     reports: [],
+    lag: 0,
+    noise: 0,
+    perUser: 0,
     ...spec,
   };
 }
@@ -254,6 +263,10 @@ export function checkRow(row: PartRow): void {
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
+  if (row.role !== 'sensor' && (row.lag !== 0 || row.noise !== 0 || row.perUser !== 0)) bad('only a sensor has a lag, a noise or a per-user bill');
+  if (!(row.lag >= 0) || !Number.isFinite(row.lag)) bad('lag is a number of minutes of at least 0');
+  if (!(row.noise >= 0 && row.noise < 1)) bad('noise is a share of at least 0 and below 1');
+  if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'signal')) bad('a part that responds takes signals');

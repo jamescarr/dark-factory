@@ -5,12 +5,15 @@ import { CLOCK } from '../../src/engine/clock';
 import type { Command } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { checkRow, partRow } from '../../src/engine/part';
+import { makeRules } from '../../src/engine/rules';
+import { sensorsOf } from '../../src/engine/systems/sensors';
+import type { System } from '../../src/engine/system';
 import { PARTS } from '../../src/engine/parts';
 import { play } from '../../src/engine/play';
 import { readings, seenReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { scores, seenScores } from '../../src/engine/scores';
-import { GROUPS, SIGHT, sightOf, type Group } from '../../src/engine/sight';
+import { GROUPS, SIGHT, sensing, sightOf, type Group } from '../../src/engine/sight';
 
 const DAY = CLOCK.minutesPerDay;
 
@@ -171,9 +174,13 @@ describe('a sensor changes nothing in the run', () => {
       for (const [layout, bot] of [['prompt-deploy', 'clicker'], ['live-responder', 'idle']] as const) {
         const bare = runOf(layout, bot, 40);
         const sensed = runOf(layout, bot, 40, [kind]);
-        const keep = (run: Run) => run.world.log.events.filter(e => !EVENTS.includes(e.kind) || (e.kind === 'cost' && e.data.account !== 'rent'));
+        const bill = (e: { kind: string; data: Record<string, unknown> }) => e.kind === 'cost' && e.data.source === 'sensors';
+        const keep = (run: Run) => run.world.log.events.filter(e => !EVENTS.includes(e.kind) || (e.kind === 'cost' && e.data.account !== 'rent' && !bill(e)));
         expect(keep(sensed).length).toBeGreaterThan(0);
         expect(keep(sensed)).toEqual(keep(bare));
+        const billed = sensed.world.log.events.filter(bill);
+        expect(billed.every(e => e.data.account === 'cloud')).toBe(true);
+        expect(billed.reduce((sum, e) => sum + (e.data.amount as number), 0)).toBeCloseTo(readings(sensed.world).find(r => r.key === 'sensor cost')!.value as number, 6);
         const rent = (run: Run) => run.world.log.events.filter(e => e.kind === 'cost' && e.data.account === 'rent').reduce((sum, e) => sum + (e.data.amount as number), 0);
         expect(rent(sensed) - rent(bare)).toBeCloseTo((RULES.parts.get(kind)!.rent * 40) / CLOCK.daysPerMonth, 6);
       }
@@ -250,5 +257,159 @@ describe('sensor rows', () => {
   test('monitoring keeps cutting the detect stage', () => {
     expect(RULES.parts.get('monitoring')!.cuts.detect).toBeLessThan(1);
     for (const kind of ['metrics', 'analytics', 'cost meter']) expect(RULES.parts.get(kind)!.cuts).toEqual({});
+  });
+});
+
+describe('lag, noise and a bill', () => {
+  const sensor = (kind: string, spec: { lag?: number; noise?: number; perUser?: number } = {}) =>
+    partRow({ kind, role: 'sensor', reports: ['delivery'], ...spec });
+  /** A system whose number is the minute it is read at, so a sample says exactly when it was taken, and a text reading beside it. */
+  const clock: System = {
+    name: 'clock',
+    init: () => null,
+    readings: world => [{ key: 'deploys', value: world.t }, { key: 'tiers', value: 'cheap' }],
+  };
+  const RULES_OF = (...rows: ReturnType<typeof sensor>[]) => makeRules({ parts: rows, systems: [clock, sensorsOf()], acts: [] });
+  const started = (rules: ReturnType<typeof RULES_OF>, kinds: readonly string[], seed = 1): Run => {
+    const run = new Run(rules, seed);
+    kinds.forEach((kind, i) => expect(run.submit({ type: 'place', kind, x: 240 * i, y: 0 })).toBe(true));
+    return run;
+  };
+  const until = (run: Run, t: number) => {
+    while (run.world.t < t) run.step();
+  };
+  const deploys = (run: Run) => seenReadings(run.world).find(r => r.key === 'deploys');
+
+  test('a number is the newest sample at least `lag` old, and says how old it is', () => {
+    const run = started(RULES_OF(sensor('exact', { lag: 100 })), ['exact']);
+    until(run, 99);
+    expect(deploys(run)).toBeUndefined();
+    for (const t of [100, 101, 129, 130, 777, 2000]) {
+      until(run, t);
+      const seen = deploys(run)!;
+      expect(seen.age).toBeGreaterThanOrEqual(100);
+      expect(seen.age).toBeLessThan(130);
+      expect(seen.value).toBe(run.world.t - seen.age!);
+      expect(seen.noise).toBe(0);
+    }
+  });
+
+  test('a text reading passes through as it is, with no age', () => {
+    const run = started(RULES_OF(sensor('exact', { lag: 100 })), ['exact']);
+    until(run, 5);
+    expect(seenReadings(run.world).find(r => r.key === 'tiers')).toEqual({ key: 'tiers', value: 'cheap' });
+  });
+
+  test('noise stays within its share of the truth, is the same each time it is read, and follows the seed', () => {
+    const rules = RULES_OF(sensor('rough', { lag: 60, noise: 0.2 }));
+    const one = started(rules, ['rough'], 1);
+    const other = started(rules, ['rough'], 2);
+    let strayed = 0;
+    let differs = 0;
+    for (let t = 200; t <= 3000; t += 37) {
+      until(one, t);
+      until(other, t);
+      const seen = deploys(one)!;
+      const truth = one.world.t - seen.age!;
+      expect(Math.abs((seen.value as number) - truth)).toBeLessThanOrEqual(0.2 * truth + 0.5);
+      expect(seen.noise).toBe(0.2);
+      expect(deploys(one)).toEqual(seen);
+      if (seen.value !== truth) strayed += 1;
+      if (deploys(other)!.value !== seen.value) differs += 1;
+    }
+    expect(strayed).toBeGreaterThan(10);
+    expect(differs).toBeGreaterThan(10);
+  });
+
+  test('two sensors on one group give the smaller lag and the smaller noise, and removing one gives the other back', () => {
+    const run = started(RULES_OF(sensor('slow', { lag: 100, noise: 0.2 }), sensor('quick', { lag: 40, noise: 0.05 })), ['slow', 'quick']);
+    until(run, 500);
+    expect(sensing(run.world).get('delivery')).toEqual({ lag: 40, noise: 0.05 });
+    let seen = deploys(run)!;
+    expect(seen.age).toBeGreaterThanOrEqual(40);
+    expect(seen.age).toBeLessThan(70);
+    expect(seen.noise).toBe(0.05);
+    expect(run.submit({ type: 'remove', id: 2 })).toBe(true);
+    seen = deploys(run)!;
+    expect(seen.age).toBeGreaterThanOrEqual(100);
+    expect(seen.noise).toBe(0.2);
+  });
+
+  test('a sensor placed later never sees what came before it', () => {
+    const run = started(RULES_OF(sensor('late', { lag: 60 })), []);
+    until(run, 500);
+    expect(run.submit({ type: 'place', kind: 'late', x: 0, y: 0 })).toBe(true);
+    until(run, 540);
+    expect(deploys(run)).toBeUndefined();
+    until(run, 700);
+    expect(deploys(run)!.value as number).toBeGreaterThanOrEqual(500);
+  });
+
+  test('removing the sensor removes its numbers at once, and a sensor placed again starts empty', () => {
+    const run = started(RULES_OF(sensor('exact', { lag: 10 })), ['exact']);
+    until(run, 300);
+    expect(deploys(run)).toBeDefined();
+    expect(run.submit({ type: 'remove', id: 1 })).toBe(true);
+    expect(seenReadings(run.world).find(r => r.key === 'tiers')).toBeUndefined();
+    expect(deploys(run)).toBeUndefined();
+    until(run, 600);
+    expect(run.submit({ type: 'place', kind: 'exact', x: 0, y: 0 })).toBe(true);
+    expect(deploys(run)).toBeUndefined();
+  });
+
+  test('a sensor bills a share of the month for each thousand users, each day, to cloud', () => {
+    const run = started(RULES_OF(sensor('metered', { perUser: 1000 }), sensor('free')), ['metered', 'free']);
+    expect(run.submit({ type: 'traffic', users: 3000 })).toBe(true);
+    until(run, 3 * DAY);
+    const bills = run.world.log.events.filter(e => e.kind === 'cost' && e.data.source === 'sensors');
+    expect(bills.map(e => [e.t, e.data.account])).toEqual([[0, 'cloud'], [DAY, 'cloud'], [2 * DAY, 'cloud']]);
+    for (const bill of bills) expect(bill.data.amount).toBeCloseTo(100, 9);
+    expect(readings(run.world).find(r => r.key === 'sensor cost')!.value).toBeCloseTo(300, 9);
+  });
+
+  test('with no users there is no bill, and a sensor that only reports bills nothing', () => {
+    const run = started(RULES_OF(sensor('metered', { perUser: 1000 })), ['metered']);
+    until(run, 2 * DAY);
+    expect(run.world.log.events.some(e => e.kind === 'cost' && e.data.source === 'sensors')).toBe(false);
+    expect(readings(run.world).find(r => r.key === 'sensor cost')!.value).toBe(0);
+  });
+
+  test('a world with no sensors system shows a reported group as it is', () => {
+    const run = new Run(makeRules({ parts: [sensor('exact', { lag: 100, noise: 0.5 })], systems: [clock], acts: [] }), 1);
+    expect(run.submit({ type: 'place', kind: 'exact', x: 0, y: 0 })).toBe(true);
+    until(run, 50);
+    expect(deploys(run)).toEqual({ key: 'deploys', value: 50 });
+  });
+
+  test('a row says a lag, a noise below 1 and a bill, and only a sensor may', () => {
+    const row = (spec: Parameters<typeof partRow>[0]) => partRow(spec);
+    expect(() => checkRow(row({ kind: 'x', role: 'sensor', lag: -1 }))).toThrow('lag');
+    expect(() => checkRow(row({ kind: 'x', role: 'sensor', noise: 1 }))).toThrow('noise');
+    expect(() => checkRow(row({ kind: 'x', role: 'sensor', perUser: -1 }))).toThrow('perUser');
+    expect(() => checkRow(row({ kind: 'x', role: 'gate', lag: 5 }))).toThrow('only a sensor');
+    expect(() => checkRow(row({ kind: 'x', role: 'sensor', lag: 5, noise: 0.5, perUser: 3 }))).not.toThrow();
+  });
+
+  test('every sensor in the catalog reads late, roughly and for a price', () => {
+    for (const part of PARTS) {
+      if (part.role !== 'sensor') continue;
+      expect(part.lag).toBeGreaterThan(0);
+      expect(part.noise).toBeGreaterThan(0);
+      expect(part.perUser).toBeGreaterThan(0);
+    }
+  });
+
+  test('live-instrumented plays as live plays and costs more; its numbers lag the truth', () => {
+    const lines = (layout: string, seen = false) => play(RULES, { layout: layoutOf(layout), bot: botOf('idle'), days: 60, seed: 1, seen }).lines;
+    const value = (all: readonly string[], key: string) => Number(all.find(l => l.startsWith(`${key}: `))!.split(': ')[1]);
+    const live = lines('live');
+    const wired = lines('live-instrumented');
+    for (const key of ['merged', 'deploys', 'incidents']) expect(value(wired, key)).toBe(value(live, key));
+    expect(value(wired, 'cost')).toBeGreaterThan(value(live, 'cost'));
+    expect(value(wired, 'sensor cost')).toBeGreaterThan(0);
+    expect(value(live, 'sensor cost')).toBe(0);
+    const seen = lines('live-instrumented', true);
+    expect(value(seen, 'merged')).toBeLessThanOrEqual(Math.ceil(value(wired, 'merged') * 1.05));
+    expect(wired.at(-1)).toBe('replay: match');
   });
 });

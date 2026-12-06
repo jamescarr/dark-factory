@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { BOTS } from '../../src/engine/bots';
-import { RULES } from '../../src/engine/catalog';
+import { RULES } from './unsensed';
 import { CLOCK } from '../../src/engine/clock';
 import { INCIDENT, fireChance } from '../../src/engine/incident';
 import { parseCommand, type Command } from '../../src/engine/input';
