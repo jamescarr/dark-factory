@@ -39,6 +39,8 @@ export interface Incident {
   readonly crash: Crash | null;
   /** The kind of outside event that opened it; null for a defect that fired or a deploy that crashed. */
   readonly outside: string | null;
+  /** The part whose work caused it; null for any incident nobody's work caused. */
+  readonly agent: number | null;
   /** The minute it opened. */
   readonly opened: number;
   /** An index into `STAGES`: the stage it is in now. */
