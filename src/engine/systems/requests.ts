@@ -12,7 +12,7 @@
 import { CLOCK, dayOf } from '../clock';
 import { draw, drawKey } from '../draw';
 import { trafficOf } from '../incident';
-import { backlog, fileRequest, loudWantedOf, needOf, REQUEST, valueOf, wantedOf, type Filing, type RequestSpec } from '../request';
+import { backlog, collectedClarityOf, fileRequest, loudWantedOf, needOf, REQUEST, valueOf, wantedOf, type Filing, type RequestSpec } from '../request';
 import type { CollectsRow, PartRow } from '../part';
 import type { System } from '../system';
 import type { World } from '../world';
@@ -52,7 +52,7 @@ function collect(world: World, state: Requests, id: number, line: number[], shar
     const first = state.originals.length > 0 && draw(seed, DUPLICATE, request) < shares.duplicates;
     if (first) {
       const of = state.originals[Math.floor(draw(seed, ORIGINAL, request) * state.originals.length)]!;
-      const spec = { kind: of.kind, source: sourceOf(world, id), wanted: wantedOf(seed, request, of.wanted), arrived, value: of.value, repeats: of.id, bug: of.bug, injected: false, ...(of.need === undefined ? {} : { need: of.need }) };
+      const spec = { kind: of.kind, source: sourceOf(world, id), wanted: wantedOf(seed, request, of.wanted), arrived, value: of.value, clarity: collectedClarityOf(seed, request), repeats: of.id, bug: of.bug, injected: false, ...(of.need === undefined ? {} : { need: of.need }) };
       return { spec, loud: false };
     }
     const loud = draw(seed, LOUD, request) < shares.loud;
@@ -62,7 +62,7 @@ function collect(world: World, state: Requests, id: number, line: number[], shar
     const value = loud ? Math.round(drawn * REQUEST.loudValue * 100) / 100 : drawn;
     const wanted = loud ? loudWantedOf(seed, request) : wantedOf(seed, request, value);
     const injected = draw(seed, INJECTED, request) < shares.injected;
-    const spec = { kind: 'feature' as const, source: sourceOf(world, id), wanted, arrived, value, bug, injected, ...(need === undefined ? {} : { need }) };
+    const spec = { kind: 'feature' as const, source: sourceOf(world, id), wanted, arrived, value, clarity: collectedClarityOf(seed, request), bug, injected, ...(need === undefined ? {} : { need }) };
     return { spec, loud };
   };
   const filed = fileRequest(world, make, line);
