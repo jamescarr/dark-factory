@@ -96,9 +96,9 @@ describe("the run's scores", () => {
     act(run, 'sell', { amount: 100 });
     act(run, 'spend', { account: 'cloud', amount: 300 });
     runTo(run, 5 * DAY);
-    // Cash 99800 over a net burn of 200 a month.
-    expect(score(run)['months of runway']).toBe(499);
-    expect(read(run).runway).toBe(499);
+    // Cash 99800 over a net burn of 200 in five days, which is 1200 over 30.
+    expect(score(run)['months of runway']).toBe(83.2);
+    expect(read(run).runway).toBe(83.2);
   });
 
   test('months of runway reads none without a ledger', () => {

@@ -164,7 +164,7 @@ Every part has rent. Rent is the carrying cost of a tool.
 
 Infrastructure scales with users, in steps.
 
-Fixed overhead bills every month, whatever the player does.
+Fixed overhead bills every day, a thirtieth of the month's, whatever the player does.
 
 Support, compliance, and marketing costs arrive with scale.
 
