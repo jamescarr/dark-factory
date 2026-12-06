@@ -25,7 +25,7 @@ function take(run: Run, act: string, part: number | null = null): OfferReading {
 describe('the offers the queue panel takes its verbs from', () => {
   test('from an empty board the offers alone ship one change, each naming what it acts on', () => {
     const run = openRun(new Run(RULES, 1));
-    expect(offers(run).map(o => o.act)).toEqual(['write ticket']);
+    expect(offers(run).map(o => o.act)).toEqual(['add idea', 'write ticket']);
     expect(run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 })).toBe(true);
 
     expect(take(run, 'write ticket').args).toEqual({});

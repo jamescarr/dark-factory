@@ -71,6 +71,8 @@ export const REASONS = {
   noChangeHeld: 'no change is held',
   notAChange: 'the item is not a change',
   notATicket: 'the item is not a ticket',
+  notARequest: 'the item is not a request',
+  noSuchWorkKind: 'that kind of work does not exist',
   changeMerged: 'the change is already merged',
   changeNotFailed: 'the change has not failed on its current attempt',
   noChangeFailed: 'no held change has failed',
@@ -92,6 +94,9 @@ export const REASONS = {
   incidentUnfound: 'the incident has not been found yet',
   incidentWorked: 'a part is working the stage of the incident',
   noIncident: 'no incident is open',
+  noFeatureNamed: 'no feature was named',
+  notAFeature: 'that feature is not in the product',
+  noFeatures: 'no feature is in the product',
   incidentsBusy: 'every open incident is unfound or worked by a part',
   // Used by acts that name no more than they need to.
   notGivenWhatItNeeds: 'the act was not given what it needs',
