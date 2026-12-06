@@ -25,9 +25,11 @@ import { promptDeploy } from './prompt-deploy';
 import { promptDeployBluegreen } from './prompt-deploy-bluegreen';
 import { promptDeployGated } from './prompt-deploy-gated';
 import { promptDeployMonitored } from './prompt-deploy-monitored';
+import { routedTiers } from './routed-tiers';
 import { shipFit } from './ship-fit';
 import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
+import { twoStrikes } from './two-strikes';
 import { unwired } from './unwired';
 
 export const LAYOUTS: readonly Layout[] = [
@@ -56,8 +58,10 @@ export const LAYOUTS: readonly Layout[] = [
   promptDeployBluegreen,
   promptDeployGated,
   promptDeployMonitored,
+  routedTiers,
   shipFit,
   shipMisfit,
   tiers,
+  twoStrikes,
   unwired,
 ];
