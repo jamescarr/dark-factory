@@ -22,6 +22,10 @@
  * takes a request wired to it and works it as a small ticket; an injected one makes an injected
  * change, which a run may steer (see `injection.ts`).
  *
+ * A run that finishes while other runs are in work may conflict with them, at a chance that rises with the
+ * square of how many and falls with the modules of the codebase; the change it makes then carries a correctness
+ * defect, and a part that sees conflicts is sure to catch it (see `conflict.ts`, `run`, `sureOf`).
+ *
  * A part that plans splits each large ticket it finishes into child tickets that share a plan, and a
  * part that joins holds the changes of a plan until every piece has come (see `plan.ts`, `split`, `gather`).
  *
@@ -54,6 +58,7 @@
  */
 import { lifted } from '../advice';
 import { byMonth, monthOf, stamp } from '../clock';
+import { clashes, CONFLICT, crowding } from '../conflict';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
 import { move, priceOf, stopped } from '../gateway';
@@ -127,16 +132,17 @@ interface Tally {
  * The run: the item that worked in a part with a model comes out as a change whose quality fields
  * are rolled. A ticket becomes a change with the same id on attempt 1; a change worked again is a
  * reroll on the next attempt, helped by the failure report on the attempt before it. The `run`
- * event carries everything the roll was keyed, capped and lifted by.
+ * event carries everything the roll was keyed, capped and lifted by. `crowd` is the chance, fixed at the
+ * start of the tick, that a run conflicts with the others in work (see `conflict.ts`).
  */
-function run(world: World, id: number, model: ModelRow, entry: Station['work'][number]): void {
+function run(world: World, id: number, model: ModelRow, entry: Station['work'][number], crowd: number): void {
   const item = world.items.get(entry.item);
   if (!item || item.type === 'release') return;
   // A worker that takes a request runs it as a ticket, as clear as the request is.
   const taken = item.type === 'request' ? ticketFrom(world.seed, item) : item;
   const prior = taken.type === 'change' ? taken : null;
   const attempt = prior ? prior.attempt + 1 : 1;
-  const { difficulty, need, size, kind, clarity: spec } = taken;
+  const { difficulty, need, size, kind, modules, clarity: spec } = taken;
   const report = prior ? prior.report : null;
   const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, burden: entry.burden, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
@@ -150,7 +156,10 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const mixed = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
   // Every piece of a wrong plan carries its fault in its fit.
   const { plan } = taken;
-  const quality = plan?.flawed ? { ...mixed, fit: Math.min(mixed.fit, PLAN.misfit) } : mixed;
+  const fitted = plan?.flawed ? { ...mixed, fit: Math.min(mixed.fit, PLAN.misfit) } : mixed;
+  // A run that collides with the others in work leaves the change with a correctness defect; a rework that left the change as it was keeps what it had.
+  const clash = removing ? prior.conflict === true : clashes(world.seed, taken.id, attempt, crowd);
+  const quality = clash ? { ...fitted, correctness: Math.min(fitted.correctness, CONFLICT.correctness) } : fitted;
   const change = newChange(taken.id, quality, difficulty, size, spec, kind, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
   if (planted) change.planted = planted;
@@ -160,6 +169,8 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     if (steers(world.seed, item.id, attempt)) change.steered = id;
   }
   if (plan) change.plan = plan;
+  if (modules !== undefined) change.modules = modules;
+  if (clash) change.conflict = true;
   // A gardener's change stays its own through every rework.
   if (item.type !== 'request' && item.gardened) change.gardened = true;
   world.items.set(taken.id, change);
@@ -177,6 +188,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     planted: plant?.field ?? '',
   };
   if (removing) data.removed = true;
+  if (clash) data.conflict = true;
   if (plan) {
     data.plan = plan.id;
     if (plan.flawed) data.misplanned = true;
@@ -225,6 +237,8 @@ function split(world: World, id: number, station: Station, entry: Station['work'
       clarity: ticket.clarity,
       kind: ticket.kind,
       plan,
+      // The modules the plan's work adds are added once, by its first piece.
+      ...(piece === 0 && ticket.modules !== undefined ? { modules: ticket.modules } : {}),
       ...(ticket.need === undefined ? {} : { need: ticket.need }),
       ...(ticket.injected ? { injected: true } : {}),
     });
@@ -291,12 +305,18 @@ function turnAway(world: World, id: number, station: Station, request: Request):
 
 /**
  * What a look is sure to see in `change`: a class with a permanent check for a part that runs them,
- * and the defect the outside planted for a part that runs against copies of the outside services.
+ * the defect the outside planted for a part that runs against copies of the outside services, and the
+ * correctness defect of a conflict for a part that sees conflicts.
  */
 function sureOf(world: World, row: Station['row'], change: Change): ReadonlySet<QualityField> | undefined {
   const permanent = row.perCheck ? world.permanent : undefined;
-  if (!row.seesPlanted || !change.planted) return permanent;
-  return new Set([...(permanent ?? []), change.planted.field]);
+  const planted = row.seesPlanted ? change.planted : undefined;
+  const clash = row.seesConflicts && change.conflict === true;
+  if (!planted && !clash) return permanent;
+  const sure = new Set<QualityField>(permanent);
+  if (planted) sure.add(planted.field);
+  if (clash) sure.add('correctness');
+  return sure;
 }
 
 /** The catch rates a part looks with now: its row's and its scenarios', worn by the checks removed from its lens. */
@@ -337,6 +357,8 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
     falsePositive: seen.falsePositive,
   };
   if (removing) data.blocked = true;
+  // The first gate to name the correctness defect of a conflicting change caught the conflict.
+  if (change.conflict && seen.fields.includes('correctness') && !before?.fields.includes('correctness')) data.conflict = true;
   for (const field of QUALITY) data[field] = named.has(field);
   emit(world, 'item', data);
   return true;
@@ -377,6 +399,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
       precision: change.report!.precision,
       falsePositive: seen.falsePositive,
     };
+    if (change.conflict && seen.fields.includes('correctness')) data.conflict = true;
     for (const field of QUALITY) data[field] = named.has(field);
     emit(world, 'item', data);
     emit(world, 'item', { op: 'out', id: change.id, part: id, port: 'failed' });
@@ -430,7 +453,7 @@ function escape(world: World, tally: Tally, t: number, id: number): void {
   if (defects === 0) tally.good += 1;
 }
 
-function finish(world: World, id: number, station: Station, tally: Tally): void {
+function finish(world: World, id: number, station: Station, tally: Tally, crowd: number): void {
   const { work, row } = station;
   for (let i = 0; i < work.length; ) {
     const entry = work[i]!;
@@ -448,7 +471,7 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     if (row.refines) refine(world, id, station, entry);
     else if (row.plans) {
       if (split(world, id, station, entry)) continue;
-    } else if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry);
+    } else if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry, crowd);
     const item = world.items.get(entry.item);
     if (item?.type === 'release' && row.lens !== null && station.outlets.has('failed')) {
       inspect(world, id, station, item, tally);
@@ -541,14 +564,16 @@ function scripted(type: ScriptedType, settings: Readonly<Record<string, number>>
   const size = SIZES[settings.size!]!;
   const kind = KINDS[settings.kind!]!;
   const answers = settings.need! >= 0 ? { need: settings.need! } : {};
+  // Only debt work splits the codebase.
+  const splits = kind === DEBT && settings.modules! > 0 ? { modules: settings.modules! } : {};
   // Work a layout feeds in was written whole.
   const clarity = FULL_CLARITY;
   switch (type) {
     case 'ticket':
-      return { type, difficulty, size, clarity, kind, ...answers };
+      return { type, difficulty, size, clarity, kind, ...splits, ...answers };
     case 'change': {
       const quality = Object.fromEntries(QUALITY.map(field => [field, settings[field]!])) as unknown as Quality;
-      return { type, difficulty, size, clarity, kind, quality, ...answers };
+      return { type, difficulty, size, clarity, kind, quality, ...splits, ...answers };
     }
     case 'release':
       return { type };
@@ -710,10 +735,11 @@ export const flow: System<Tally> = {
   tick(world, tally) {
     refill(world);
     for (const station of world.stations.values()) move(world, station);
+    const crowd = crowding(world);
     for (const [id, station] of world.stations) {
       // A halted part's work waits where it is: its clock does not run.
       if (stopped(world, station)) for (const entry of station.work) entry.until += 1;
-      else finish(world, id, station, tally);
+      else finish(world, id, station, tally, crowd);
     }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {

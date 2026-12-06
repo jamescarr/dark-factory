@@ -80,6 +80,8 @@ export const REASONS = {
   noQuestionAbout: 'no question about that item waits for the player',
   requestsClear: 'every held request is already clear',
   noSuchWorkKind: 'that kind of work does not exist',
+  noSuchModules: 'that number of modules does not exist',
+  modulesNeedDebt: 'only debt work adds modules',
   changeMerged: 'the change is already merged',
   changeNotFailed: 'the change has not failed on its current attempt',
   noChangeFailed: 'no held change has failed',

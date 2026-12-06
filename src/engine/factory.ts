@@ -367,12 +367,15 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
     data.size = spec.size;
     data.clarity = spec.clarity;
     data.kind = spec.kind;
+    if (spec.modules !== undefined) data.modules = spec.modules;
     if (spec.need !== undefined) data.need = spec.need;
     if (spec.type === 'ticket' && spec.plan) data.plan = spec.plan.id;
     if (spec.type === 'ticket' && spec.gardened) data.gardened = true;
   }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need));
+    const change = newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need);
+    if (spec.modules !== undefined) change.modules = spec.modules;
+    world.items.set(id, change);
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else if (spec.type === 'release') {
     world.items.set(id, { id, type: 'release', changes: [] });
