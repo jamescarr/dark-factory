@@ -13,6 +13,7 @@ const REVEALS: Readonly<Record<Group, string>> = {
   delivery: 'deploys, lead times, change failure rate, time to restore, merged and caught changes',
   market: 'users, signups, subscribers, churn, revenue and features',
   spend: 'cost, burn, runway, credits and tanks',
+  suite: 'what each kind of gate really catches',
 };
 
 /** A row that can report: a sensor. */

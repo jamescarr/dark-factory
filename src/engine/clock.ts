@@ -19,3 +19,9 @@ export function minuteOfDay(t: number): number {
 export function monthOf(t: number): number {
   return Math.floor(dayOf(t) / CLOCK.daysPerMonth);
 }
+
+/** One count for every month begun, oldest first; `none` before the first minute has run. */
+export function byMonth(t: number, months: readonly number[]): string {
+  if (t === 0) return 'none';
+  return Array.from({ length: monthOf(t - 1) + 1 }, (_, month) => months[month] ?? 0).join(', ');
+}

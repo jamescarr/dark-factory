@@ -3,8 +3,10 @@
  * writes down the truth of every number in each group a placed sensor reports; `seenReadings` later
  * shows the newest sample that is at least the sensor's lag old, with the sensor's noise on it. A
  * group nobody reports keeps no samples, so a sensor placed now never sees the past. Each day
- * every placed sensor bills `perUser` dollars for each 1,000 users the factory serves, a thirtieth
- * of the month's, to the `cloud` account. Sampling only reads; no draw is made here.
+ * every placed sensor bills `perUser` dollars for each 1,000 users the factory serves, and `perGate`
+ * dollars for each gate with a lens placed, a thirtieth of the month's, to the `cloud` and the
+ * `ci` account.
+ * Sampling only reads; no draw is made here.
  *
  * Placeholder numbers until the balance bullet.
  */
@@ -29,12 +31,20 @@ export function sensorsOf(tuning: typeof SENSORS = SENSORS): System<SensorState>
     tick(world, state) {
       if (minuteOfDay(world.t) === 0) {
         const users = trafficOf(world);
+        let gates = 0;
+        for (const station of world.stations.values()) if (station.row.role === 'gate' && station.row.lens !== null) gates += 1;
         for (const station of world.stations.values()) {
           if (world.ended !== null) return;
-          if (station.row.perUser <= 0 || users <= 0) continue;
-          const amount = (station.row.perUser * users) / 1000 / CLOCK.daysPerMonth;
-          cost(world, 'cloud', amount, 'sensors');
-          state.billed += amount;
+          if (station.row.perUser > 0 && users > 0) {
+            const amount = (station.row.perUser * users) / 1000 / CLOCK.daysPerMonth;
+            cost(world, 'cloud', amount, 'sensors');
+            state.billed += amount;
+          }
+          if (station.row.perGate > 0 && gates > 0) {
+            const amount = (station.row.perGate * gates) / CLOCK.daysPerMonth;
+            cost(world, 'ci', amount, 'sensors');
+            state.billed += amount;
+          }
         }
       }
       if (world.t % tuning.step !== 0) return;

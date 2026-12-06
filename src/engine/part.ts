@@ -138,6 +138,8 @@ export interface PartRow {
   readonly noise: number;
   /** Dollars per 1,000 users per month, billed each day to `cloud` while the sensor is placed. */
   readonly perUser: number;
+  /** Dollars per month for each gate with a lens placed, billed each day to `ci` while the sensor is placed. */
+  readonly perGate: number;
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
   /** While placed, runs on a worker whose provider is out go on at another provider, and runs from an unchanged template bill less. */
@@ -193,6 +195,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     lag: 0,
     noise: 0,
     perUser: 0,
+    perGate: 0,
     compares: false,
     gateway: null,
     gauges: false,
@@ -322,10 +325,11 @@ export function checkRow(row: PartRow): void {
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
-  if (row.role !== 'sensor' && (row.lag !== 0 || row.noise !== 0 || row.perUser !== 0)) bad('only a sensor has a lag, a noise or a per-user bill');
+  if (row.role !== 'sensor' && (row.lag !== 0 || row.noise !== 0 || row.perUser !== 0 || row.perGate !== 0)) bad('only a sensor has a lag, a noise, a per-user bill or a per-gate bill');
   if (!(row.lag >= 0) || !Number.isFinite(row.lag)) bad('lag is a number of minutes of at least 0');
   if (!(row.noise >= 0 && row.noise < 1)) bad('noise is a share of at least 0 and below 1');
   if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
+  if (!(row.perGate >= 0) || !Number.isFinite(row.perGate)) bad('perGate is a number of dollars of at least 0');
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
