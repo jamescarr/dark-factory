@@ -6,6 +6,7 @@ export const costMeter = partRow({
   role: 'sensor',
   icon: 'cost-meter',
   says: 'Reads the money going out: cost, burn, runway and tanks.',
+  unlock: 'first subscriber',
   rent: 30,
   reports: ['spend'],
   lag: 240,

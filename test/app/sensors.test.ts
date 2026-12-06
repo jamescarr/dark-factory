@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
 import { readings, seenReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { seenScores } from '../../src/engine/scores';
 import { GROUPS, reported, sightOf } from '../../src/engine/sight';
 import { bankReadings, stripReadings, written } from '../../src/app/money';
@@ -25,7 +26,7 @@ function screen(run: Run) {
 }
 
 function runWith(...kinds: string[]): { run: Run; ids: number[] } {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   const ids: number[] = [];
   kinds.forEach((kind, i) => {
     expect(run.submit({ type: 'place', kind, x: 100 + 240 * i, y: 100 })).toBe(true);

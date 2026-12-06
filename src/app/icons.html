@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dark Factory icons</title>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      /* The game is one viewport that never scrolls; the gallery is a plain page that does. */
+      html,
+      body {
+        height: auto;
+        overflow: auto;
+      }
+      .gallery {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 24px 16px;
+      }
+      .gallery ul {
+        margin: 16px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .gallery li {
+        display: grid;
+        grid-template-columns: 16px 24px 48px 1fr;
+        align-items: center;
+        gap: 24px;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-top-width: 0;
+        background: var(--panel);
+        color: var(--text);
+      }
+      .gallery li:first-child {
+        border-top-width: 1px;
+      }
+      .gallery .name {
+        color: var(--bright);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="gallery">
+      <h1>Icons</h1>
+      <p>Every icon at 16, 24 and 48 px, with its name.</p>
+      <ul id="icons"></ul>
+    </main>
+    <script type="module" src="./icons-gallery.ts"></script>
+  </body>
+</html>

@@ -9,13 +9,16 @@ import { incidents } from './incidents';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
+import { milestones } from './milestones';
 import { outside } from './outside';
 import { postmortems } from './postmortems';
 import { reputation } from './reputation';
 import { response } from './response';
+import { routing } from './routing';
 import { runs } from './runs';
 import { scale } from './scale';
 import { sensors } from './sensors';
+import { signals } from './signals';
 import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
@@ -28,12 +31,15 @@ export const SYSTEMS: readonly AnySystem[] = [
   lead,
   ledger,
   market,
+  milestones,
   outside,
   postmortems,
   reputation,
   response,
+  routing,
   runs,
   scale,
   sensors,
+  signals,
   tanks,
 ];

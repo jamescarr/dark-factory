@@ -8,6 +8,7 @@ import type { Layout } from '../layout';
 export const promptDeploy: Layout = {
   name: 'prompt-deploy',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'worker mid', x: 0, y: 0 },
     { type: 'place', kind: 'deploy', x: 240, y: 0 },
     { type: 'place', kind: 'production', x: 480, y: 0 },

@@ -5,10 +5,13 @@
  * rules, as inputs to that run. `?layout=<name>` opens a headless layout by name, as a run of its
  * own. Items are drawn where they are, and the one a player points at is described from its readings.
  * The player's queue lists what waits for a hand and offers each act as a verb, taking the first
- * way the engine says it could be issued now. The bank line (balance and runway) is always in view
- * with the price control; the strip is the clock, and under it a block for each group a placed sensor
- * reports, headed by the sensor's name, so a number shows only while a sensor reads it. A price is an input to the
- * run, so it is saved and replayed with it. The root token tank has a funding control beside the
+ * way the engine says it could be issued now. The page is one viewport and never scrolls: a top bar
+ * holds the clock, the speed controls and what is always shown (balance, hours left, dark days and
+ * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
+ * behind tabs: Queue, Production, Readings, Money and Score. Readings has a block for each group a
+ * placed sensor reports, headed by the sensor's name, so a number shows only while a sensor reads
+ * it. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
+ * A price is an input to the run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
  * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
  * band shows whether production is up and how many features are live, the last deploys with how each
@@ -18,36 +21,44 @@
  * reads production as a player may know it: an outage nobody has found yet shows as up. A score
  * panel reads the scores the placed sensors let the player see; each block of the strip keeps a few
  * readings in its line and folds the rest.
- * P, Q and B take the focus to the parts, the queue and the board. When cash goes below zero the
+ * A part is placed where the player points: choosing it in the rail picks it up, a ghost follows the
+ * pointer over the board on the grid, a click places it and Escape puts it back, and a drag from the
+ * rail does the same in one gesture. With the keyboard, Enter on a rail entry picks it up at the
+ * centre of the view, the arrow keys move it a cell and Enter places it. A ghost beside a part it
+ * has exactly one pair of free ports with shows that wire, and placing it draws the wire too.
+ * Placing never moves the view.
+ * P, Q and B take the focus to the parts, the queue and the board, opening a drawer when the rails are drawers. When cash goes below zero the
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
 import { RULES } from '../engine/catalog';
-import type { Command } from '../engine/input';
+import { refusal, type Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
 import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
-import { Board, type Pointed, type Selection } from './board';
+import { Board, type Grip, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
 import { FundControl } from './fund';
-import { freeSpot, type Inset } from './geometry';
+import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
-import { bankReadings, ending, priceOf, stripReadings } from './money';
+import { barReadings, ending, priceOf, stripReadings } from './money';
 import { buildPalette } from './palette';
 import { PriceControl } from './price';
 import { ProductionPanel } from './production-panel';
 import { QueuePanel } from './queue-panel';
+import { Drawers } from './rails';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
 import { sensorGroups } from './sensors';
 import { Readout, Strip } from './strip';
+import { Tabs } from './tabs';
 import { ROOT } from './tank';
 import { ItemTip } from './tip';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
-import { partName, reachable, type PortRef } from './wiring';
+import { partName, reachable, type Hookup, type PortRef } from './wiring';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -63,7 +74,7 @@ const notice = $('notice');
 const hint = $('hint');
 const selectionStatus = $('selection');
 const strip = new Strip($('clock-day'), $('clock-time'), $('sensor-groups'));
-const bank = new Readout($('bank'));
+const bar = new Readout($('bank'));
 const score = new Readout($('score'));
 
 const params = new URLSearchParams(location.search);
@@ -169,10 +180,32 @@ function remove(id: number): void {
   canvas.focus();
 }
 
-function place(kind: string): void {
-  const spot = freeSpot(run.world.parts.values(), board.centre());
-  if (!edit({ type: 'place', kind, x: spot.x, y: spot.y })) return;
-  board.select(run.world.nextPartId - 1, true);
+/** Picks a part up from the rail. A drawer covers the board, so it closes: the ghost shows. */
+function pickUp(kind: string, grip: Grip): void {
+  drawers.close();
+  board.pickUp(kind, grip);
+  if (grip === 'key') say(`Holding ${kind}. Arrow keys move it, Enter places it, Escape puts it back.`);
+  else if (grip === 'click') say(`Holding ${kind}. Click the board to place it, Escape puts it back.`);
+}
+
+/** Places a part where the board says, with the wire its ghost showed. The view stays where it is. */
+function placeAt(kind: string, x: number, y: number, link: Hookup | null): boolean {
+  const command: Command = { type: 'place', kind, x, y };
+  if (!edit(command)) {
+    const why = refusal(run.world, command);
+    if (why !== null) say(`Not placed: ${why}.`);
+    return false;
+  }
+  const id = run.world.nextPartId - 1;
+  const placed = `Placed ${nameOf(id)}`;
+  if (!link) {
+    say(`${placed}.`);
+    return true;
+  }
+  const [from, to] = link.ghostDir === 'out' ? [{ part: id, port: link.ghostPort }, link] : [link, { part: id, port: link.ghostPort }];
+  const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
+  say(edit(wire) ? `${placed}, wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.` : `${placed}.`);
+  return true;
 }
 
 /** How much of the canvas the inspector covers, as screen pixels at one edge. */
@@ -241,6 +274,8 @@ const board: Board = new Board(canvas, {
   tank: id => partTankReading(run.world, id),
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
+  place: placeAt,
+  putBack: kind => say(`Put ${kind} back.`),
 });
 
 const queue = new QueuePanel($('queue'), {
@@ -286,10 +321,11 @@ const fund = new FundControl($<HTMLFormElement>('fund-row'), $('root-level'), $<
 function lock(): void {
   hint.hidden = true;
   canvas.removeAttribute('aria-describedby');
+  board.putBack();
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'clock-controls', 'price-row', 'fund-row']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -314,29 +350,56 @@ function sensors() {
 /**
  * Every number on screen is read from what the player may see: the clock, the bank line, the queue,
  * the funding control and the end of the run from the always-visible readings; the strip and the
- * score from what the placed sensors report. The queue shows the hand's two numbers and the fund
+ * score from what the placed sensors report. The top bar shows the hand's two numbers and the fund
  * control the root tank, so the strip shows none of them.
  */
 function paint(): void {
   const seen = seenReadings(run.world);
-  bank.render(bankReadings(seen));
+  bar.render(barReadings(seen, waitingReadings(run.world).reduce((sum, row) => sum + row.ids.length, 0)));
   strip.render(seen, sensorGroups(sensors(), stripReadings(seen)));
   score.render(seenScores(run.world));
   price.render();
   fund.render(seen);
   inspector.render();
-  queue.render(seen);
+  queue.render();
   production.render();
   endPanel.render(ending(seen));
 }
 
-buildPalette($('palette'), RULES.parts.values(), place);
+buildPalette($('palette'), RULES.parts.values(), pickUp);
 
 /** The parts, the queue and the board each have a key that takes the focus there, so a keyboard player does not tab past the rest. */
+const tabs = new Tabs($('side-tabs'));
+const drawers = new Drawers(matchMedia('(max-width: 900px)'), [
+  { toggle: $<HTMLButtonElement>('open-palette'), rail: $('palette') },
+  { toggle: $<HTMLButtonElement>('open-side'), rail: $('side') },
+]);
 const REGIONS: Readonly<Record<string, { root: string; find: () => HTMLElement | null; heading: string | null }>> = {
-  p: { root: '#palette', find: () => document.querySelector<HTMLElement>('#palette button'), heading: '#palette h2' },
-  q: { root: '#queue', find: () => document.querySelector<HTMLElement>('#queue .verbs button'), heading: '#queue h2' },
-  b: { root: '#board', find: () => canvas, heading: null },
+  p: {
+    root: '#palette',
+    find: () => {
+      drawers.open($('palette'));
+      return document.querySelector<HTMLElement>('#palette button');
+    },
+    heading: '#palette h2',
+  },
+  q: {
+    root: '#queue',
+    find: () => {
+      tabs.showPanel('panel-queue');
+      drawers.open($('side'));
+      return document.querySelector<HTMLElement>('#queue .verbs button');
+    },
+    heading: '#queue h2',
+  },
+  b: {
+    root: '#board',
+    find: () => {
+      drawers.close();
+      return canvas;
+    },
+    heading: null,
+  },
 };
 for (const [key, region] of Object.entries(REGIONS)) {
   document.querySelector(region.root)?.setAttribute('aria-keyshortcuts', key.toUpperCase());
@@ -372,6 +435,11 @@ document.addEventListener('keydown', e => {
   const target = e.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape' && board.carrying !== null) {
+    e.preventDefault();
+    board.putBack();
+    return;
+  }
   // On a focused button Space already presses it; the speed keys still work there.
   if (e.key === ' ' && !(target instanceof HTMLButtonElement)) {
     e.preventDefault();

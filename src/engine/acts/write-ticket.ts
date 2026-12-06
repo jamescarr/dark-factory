@@ -2,6 +2,7 @@ import type { Act } from '../act';
 import { draw, drawKey } from '../draw';
 import type { ActArgs } from '../input';
 import { NEEDS } from '../market';
+import { REASONS } from '../reasons';
 import { emit, type World } from '../world';
 
 const TUNING = { minutes: 30 };
@@ -33,7 +34,7 @@ export function makeTicket(world: World, args: ActArgs): number {
 export const writeTicket: Act = {
   name: 'write ticket',
   tuning: TUNING,
-  accepts: (_world, args) => args.need === undefined || isNeed(args.need),
+  refuses: (_world, args) => (args.need === undefined || isNeed(args.need) ? null : REASONS.noSuchNeed),
   minutes: () => TUNING.minutes,
   apply: (world, args) => void makeTicket(world, args),
 };

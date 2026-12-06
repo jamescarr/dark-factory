@@ -9,6 +9,7 @@ import { play } from '../../src/engine/play';
 import { EFFORT, ROLL, roll, terms } from '../../src/engine/roll';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const HARD = 0.9;
 const EASY = 0.2;
@@ -16,7 +17,7 @@ const idle = BOTS.find(b => b.name === 'idle')!;
 
 /** Fixture 1 feeds tickets of one difficulty to worker 2 of `kind`, one every 100 minutes. */
 function lane(kind: string, difficulty: number, count: number, effort = 1): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   const commands: Command[] = [
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind, x: 100, y: 0 },
@@ -133,7 +134,7 @@ describe('a run', () => {
   });
 
   test('a change worked again is a reroll: same id, the next attempt, its own draws', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     const commands: Command[] = [
       { type: 'place', kind: 'fixture', x: 0, y: 0 },
       { type: 'place', kind: 'worker mid', x: 100, y: 0 },
@@ -160,7 +161,7 @@ describe('a run', () => {
 
   test('a run that is replayed from its save comes out the same', () => {
     const run = lane('worker mid', HARD, 5);
-    const again = new Run(RULES, 1);
+    const again = openRun(new Run(RULES, 1));
     for (const { t, command } of run.inputs) {
       while (again.world.t < t) again.step();
       again.submit(command);

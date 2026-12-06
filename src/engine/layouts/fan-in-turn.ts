@@ -4,6 +4,7 @@ import type { Layout } from '../layout';
 export const fanInTurn: Layout = {
   name: 'fan-in-turn',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind: 'fixture', x: 320, y: -160 },
     { type: 'place', kind: 'fixture', x: 320, y: 0 },

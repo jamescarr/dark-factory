@@ -1,6 +1,6 @@
 /**
  * Wired incident response. A part whose row `alerts` puts the number of incidents that are detected
- * and still open on each signal wire it feeds, whenever that number changes. A part whose row
+ * and still open on each signal wire it feeds, whenever that number changes (see `found`). A part whose row
  * `responds` works the stages of incidents in the player's place while such an alert above zero
  * reaches it: it takes the oldest incident that is past detection and that nobody is working, draws
  * the row's `cost` in tokens from the reserve tank, and finishes the stage after the time the parts on the
@@ -12,16 +12,17 @@
  * events `advance` emits. Placeholder numbers live in the part rows.
  */
 import { drawReserve } from '../budget';
-import { advance, handled, stageMinutes } from '../incident';
+import { sendSignal } from '../factory';
+import { advance, found, handled, stageMinutes } from '../incident';
 import { cost } from '../money';
 import type { Incident } from '../production';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
 interface Response {
-  /** The alert last sent down each signal wire, by wire id; a wire not here has been told nothing, or told 0. */
-  readonly sent: Map<number, number>;
-  /** Alerts sent. */
+  /** The alert last sent; 0 before any, and again once every incident has closed. */
+  level: number;
+  /** Alerts sent: signal wires told a new number. */
   signals: number;
   /** Stages a part finished. */
   stages: number;
@@ -29,23 +30,22 @@ interface Response {
   tokens: number;
 }
 
-/** Tells every wire an alerting part feeds how many incidents are detected and open now. */
+/** Tells every signal wire an alerting part feeds how many incidents are detected and open now. */
 function alert(world: World, state: Response, level: number): void {
-  for (const wire of world.wires.values()) {
-    if (wire.carries !== 'signal' || !world.stations.get(wire.from)?.row.alerts) continue;
-    if ((state.sent.get(wire.id) ?? 0) === level) continue;
-    if (level === 0) state.sent.delete(wire.id);
-    else state.sent.set(wire.id, level);
-    state.signals += 1;
-    world.stations.get(wire.to)!.signals.set(wire.toPort, level);
-    emit(world, 'signal', { wire: wire.id, part: wire.to, port: wire.toPort, value: level });
+  for (const [id, station] of world.stations) {
+    if (!station.row.alerts) continue;
+    for (const port of station.row.ports) {
+      if (port.dir === 'out' && port.carries === 'signal') state.signals += sendSignal(world, id, port.name, level);
+    }
   }
+  state.level = level;
 }
 
-/** True when an alert above zero is on a wire that leads into the part. */
-function alerted(world: World, state: Response, id: number): boolean {
-  for (const wire of world.wires.values()) {
-    if (wire.to === id && wire.carries === 'signal' && (state.sent.get(wire.id) ?? 0) > 0) return true;
+/** True when a signal input of the part reads an alert above zero. */
+function alerted(world: World, id: number): boolean {
+  const station = world.stations.get(id)!;
+  for (const port of station.row.ports) {
+    if (port.dir === 'in' && port.carries === 'signal' && (station.signals.get(port.name) ?? 0) > 0) return true;
   }
   return false;
 }
@@ -64,7 +64,7 @@ function respond(world: World, state: Response, id: number): void {
     if (incident.responder === id) busy += 1;
     else if (incident.stage > 0 && incident.responder === null) waiting.push(incident);
   }
-  if (busy >= row.capacity || !alerted(world, state, id)) return;
+  if (busy >= row.capacity || !alerted(world, id)) return;
   const named = handled(world);
   for (const incident of waiting) {
     if (busy >= row.capacity) return;
@@ -83,13 +83,11 @@ function respond(world: World, state: Response, id: number): void {
 
 export const response: System<Response> = {
   name: 'response',
-  init: () => ({ sent: new Map(), signals: 0, stages: 0, tokens: 0 }),
+  init: () => ({ level: 0, signals: 0, stages: 0, tokens: 0 }),
   tick(world, state) {
     const { incidents } = world.production;
-    if (incidents.size === 0 && state.sent.size === 0) return;
-    let level = 0;
-    for (const incident of incidents.values()) if (incident.stage > 0) level += 1;
-    alert(world, state, level);
+    if (incidents.size === 0 && state.level === 0) return;
+    alert(world, state, found(world));
     if (incidents.size === 0) return;
     for (const [id, station] of world.stations) if (station.row.responds) respond(world, state, id);
   },

@@ -11,6 +11,7 @@ export const monitoring = partRow({
   role: 'sensor',
   icon: 'monitoring',
   says: 'Watches production, so an incident is found in minutes.',
+  unlock: 'first deploy',
   ports: [{ name: 'alert', dir: 'out', carries: 'signal' }],
   rent: 60,
   cuts: { detect: 0.02 },

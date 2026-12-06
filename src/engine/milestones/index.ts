@@ -1,0 +1,21 @@
+/** Milestone rows, one line per entry, sorted by file name. */
+import type { MilestoneRow } from '../milestone';
+import { firstBadDependency } from './first-bad-dependency';
+import { firstDeploy } from './first-deploy';
+import { firstIncident } from './first-incident';
+import { firstProviderOutage } from './first-provider-outage';
+import { firstSubscriber } from './first-subscriber';
+import { firstTrafficSpike } from './first-traffic-spike';
+import { hundredSubscribers } from './hundred-subscribers';
+import { tenMerges } from './ten-merges';
+
+export const MILESTONES: readonly MilestoneRow[] = [
+  firstBadDependency,
+  firstDeploy,
+  firstIncident,
+  firstProviderOutage,
+  firstSubscriber,
+  firstTrafficSpike,
+  hundredSubscribers,
+  tenMerges,
+];

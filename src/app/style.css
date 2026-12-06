@@ -28,12 +28,15 @@
 }
 
 html {
+  height: 100%;
+  overflow: hidden;
   background: #050508;
-  scroll-padding-top: 64px;
 }
 
 body {
+  height: 100%;
   margin: 0;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font: 14px/1.5 var(--mono);
@@ -46,18 +49,12 @@ body {
   color: var(--bg);
 }
 
+/* The page is one viewport and never scrolls: the bar on top, the rails and the board under it. */
 main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 100dvh;
-  padding: 16px 20px;
-}
-
-@media (max-width: 480px) {
-  main {
-    padding: 12px;
-  }
+  height: 100dvh;
+  overflow: hidden;
 }
 
 h1 {
@@ -71,15 +68,19 @@ h1 {
 
 .top {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 24px;
+  gap: 0 20px;
+  padding: 4px 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
 }
 
 .controls {
   display: flex;
   gap: 6px;
-  margin-left: auto;
 }
 
 button {
@@ -110,44 +111,11 @@ button[aria-pressed='true'] {
   outline-offset: 2px;
 }
 
-.strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 24px;
-}
-
-.money {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 24px;
-  margin: 0 -20px;
-  padding: 6px 20px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
-}
-
-.bank {
-  margin: 0;
-}
-
-.levers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 24px;
-  margin-left: auto;
-}
-
 .groups {
   display: flex;
   flex-direction: column;
-  flex-basis: 100%;
   gap: 6px;
+  padding: 10px;
 }
 
 .groups:empty {
@@ -208,9 +176,13 @@ button[aria-pressed='true'] {
   font-size: 11px;
 }
 
-.bank-readings dd {
+.bar-readings {
+  margin-left: auto;
+}
+
+.bar-readings dd {
   font-family: var(--caps);
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .price {
@@ -305,42 +277,6 @@ button[aria-pressed='true'] {
   color: var(--bright);
 }
 
-/* Small screens: only the balance line stays under the thumb; the price and the budget scroll with the page. */
-@media (max-width: 720px) {
-  .money {
-    display: contents;
-  }
-
-  .bank {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    margin: 0 -20px;
-    padding: 6px 20px;
-    background: var(--bg);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .levers {
-    margin: 0;
-  }
-}
-
-@media (max-width: 480px) {
-  .bank {
-    margin: 0 -12px;
-    padding: 6px 12px;
-  }
-
-  .top {
-    gap: 8px 12px;
-  }
-
-  .top h1 {
-    font-size: 18px;
-  }
-}
-
 .clock {
   display: flex;
   gap: 12px;
@@ -376,7 +312,8 @@ button[aria-pressed='true'] {
 }
 
 .notice {
-  margin: 0;
+  flex: none;
+  margin: 6px 6px 0;
   padding: 8px 10px;
   border: 1px solid var(--amber);
   color: var(--bright);
@@ -384,26 +321,32 @@ button[aria-pressed='true'] {
 }
 
 .work {
-  display: flex;
+  display: grid;
   flex: 1;
-  gap: 12px;
+  grid-template-columns: 168px minmax(0, 1fr) 296px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 6px;
+  min-height: 0;
+  padding: 6px;
 }
 
 .stage {
   position: relative;
-  flex: 1;
-  min-height: max(480px, 62dvh);
+  min-width: 0;
+  min-height: 0;
 }
 
-/* The parts list scrolls inside the height the board sets; it never makes the board taller than the window. */
-.palette {
-  flex: none;
-  width: 168px;
-  padding: 10px;
+/* A rail scrolls inside itself; it never makes the page taller than the window. */
+.rail {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--border);
-  overflow-y: auto;
-  contain: size;
+}
+
+.palette {
+  padding: 10px;
 }
 
 .palette h2,
@@ -436,8 +379,15 @@ button[aria-pressed='true'] {
 }
 
 .palette button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   text-align: left;
+}
+
+.palette button svg {
+  flex: none;
 }
 
 .palette li {
@@ -559,14 +509,10 @@ button[aria-pressed='true'] {
 }
 
 .queue {
-  flex: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 10px;
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
   font-size: 12px;
 }
 
@@ -706,48 +652,53 @@ button[aria-pressed='true'] {
   stroke: var(--red);
 }
 
-@media (max-width: 720px) {
+/* Beside the board the rails are always in view, so the buttons that open them as drawers are not shown. */
+.drawers {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .top {
+    gap: 0 12px;
+    padding: 4px 8px;
+  }
+
+  .top h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .bar-readings {
+    gap: 0 12px;
+    margin-left: 0;
+  }
+
   .work {
-    flex-direction: column;
+    position: relative;
+    display: block;
+    padding: 0;
   }
 
   .stage {
-    min-height: max(320px, 50dvh);
+    height: 100%;
   }
 
-  .palette {
-    width: auto;
-    display: flex;
-    flex-direction: row;
-    gap: 16px;
-    align-items: flex-start;
-    overflow: auto hidden;
-    contain: none;
+  /* The rails are drawers over the lower part of the board, closed until a button in the bar opens one. */
+  .rail {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    max-height: 62%;
   }
 
-  .palette h2 {
-    margin: 0;
-  }
-
-  .palette h3 {
-    margin-top: 0;
-  }
-
-  .palette section {
-    flex: none;
-  }
-
-  .palette ul {
-    flex-direction: row;
-  }
-
-  .palette button {
-    width: auto;
-    white-space: nowrap;
-  }
-
-  .reveals {
-    width: 26ch;
+  .rail:not(.open) {
+    display: none;
   }
 
   .inspector {
@@ -757,6 +708,18 @@ button[aria-pressed='true'] {
     left: 0;
     width: auto;
     max-height: 60%;
+  }
+
+  .drawers {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    padding: 6px 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .drawers button {
+    flex: 1;
   }
 }
 
@@ -790,6 +753,14 @@ button[aria-pressed='true'] {
 
 #board.over-part {
   cursor: move;
+}
+
+#board.placing,
+#board.placing.over-part,
+#board.placing.over-port,
+#board.placing.over-wire,
+#board.placing:active {
+  cursor: cell;
 }
 
 #board.over-port {
@@ -868,11 +839,7 @@ button[aria-pressed='true'] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: max(240px, 38dvh);
   padding: 10px;
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
   font-size: 12px;
 }
 
@@ -1040,11 +1007,49 @@ button[aria-pressed='true'] {
 }
 
 .side {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tabs {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  flex: 1 1 auto;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+#panel-money {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 232px;
+  padding: 10px;
+}
+
+.panel > .empty {
+  margin: 0;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#production:not([hidden]) + .empty,
+.groups:not(:empty) + .empty {
+  display: none;
 }
 
 .score {
@@ -1052,8 +1057,6 @@ button[aria-pressed='true'] {
   flex-direction: column;
   gap: 10px;
   padding: 10px;
-  background: var(--panel);
-  border: 1px solid var(--border);
   font-size: 12px;
 }
 
@@ -1080,12 +1083,6 @@ button[aria-pressed='true'] {
   margin: 0;
   text-align: right;
   color: var(--bright);
-}
-
-@media (max-width: 720px) {
-  .side {
-    width: auto;
-  }
 }
 
 .palette h2 {

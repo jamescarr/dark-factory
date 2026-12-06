@@ -6,6 +6,7 @@ export const metrics = partRow({
   role: 'sensor',
   icon: 'metrics',
   says: 'Reads the flow of work: deploys, lead times and failures.',
+  unlock: 'first subscriber',
   rent: 40,
   reports: ['delivery'],
   lag: 60,

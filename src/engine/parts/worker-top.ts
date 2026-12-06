@@ -1,5 +1,6 @@
 import { partRow } from '../part';
 import { EFFORT } from '../roll';
+import { HOLD } from '../signal';
 import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
 
@@ -9,11 +10,13 @@ export const workerTop = partRow({
   role: 'worker',
   icon: 'worker-top',
   says: 'A top model tier: slow and dear, and able to reach hard tickets.',
+  unlock: 'hundred subscribers',
   ports: [
     { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
     { name: 'done', dir: 'out', carries: 'change' },
     { name: 'gave up', dir: 'out', carries: 'change' },
+    HOLD,
   ],
   capacity: 1,
   time: 60,

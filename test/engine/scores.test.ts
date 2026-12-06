@@ -7,6 +7,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { cost } from '../../src/engine/money';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
+import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
 import { scores } from '../../src/engine/scores';
@@ -21,7 +22,7 @@ const quiet: LedgerTuning = { ...LEDGER, cash: 100000, overheadPerMonth: 0, toke
 /** Bills `amount` on `account`, as a part's work does. Numbers only. */
 const spend: Act = {
   name: 'spend',
-  accepts: (_world, args) => typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0,
+  refuses: (_world, args) => (typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0 ? null : REASONS.notGivenWhatItNeeds),
   minutes: () => 1,
   apply: (world, args) => cost(world, args.account as string, args.amount as number, 'spend'),
 };
@@ -105,9 +106,9 @@ describe("the run's scores", () => {
     act(run, 'sell', { amount: 100 });
     act(run, 'spend', { account: 'cloud', amount: 300 });
     runTo(run, 5 * DAY);
-    // Cash 99800 over a net burn of 200 a month.
-    expect(score(run)['months of runway']).toBe(499);
-    expect(read(run).runway).toBe(499);
+    // Cash 99800 over a net burn of 200 in five days, which is 1200 over 30.
+    expect(score(run)['months of runway']).toBe(83.2);
+    expect(read(run).runway).toBe(83.2);
   });
 
   test('months of runway reads none without a ledger', () => {

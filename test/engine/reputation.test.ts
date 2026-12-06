@@ -8,6 +8,7 @@ import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { SEGMENTS } from '../../src/engine/segments';
 import { SYSTEMS } from '../../src/engine/systems';
 import { MARKET, marketOf } from '../../src/engine/systems/market';
@@ -28,7 +29,7 @@ const send = (run: Run, ...commands: Command[]) => {
   for (const c of commands) expect(run.submit(c)).toBe(true);
 };
 const layoutRun = (name: string, rules = RULES): Run => {
-  const run = new Run(rules, 1);
+  const run = openRun(new Run(rules, 1));
   send(run, { type: 'deck', dealt: false }, ...LAYOUTS.find(l => l.name === name)!.inputs);
   return run;
 };
@@ -45,7 +46,7 @@ function subscribersByDay(run: Run, days: number): number[] {
 
 /** Production is down for `days` whole days from day `from`, on an empty factory. */
 function outageRun(from: number, days: number): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   send(run, { type: 'deck', dealt: false }, { type: 'outage', from: from * DAY, minutes: days * DAY });
   return run;
 }
@@ -70,7 +71,7 @@ describe('reputation', () => {
   });
 
   test('part of a day down costs in proportion, and falling is faster than building', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(run, { type: 'outage', from: 0, minutes: DAY / 2 });
     runTo(run, DAY);
     const half = events(run, 'reputation')[0]!.data.value as number;
@@ -85,7 +86,7 @@ describe('reputation', () => {
   });
 
   test('an incident takes production down from the minute it opens until it is mitigated, and no longer', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'place', kind: 'deploy', x: 240, y: 0 },
@@ -118,7 +119,7 @@ describe('reputation', () => {
   });
 
   test('an incident nobody responds to keeps production down', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     send(
       run,
       { type: 'place', kind: 'deploy', x: 240, y: 0 },

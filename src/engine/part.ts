@@ -6,8 +6,13 @@ import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { PROTECTED } from './check';
+import { ROUNDS } from './rework';
+import { SCENARIOS } from './holdout';
+import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
+import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
+import { FLOOR } from './tank';
 import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
@@ -79,6 +84,8 @@ export interface PartRow {
   readonly lens: string | null;
   /** Chance of catching a defect, per quality field. */
   readonly catchRates: Quality;
+  /** What each catch rate gains for every scenario written into the part's `scenarios` setting; see `holdout.ts`. */
+  readonly perScenario: Quality;
   /** Chance of failing a change on this lens when it caught nothing. */
   readonly falsePositiveRate: number;
   /** How well a failure report from this part names the fault, 0 to 1. */
@@ -102,6 +109,8 @@ export interface PartRow {
   readonly model: ModelRow | null;
   /** Runs the factory's permanent checks: sure to catch a class that has one, and each check adds this much time and cost to every item it works. */
   readonly perCheck: { readonly time: number; readonly cost: number } | null;
+  /** Looks with copies of the outside services: a defect the outside planted in a change is seen without a draw. */
+  readonly seesPlanted: boolean;
   /** While placed, turns every incident that closes into a permanent check for its defect class. */
   readonly learns: boolean;
   /** While placed, each signal output carries the number of incidents that are detected and still open: the alert. */
@@ -119,6 +128,17 @@ export interface PartRow {
   readonly noise: number;
   /** Dollars per 1,000 users per month, billed each day to `cloud` while the sensor is placed. */
   readonly perUser: number;
+  /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
+  readonly compares: boolean;
+  /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
+  readonly gauges: boolean;
+  /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
+  readonly switches: boolean;
+  /**
+   * Bills tokens for each ticket and guesses its difficulty, off by up to `noise`, then sends it out
+   * of `hard` when the guess reaches its `level` setting, else out of `easy`; see `route.ts`.
+   */
+  readonly estimates: { readonly noise: number } | null;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -140,6 +160,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     rent: 0,
     lens: null,
     catchRates: NONE,
+    perScenario: NONE,
     falsePositiveRate: 0,
     precision: 0,
     merges: false,
@@ -152,6 +173,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     scripted: false,
     model: null,
     perCheck: null,
+    seesPlanted: false,
     learns: false,
     alerts: false,
     responds: false,
@@ -159,6 +181,10 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     lag: 0,
     noise: 0,
     perUser: 0,
+    compares: false,
+    gauges: false,
+    switches: false,
+    estimates: null,
     ...spec,
   };
 }
@@ -198,11 +224,11 @@ export function checkRow(row: PartRow): void {
   if (outs.has('failed') && !OUTCOMES.every(name => outs.has(name))) {
     bad('a part that can fail has done, failed and gave up ports');
   }
-  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !row.serves && !outs.has('done') && !row.drops) {
+  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !row.serves && !outs.has('done') && !row.drops && !row.switches && !row.estimates) {
     bad('a part that takes work has a done port');
   }
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
-  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const)] as const) {
+  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const), ...QUALITY.map(f => [`${f} gain per scenario`, row.perScenario[f]] as const)] as const) {
     if (!(value >= 0 && value <= 1)) bad(`${name} is between 0 and 1`);
   }
   for (const [stage, share] of Object.entries(row.cuts)) {
@@ -223,6 +249,26 @@ export function checkRow(row: PartRow): void {
     if (protectedPaths.min !== PROTECTED.min || protectedPaths.max !== PROTECTED.max || protectedPaths.step !== PROTECTED.step) {
       bad(`${PROTECTED.name} runs from ${PROTECTED.min} to ${PROTECTED.max} in steps of ${PROTECTED.step}`);
     }
+  }
+  const rounds = settings.get(ROUNDS.name);
+  if (rounds) {
+    if (row.role !== 'gate' || row.lens === null || row.model === null) bad(`only a gate with a lens and a model has a ${ROUNDS.name} setting`);
+    if (rounds.min !== ROUNDS.min || rounds.max !== ROUNDS.max || rounds.step !== ROUNDS.step) {
+      bad(`${ROUNDS.name} runs from ${ROUNDS.min} to ${ROUNDS.max} in steps of ${ROUNDS.step}`);
+    }
+  }
+  const scenarios = settings.get(SCENARIOS.name);
+  if (scenarios) {
+    if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${SCENARIOS.name} setting`);
+    if (protectedPaths) bad(`a gate with ${SCENARIOS.name} keeps its checks from the run and has no ${PROTECTED.name} setting`);
+    for (const key of ['min', 'max', 'step', 'value', 'act'] as const) {
+      if (scenarios[key] !== SCENARIOS[key]) bad(`${SCENARIOS.name} runs from ${SCENARIOS.min} to ${SCENARIOS.max} in steps of ${SCENARIOS.step}, raised by ${SCENARIOS.act}`);
+    }
+    for (const field of QUALITY) {
+      if (row.catchRates[field] + row.perScenario[field] * scenarios.max > 1) bad(`${field} catch rate stays at most 1 with every scenario written`);
+    }
+  } else if (QUALITY.some(field => row.perScenario[field] > 0)) {
+    bad(`a gain per scenario needs a ${SCENARIOS.name} setting`);
   }
   if (row.perCheck) {
     if (row.lens === null) bad('a part that runs permanent checks has a lens');
@@ -267,6 +313,59 @@ export function checkRow(row: PartRow): void {
   if (!(row.lag >= 0) || !Number.isFinite(row.lag)) bad('lag is a number of minutes of at least 0');
   if (!(row.noise >= 0 && row.noise < 1)) bad('noise is a share of at least 0 and below 1');
   if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
+  if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
+  const hold = row.ports.find(p => p.name === HOLD.name);
+  if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
+  if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);
+  if (row.compares) {
+    const ins = row.ports.filter(p => p.dir === 'in');
+    if (row.ports.length !== 2 || ins.length !== 1 || ins[0]!.carries !== 'signal' || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that compares has one signal input and one signal output');
+    }
+    for (const wanted of [LEVEL, TEST]) {
+      const own = settings.get(wanted.name);
+      if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
+        bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
+      }
+    }
+  }
+  if (row.gauges) {
+    if (row.ports.length !== 1 || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that gauges the root tank has one signal output and no input');
+    }
+    const own = settings.get(FLOOR.name);
+    if (!own || own.min !== FLOOR.min || own.max !== FLOOR.max || own.step !== FLOOR.step) {
+      bad(`a part that gauges the root tank has a ${FLOOR.name} setting from ${FLOOR.min} to ${FLOOR.max} in steps of ${FLOOR.step}`);
+    }
+  }
+  if (row.switches) {
+    const into = row.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
+    const select = row.ports.find(p => p.name === SELECT.name);
+    const carries = into[0]?.carries;
+    if (
+      row.estimates ||
+      row.ports.length !== 4 ||
+      into.length !== 1 ||
+      into[0]!.name !== 'in' ||
+      select?.dir !== 'in' ||
+      select.carries !== 'signal' ||
+      !SWITCH_OUTS.every(name => outs.get(name)?.carries === carries)
+    ) {
+      bad('a part that switches has one work input, a signal input select and outputs a and b that carry the same work');
+    }
+  }
+  if (row.estimates) {
+    const { noise } = row.estimates;
+    if (!(noise >= 0 && noise <= 1)) bad('an estimate is off by a noise between 0 and 1');
+    if (row.ports.length !== 3 || row.ports[0]!.dir !== 'in' || row.ports[0]!.name !== 'in' || row.ports[0]!.carries !== 'ticket' || !ESTIMATE_OUTS.every(name => outs.get(name)?.carries === 'ticket')) {
+      bad('a part that estimates takes tickets in and sends them out of easy and hard');
+    }
+    const own = settings.get(DIFFICULTY_LEVEL.name);
+    if (!own || own.min !== DIFFICULTY_LEVEL.min || own.max !== DIFFICULTY_LEVEL.max || own.step !== DIFFICULTY_LEVEL.step) {
+      bad(`a part that estimates has a ${DIFFICULTY_LEVEL.name} setting from ${DIFFICULTY_LEVEL.min} to ${DIFFICULTY_LEVEL.max} in steps of ${DIFFICULTY_LEVEL.step}`);
+    }
+    if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that estimates bills tokens for each ticket');
+  }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'signal')) bad('a part that responds takes signals');

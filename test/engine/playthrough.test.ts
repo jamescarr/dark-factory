@@ -7,6 +7,7 @@ import { parseSeeds, play, playSeeds } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { ledgerSystem, LEDGER } from '../../src/engine/systems/ledger';
 import { sell } from './fixture';
 
@@ -32,7 +33,7 @@ const dayOfEnd = (line: string) => Number(/ on day (\d+),/.exec(line)![1]);
 
 describe('write ticket names a need', () => {
   const written = (args: Record<string, number | string>) => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     expect(run.submit({ type: 'act', act: 'write ticket', args })).toBe(true);
     runTo(run, 31);
     const [id] = run.world.hand.desk;
@@ -61,7 +62,7 @@ describe('write ticket names a need', () => {
   });
 
   test('the need survives a hand prompt into the change the run makes', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     expect(run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 })).toBe(true);
     expect(run.submit({ type: 'act', act: 'write ticket', args: { need: 5 } })).toBe(true);
     runTo(run, 31);
@@ -77,7 +78,7 @@ describe('first month in profit', () => {
     makeRules({ parts: [], systems: [ledgerSystem({ ...LEDGER, cash: 100000, overheadPerMonth, tokenCredit: 0, cloudCredit: 0, ciCredit: 0 })], acts: [sell] });
 
   test('is none until a whole month has passed, however much came in', () => {
-    const run = new Run(rules(100), 1);
+    const run = openRun(new Run(rules(100), 1));
     sells(run, 500);
     runTo(run, MONTH - 1);
     expect(read(run)['first month in profit']).toBe('none');
@@ -86,7 +87,7 @@ describe('first month in profit', () => {
   });
 
   test('names the first month whose revenue covered its cash out, counted from 1, and keeps it', () => {
-    const run = new Run(rules(100), 1);
+    const run = openRun(new Run(rules(100), 1));
     sells(run, 50);
     runTo(run, MONTH + 1);
     expect(read(run)['first month in profit']).toBe('none');
@@ -99,17 +100,17 @@ describe('first month in profit', () => {
   });
 
   test('a month with no revenue is never in profit, even with nothing out', () => {
-    const run = new Run(rules(0), 1);
+    const run = openRun(new Run(rules(0), 1));
     runTo(run, 2 * MONTH + 1);
     expect(read(run)['first month in profit']).toBe('none');
   });
 
   test('tokens funded into a tank are cash out in the month they were funded', () => {
-    const run = new Run(rules(100), 1);
+    const run = openRun(new Run(rules(100), 1));
     sells(run, 150);
     expect(run.submit({ type: 'fund', tank: 'root', amount: 100 })).toBe(true);
     runTo(run, MONTH + 1);
-    expect(read(run)['burn by month']).toBe('200, 100');
+    expect(read(run)['burn by month']).toBe('200, 3');
     expect(read(run)['first month in profit']).toBe('none');
   });
 });

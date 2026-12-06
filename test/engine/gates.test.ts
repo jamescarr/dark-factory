@@ -65,7 +65,7 @@ function sharp(kind: string, lens: string, fields: readonly (keyof Quality)[], p
 }
 
 const fixture = RULES.parts.get('fixture')!;
-const merger = RULES.parts.get('merge')!;
+const merger = { ...RULES.parts.get('merge')!, unlock: '' };
 const place = (kind: string, y = 0): Command => ({ type: 'place', kind, x: 0, y });
 const wire = (from: number, fromPort: string, to: number, toPort: string): Command => ({ type: 'wire', from, fromPort, to, toPort });
 const stream = (count: number, quality: Partial<Quality>): Command[] => [
@@ -216,9 +216,9 @@ describe('rows', () => {
     ).toThrow('fit catch rate');
   });
 
-  test('every catalog gate has a lens, merge and drop have none, and each lens is one of the five the catalog names', () => {
+  test('every catalog gate has a lens, merge and drop have none, and each lens is one the catalog names', () => {
     const gates = [...RULES.parts.values()].filter(r => r.role === 'gate' && !r.merges && !r.drops);
-    expect(gates.map(r => r.lens).sort()).toEqual(['integration suite', 'lint', 'model', 'staging', 'unit tests']);
+    expect(gates.map(r => r.lens).sort()).toEqual(['evaluator', 'holdout', 'integration suite', 'lint', 'model', 'staging', 'twin', 'unit tests']);
     expect(RULES.parts.get('merge')).toMatchObject({ merges: true, lens: null });
   });
 });

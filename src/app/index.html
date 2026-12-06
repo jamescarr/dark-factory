@@ -14,51 +14,28 @@
     <main>
       <header class="top">
         <h1>Dark Factory</h1>
+        <p class="clock">
+          <span id="clock-day">Day 0</span>
+          <span id="clock-time">00:00</span>
+          <span id="clock-state" class="waiting" hidden>Paused</span>
+        </p>
         <div id="clock-controls" class="controls" role="group" aria-label="Clock">
           <button id="pause" type="button" title="Key: Space" aria-keyshortcuts="Space">Pause</button>
           <button id="speed-1" type="button" aria-pressed="true" title="Key: 1" aria-keyshortcuts="1">1x</button>
           <button id="speed-4" type="button" aria-pressed="false" title="Key: 2" aria-keyshortcuts="2">4x</button>
           <button id="speed-16" type="button" aria-pressed="false" title="Key: 3" aria-keyshortcuts="3">16x</button>
         </div>
+        <dl id="bank" class="readings bar-readings" aria-label="Always shown"></dl>
       </header>
-      <div class="money">
-        <section class="bank" aria-label="Money">
-          <dl id="bank" class="readings bank-readings"></dl>
-        </section>
-        <div class="levers">
-          <p id="price-row" class="price">
-            <label for="price">price</label>
-            <input id="price" type="number" inputmode="numeric" />
-            <span>a month</span>
-          </p>
-          <form id="fund-row" class="fund" aria-label="Token budget">
-            <span class="name">root tank</span>
-            <output id="root-level">0 tokens</output>
-            <label for="fund-amount">add</label>
-            <input id="fund-amount" type="number" inputmode="numeric" />
-            <span>tokens</span>
-            <button id="fund" type="submit">Fund</button>
-          </form>
-        </div>
-      </div>
-      <section class="strip" aria-label="Readings">
-        <p class="clock">
-          <span id="clock-day">Day 0</span>
-          <span id="clock-time">00:00</span>
-          <span id="clock-state" class="waiting" hidden>Paused</span>
-        </p>
-        <div id="sensor-groups" class="groups"></div>
-      </section>
-      <section id="production" class="production" aria-label="Production" tabindex="-1" hidden></section>
       <p id="notice" class="notice" role="status" hidden></p>
       <div class="work">
-        <section id="palette" class="palette" aria-label="Parts" hidden></section>
+        <section id="palette" class="palette rail" aria-label="Parts" hidden></section>
         <div class="stage">
           <canvas
             id="board"
             tabindex="0"
             role="application"
-            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. I shows the next item, Shift and I the previous. Delete removes it, or a selected wire. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus and minus zoom, F centres the view. P goes to the parts, Q to your queue, B back to the board."
+            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous. I shows the next item, Shift and I the previous. Delete removes it, or a selected wire. Choose a part in the rail to pick it up: click the board to place it, or press Enter on the rail entry, move it with the arrow keys and press Enter to place it, and Escape puts it back. A part placed beside another with one pair of free ports wires itself. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus and minus zoom, F centres the view. P goes to the parts, Q to your queue, B back to the board."
             aria-describedby="hint"
           ></canvas>
           <p id="hint" class="hint">First move: place a worker.</p>
@@ -71,14 +48,52 @@
             <button id="restart" type="button">Restart</button>
           </section>
         </div>
-        <div class="side">
-          <section id="queue" class="queue" aria-label="Your queue"></section>
-          <section class="score" aria-labelledby="score-title">
-            <h2 id="score-title">Score</h2>
-            <dl id="score"></dl>
-          </section>
-        </div>
+        <aside id="side" class="side rail" aria-label="Panels">
+          <div id="side-tabs" class="tabs" role="tablist" aria-label="Panels">
+            <button id="tab-queue" type="button" role="tab" aria-selected="true" aria-controls="panel-queue">Queue</button>
+            <button id="tab-production" type="button" role="tab" aria-selected="false" aria-controls="panel-production" tabindex="-1">Production</button>
+            <button id="tab-readings" type="button" role="tab" aria-selected="false" aria-controls="panel-readings" tabindex="-1">Readings</button>
+            <button id="tab-money" type="button" role="tab" aria-selected="false" aria-controls="panel-money" tabindex="-1">Money</button>
+            <button id="tab-score" type="button" role="tab" aria-selected="false" aria-controls="panel-score" tabindex="-1">Score</button>
+          </div>
+          <div id="panel-queue" class="panel" role="tabpanel" aria-labelledby="tab-queue">
+            <section id="queue" class="queue" aria-label="Your queue"></section>
+          </div>
+          <div id="panel-production" class="panel" role="tabpanel" aria-labelledby="tab-production" hidden>
+            <section id="production" class="production" aria-label="Production" tabindex="-1" hidden></section>
+            <p class="empty">Nothing serves users yet.</p>
+          </div>
+          <div id="panel-readings" class="panel" role="tabpanel" aria-labelledby="tab-readings" hidden>
+            <div id="sensor-groups" class="groups"></div>
+            <p class="empty">No sensor is placed.</p>
+          </div>
+          <div id="panel-money" class="panel" role="tabpanel" aria-labelledby="tab-money" hidden>
+            <p id="price-row" class="price">
+              <label for="price">price</label>
+              <input id="price" type="number" inputmode="numeric" />
+              <span>a month</span>
+            </p>
+            <form id="fund-row" class="fund" aria-label="Token budget">
+              <span class="name">root tank</span>
+              <output id="root-level">0 tokens</output>
+              <label for="fund-amount">add</label>
+              <input id="fund-amount" type="number" inputmode="numeric" />
+              <span>tokens</span>
+              <button id="fund" type="submit">Fund</button>
+            </form>
+          </div>
+          <div id="panel-score" class="panel" role="tabpanel" aria-labelledby="tab-score" hidden>
+            <section class="score" aria-labelledby="score-title">
+              <h2 id="score-title">Score</h2>
+              <dl id="score"></dl>
+            </section>
+          </div>
+        </aside>
       </div>
+      <nav class="drawers" aria-label="Rails">
+        <button id="open-palette" type="button" aria-controls="palette" aria-expanded="false">Parts</button>
+        <button id="open-side" type="button" aria-controls="side" aria-expanded="false">Panels</button>
+      </nav>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

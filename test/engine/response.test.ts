@@ -10,6 +10,7 @@ import { checkRow, partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { readings, waitingReadings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
 // Enough users that a latent defect fires on the first day it is dealt.
@@ -34,7 +35,7 @@ const faulty: { quality: Partial<Record<QualityField, number>> } = { quality: { 
  * one merged change for the deploy; then `parts` beside them, from part 3 + the specs. The deck is off.
  */
 function build(specs: (typeof faulty)[], parts: string[]): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   send(
     run,
     { type: 'deck', dealt: false },

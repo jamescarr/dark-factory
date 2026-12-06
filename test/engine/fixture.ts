@@ -5,6 +5,7 @@ import { draw, drawKey } from '../../src/engine/draw';
 import { released } from '../../src/engine/hand';
 import { partRow, type PartRow } from '../../src/engine/part';
 import { cost, revenue } from '../../src/engine/money';
+import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import type { AnySystem, System } from '../../src/engine/system';
 
@@ -43,7 +44,7 @@ export const wind: System = {
 /** Sells for `amount`, when `amount` is above zero. */
 export const sell: Act = {
   name: 'sell',
-  accepts: (_world, args) => typeof args.amount === 'number' && args.amount > 0,
+  refuses: (_world, args) => (typeof args.amount === 'number' && args.amount > 0 ? null : REASONS.notGivenWhatItNeeds),
   minutes: () => 1,
   apply: (world, args) => revenue(world, args.amount as number, 'sell'),
 };

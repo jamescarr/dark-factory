@@ -9,9 +9,10 @@ import { RULES } from '../../src/engine/catalog';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { itemReadings, itemTankReading, lineReadings, partTankReading, readings, waitingReadings, type LineReading } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 function started(name: string, minutes: number): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   for (const command of LAYOUTS.find(l => l.name === name)!.inputs) run.submit(command);
   for (let i = 0; i < minutes; i++) run.step();
   return run;
@@ -21,7 +22,7 @@ const name = (part: number) => `worker cheap ${part}`;
 
 describe('tanks as readings', () => {
   test('a part reads its tank against the setting that sizes it, and a part with no such setting reads none', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
     run.submit({ type: 'place', kind: 'unit tests', x: 300, y: 0 });
     run.submit({ type: 'set', id: 1, setting: 'tank', value: 100 });
@@ -36,7 +37,7 @@ describe('tanks as readings', () => {
   });
 
   test('an item in work in a wired loop reads a tank that is never over its size', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     for (const command of LAYOUTS.find(l => l.name === 'loop')!.inputs) run.submit(command);
     let id = 0;
     for (let i = 0; i < 600 && id === 0; i++) {
@@ -62,7 +63,7 @@ describe('tanks as readings', () => {
   });
 
   test('funding the root tank is an input: it raises the tank, lowers the balance, and survives a save', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     const before = readings(run.world);
     expect(run.submit({ type: 'fund', tank: 'root', amount: 1000 })).toBe(true);
     const after = readings(run.world);

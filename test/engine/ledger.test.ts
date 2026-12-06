@@ -7,6 +7,7 @@ import { cost } from '../../src/engine/money';
 import { partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
+import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { ledgerSystem, LEDGER, type LedgerTuning } from '../../src/engine/systems/ledger';
@@ -27,7 +28,7 @@ const small: LedgerTuning = {
 const shed = partRow({ kind: 'shed', role: 'worker', rent: 300 });
 const spend: Act = {
   name: 'spend',
-  accepts: (_world, args) => typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0,
+  refuses: (_world, args) => (typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0 ? null : REASONS.notGivenWhatItNeeds),
   minutes: () => 1,
   apply: (world, args) => cost(world, args.account as string, args.amount as number, 'spend'),
 };
@@ -48,33 +49,68 @@ const bill = (run: Run, account: string, amount: number) => act(run, 'spend', { 
 
 describe('burn by month', () => {
   test('keeps the cash out of each calendar month, and reads none before the first step', () => {
-    const run = new Run(rulesWith({ overheadPerMonth: 100 }), 1);
+    const run = new Run(rulesWith({ overheadPerMonth: 300 }), 1);
     expect(read(run)['burn by month']).toBe('none');
     runTo(run, 30 * DAY + 1);
     bill(run, 'cloud', 40);
     runTo(run, 60 * DAY + 1);
-    expect(read(run)['burn by month']).toBe('100, 140, 100');
+    expect(read(run)['burn by month']).toBe('300, 340, 10');
+  });
+});
+
+describe('overhead and burn', () => {
+  test('overhead bills every day in whole dollars, and any 30 days in a row add up to the month', () => {
+    const run = new Run(rulesWith({ overheadPerMonth: 100 }), 1);
+    runTo(run, 90 * DAY);
+    const bills = run.world.log.events.filter(e => e.kind === 'cost' && e.data.account === 'overhead').map(e => e.data.amount as number);
+    expect(bills.length).toBe(90);
+    expect(bills.every(Number.isInteger)).toBe(true);
+    for (let from = 0; from + 30 <= bills.length; from++) {
+      expect(bills.slice(from, from + 30).reduce((sum, amount) => sum + amount, 0)).toBe(100);
+    }
+  });
+
+  test('a run younger than a month reads burn as a 30-day rate', () => {
+    const run = new Run(rulesWith({ overheadPerMonth: 300 }), 1);
+    expect(read(run)).toMatchObject({ burn: 0, runway: Infinity });
+    run.step();
+    expect(read(run).burn).toBe(300);
+    runTo(run, 10 * DAY + 1);
+    expect(read(run).burn).toBe(300);
+    bill(run, 'cloud', 40);
+    // Eleven days billed 110 of overhead and 40 more: 150 over 11 days is 409 over 30.
+    expect(read(run).burn).toBe(409);
+  });
+
+  test('on the shipped rules an idle run on the empty layout burns the overhead on every day and never reads an unbounded runway', () => {
+    const run = new Run(RULES, 1);
+    for (let day = 1; day <= 90; day++) {
+      runTo(run, day * DAY);
+      const { burn, runway } = read(run);
+      expect(Math.abs((burn as number) - LEDGER.overheadPerMonth)).toBeLessThanOrEqual(LEDGER.overheadPerMonth * 0.05);
+      expect(Number.isFinite(runway as number)).toBe(true);
+    }
   });
 });
 
 describe('ledger', () => {
   test('a run in which nothing is ever done goes broke on overhead alone', () => {
-    const run = new Run(rulesWith({ cash: 1000, overheadPerMonth: 400 }), 1);
+    const run = new Run(rulesWith({ cash: 1000, overheadPerMonth: 300 }), 1);
     runTo(run, 200 * DAY);
-    // Bills on days 0, 30 and 60 leave 1000 - 1200 below zero; the third one ends the run.
+    // Ten dollars a day: the bills on days 0 to 99 leave nothing, and the one on day 100 ends the run.
     expect(run.world.ended).toBe('out of cash');
-    expect(read(run)).toMatchObject({ ended: 'out of cash', balance: -200, day: 60, runway: 0 });
-    expect(run.world.log.events.filter(e => e.kind === 'cost').map(e => e.t)).toEqual([0, 30 * DAY, 60 * DAY]);
+    expect(read(run)).toMatchObject({ ended: 'out of cash', balance: -10, day: 100, runway: 0 });
+    expect(run.world.log.events.filter(e => e.kind === 'cost').map(e => e.t)).toEqual(Array.from({ length: 101 }, (_, day) => day * DAY));
     expect(run.world.log.events.filter(e => e.kind === 'end').length).toBe(1);
   });
 
   test('an ended run does not move, refuses inputs and replays; a save past its end does not restore', () => {
-    const rules = rulesWith({ cash: 500, overheadPerMonth: 400 });
+    const rules = rulesWith({ cash: 500, overheadPerMonth: 300 });
     const run = new Run(rules, 1);
     runTo(run, 90 * DAY);
     const { digest, t } = { digest: run.digest, t: run.world.t };
     expect(run.world.ended).toBe('out of cash');
-    expect(t).toBe(30 * DAY + 1);
+    expect(t).toBe(50 * DAY + 1);
 
     runTo(run, 120 * DAY);
     run.step();
@@ -124,26 +160,26 @@ describe('ledger', () => {
   });
 
   test('runway is cash over net monthly burn, and revenue shortens the burn', () => {
-    const run = new Run(rulesWith({ overheadPerMonth: 100 }), 1);
+    const run = new Run(rulesWith({ overheadPerMonth: 300 }), 1);
     run.step();
-    expect(read(run)).toMatchObject({ balance: 900, burn: 100, runway: 9 });
-    act(run, 'sell', { amount: 50 });
-    expect(read(run)).toMatchObject({ balance: 950, burn: 100, runway: 19 });
-    act(run, 'sell', { amount: 50 });
-    expect(read(run).runway).toBe(Infinity);
+    expect(read(run)).toMatchObject({ balance: 990, burn: 300, runway: 3.3 });
+    act(run, 'sell', { amount: 4 });
+    expect(read(run)).toMatchObject({ balance: 994, burn: 180, runway: 5.5 });
+    act(run, 'sell', { amount: 6 });
+    expect(read(run)).toMatchObject({ balance: 1000, burn: 0, runway: Infinity });
   });
 
   test('burn is the trailing month, so an old bill leaves it', () => {
-    const run = new Run(rulesWith({ overheadPerMonth: 100 }), 1);
+    const run = new Run(rulesWith({ overheadPerMonth: 300 }), 1);
     runTo(run, 29 * DAY + 1);
-    expect(read(run).burn).toBe(100);
+    expect(read(run).burn).toBe(300);
     bill(run, 'cloud', 40);
-    expect(read(run).burn).toBe(140);
+    expect(read(run).burn).toBe(340);
     runTo(run, 30 * DAY + 1);
     // Day 30 bills overhead again, and day 0 has left the window.
-    expect(read(run).burn).toBe(140);
+    expect(read(run).burn).toBe(340);
     runTo(run, 59 * DAY + 1);
-    expect(read(run).burn).toBe(100);
+    expect(read(run).burn).toBe(300);
   });
 
   test('the shipped rules end an idle run out of cash well inside two years, and replay it', () => {

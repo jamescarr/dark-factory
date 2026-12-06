@@ -3,12 +3,14 @@
  * every number the engine keeps, hidden truth included. `seenReadings` returns only what the player
  * may see, by the rule in `sight.ts`: a number exists on screen only where a sensor reads it.
  */
+import type { Act } from './act';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
+import { REASONS, type Reason } from './reasons';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { sensing, sensorState, sightOf, type Sample } from './sight';
@@ -345,6 +347,24 @@ export interface OfferReading {
   readonly minutes: number;
 }
 
+/** The ways to issue `act` to try, in order: no arguments, then what waits, then each part; `chosen` limits the ports tried, `wide` tries every waiting thing with every port. */
+function ways(world: World, act: Act, waiting: readonly WaitingReading[], parts: readonly number[], chosen: number | null, wide: boolean): ActArgs[] {
+  const jobs = [...(world.hand.current ? [world.hand.current] : []), ...world.hand.queue];
+  const own: ActArgs[] = [];
+  for (const row of waiting) {
+    const named = new Set(wide ? [] : jobs.filter(j => j.act === act.name).map(j => j.args[row.arg]));
+    for (const id of wide ? row.ids : row.ids.filter(i => !named.has(i)).slice(0, 1)) {
+      own.push({ [row.arg]: id }, ...parts.map(p => ({ [row.arg]: id, part: p })));
+      for (const part of wide ? parts : chosen === null ? [] : [chosen]) {
+        for (const port of world.stations.get(part)!.row.ports) if (port.dir === 'in') own.push({ [row.arg]: id, part, port: port.name });
+      }
+    }
+  }
+  // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written.
+  const bare = parts.map(p => ({ part: p }));
+  return [{}, ...(act.prefersWaiting ? [...own, ...bare] : [...bare, ...own])];
+}
+
 /**
  * For each act, the first way it could be issued now, or nothing when there is none. The ways are
  * tried in this order: no arguments; then, for each of `waiting` in order, its first thing
@@ -358,25 +378,41 @@ export function offerReadings(world: World, waiting: readonly WaitingReading[], 
   if (world.ended !== null) return [];
   const parts = [...world.stations.keys()];
   if (part !== null && world.stations.has(part)) parts.splice(0, parts.length, part, ...parts.filter(p => p !== part));
-  const chosen = part === null ? undefined : world.stations.get(part);
-  const jobs = [...(world.hand.current ? [world.hand.current] : []), ...world.hand.queue];
+  const chosen = part !== null && world.stations.has(part) ? part : null;
   const out: OfferReading[] = [];
   for (const act of world.rules.acts.values()) {
-    const own: ActArgs[] = [];
-    for (const row of waiting) {
-      const named = new Set(jobs.filter(j => j.act === act.name).map(j => j.args[row.arg]));
-      const id = row.ids.find(i => !named.has(i));
-      if (id === undefined) continue;
-      own.push({ [row.arg]: id }, ...parts.map(p => ({ [row.arg]: id, part: p })));
-      if (chosen && part !== null) {
-        for (const port of chosen.row.ports) if (port.dir === 'in') own.push({ [row.arg]: id, part, port: port.name });
-      }
-    }
-    // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written.
-    const bare = parts.map(p => ({ part: p }));
-    const tries: ActArgs[] = [{}, ...(act.prefersWaiting ? [...own, ...bare] : [...bare, ...own])];
-    const args = tries.find(t => act.accepts(world, t));
+    const args = ways(world, act, waiting, parts, chosen, false).find(t => act.refuses(world, t) === null);
     if (args) out.push({ act: act.name, args, minutes: act.minutes(world, args) });
+  }
+  return out;
+}
+
+/** Whether an act could be issued now, and why not when it could not. */
+export interface WhyReading {
+  readonly act: string;
+  readonly possible: boolean;
+  /** Why no arguments would do; null when the act is possible. */
+  readonly reason: Reason | null;
+}
+
+/**
+ * For each act, in the order of the act registry, whether any way of issuing it would be taken now,
+ * and the act's reason when none would. Unlike the offers, it does not skip a thing an act in the
+ * hand already names and it tries every port of every part, so it answers for the world and not for
+ * what the player has chosen. When the run has ended every act is refused for that.
+ */
+export function whyReadings(world: World): WhyReading[] {
+  const waiting = waitingReadings(world);
+  const parts = [...world.stations.keys()];
+  const out: WhyReading[] = [];
+  for (const act of world.rules.acts.values()) {
+    if (world.ended !== null) {
+      out.push({ act: act.name, possible: false, reason: REASONS.runEnded });
+      continue;
+    }
+    const tries = ways(world, act, waiting, parts, null, true);
+    const possible = tries.some(t => act.refuses(world, t) === null);
+    out.push({ act: act.name, possible, reason: possible ? null : (act.blocked?.(world) ?? act.refuses(world, {})) });
   }
   return out;
 }

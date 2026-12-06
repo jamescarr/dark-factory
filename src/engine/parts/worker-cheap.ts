@@ -1,5 +1,6 @@
 import { partRow } from '../part';
 import { EFFORT } from '../roll';
+import { HOLD } from '../signal';
 import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
 
@@ -14,6 +15,7 @@ export const workerCheap = partRow({
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
     { name: 'done', dir: 'out', carries: 'change' },
     { name: 'gave up', dir: 'out', carries: 'change' },
+    HOLD,
   ],
   capacity: 1,
   time: 30,
