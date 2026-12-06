@@ -4,6 +4,7 @@ import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
 import { fanInTurn } from './fan-in-turn';
+import { freezeOnAlert } from './freeze-on-alert';
 import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
@@ -32,6 +33,7 @@ export const LAYOUTS: readonly Layout[] = [
   deployNightly,
   empty,
   fanInTurn,
+  freezeOnAlert,
   gateOnce,
   gateTwice,
   gateTwoLenses,

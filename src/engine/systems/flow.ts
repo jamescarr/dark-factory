@@ -21,10 +21,11 @@
  *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
- * start new work. Taps read last and only report; they never touch an item.
+ * start new work. Taps read last and only report; they never touch an item. A part whose `hold`
+ * input reads 1 or more starts no new work (see `signal.ts`); what it has in work finishes.
  */
 import { flake, halted, takePlant } from '../effect';
-import { arrive, discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
+import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
@@ -33,6 +34,7 @@ import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
 import { meets } from '../route';
+import { holding } from '../signal';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { emit, type World } from '../world';
@@ -62,6 +64,8 @@ interface Tally {
   burned: number;
   /** Defects of a class with a permanent check that passed a part that runs them. */
   past: number;
+  /** Minutes parts were held by their `hold` input, summed over parts. */
+  held: number;
 }
 
 /**
@@ -317,7 +321,7 @@ function listen(world: World): void {
     const value = tap.on === 'part' ? load(world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
     if (value === tap.sent) continue;
     tap.sent = value;
-    world.stations.get(tap.to)!.signals.set(tap.toPort, value);
+    settle(world, tap.to, tap.toPort);
     emit(world, 'signal', { tap: tap.id, part: tap.to, port: tap.toPort, value });
   }
 }
@@ -393,7 +397,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0 }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
@@ -410,7 +414,9 @@ export const flow: System<Tally> = {
     }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
-      if (backedUp(station) || halted(world, station)) continue;
+      const held = holding(station);
+      if (held) tally.held += 1;
+      if (held || backedUp(station) || halted(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
     }
@@ -428,5 +434,6 @@ export const flow: System<Tally> = {
     { key: 'tokens burned by false positives', value: tally.burned },
     { key: 'defects past a permanent check', value: tally.past },
     { key: 'caught by holdout', value: tally.holdout },
+    { key: 'minutes held', value: tally.held },
   ],
 };

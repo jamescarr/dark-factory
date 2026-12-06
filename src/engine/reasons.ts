@@ -53,6 +53,7 @@ export const REASONS = {
   deployPartBusy: 'every part that deploys is busy',
   notADeployPart: 'the part does not deploy',
   noFreeSlot: 'the part has no free slot',
+  heldBySignal: 'a signal holds the part',
   nothingWaits: 'no change waits at the part',
   nothingMerged: 'nothing is merged',
   noTemplate: 'no part has a prompt template',
