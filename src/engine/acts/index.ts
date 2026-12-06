@@ -8,6 +8,7 @@ import { prompt } from './prompt';
 import { rePrompt } from './re-prompt';
 import { readResult } from './read-result';
 import { respond } from './respond';
+import { writeScenario } from './write-scenario';
 import { writeTicket } from './write-ticket';
 
 export const ACTS: readonly Act[] = [
@@ -19,5 +20,6 @@ export const ACTS: readonly Act[] = [
   rePrompt,
   readResult,
   respond,
+  writeScenario,
   writeTicket,
 ];

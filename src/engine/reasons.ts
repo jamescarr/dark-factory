@@ -57,6 +57,8 @@ export const REASONS = {
   nothingMerged: 'nothing is merged',
   noTemplate: 'no part has a prompt template',
   templatesAtTop: 'every prompt template is at its best',
+  noScenarioPart: 'no part takes scenarios',
+  scenariosFull: 'every part that takes scenarios holds all it can',
   noItemNamed: 'no item was named',
   notHeld: 'that item is not held',
   nothingHeld: 'nothing is held',

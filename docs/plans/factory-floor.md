@@ -153,7 +153,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each removed check (the hidden flag a run sets when `protected paths` is off) now weakens the gate it came from: that lens's catch rates fall one step, for good. `coverage` is a new reading in the `delivery` group: the suite's nominal figure, which never falls when checks are removed. New row `mutation testing` (sensor): it reports a new group `suite`, whose readings are each gate lens's real catch rate, and bills `ci` each day in proportion to the gates placed. Layout `loop-unprotected-mutation`.
   *Done when:* on `loop-unprotected` over 90 days `coverage` stays level while more defects escape each month; with `mutation testing` placed, `--seen` shows the real catch rate falling.
   *Proof:* `bun run play --layout loop-unprotected-mutation --days 90 --seed 1 --seen` → `coverage:` and a `real catch rate, unit tests:` below it.
-- [ ] **A1 — Holdout scenarios** (after: 13)
+- [x] **A1 — Holdout scenarios** (after: 13)
   *Change:* new row `holdout scenarios` (gate, lens `holdout`): a gate on changes whose checks the worker's run never sees, so the removed-check flag never applies to this lens and its draw is shared with no other gate. Its catch rates on correctness and fit start low and rise one step with each `write scenario` act (a new act that takes the player's time), up to a cap. Layout `loop-holdout`: `loop-unprotected` with this gate before `merge`. Summary line: `caught by holdout:`.
   *Done when:* changes whose checks were removed are still caught by this gate, and ten `write scenario` acts raise what it catches.
   *Proof:* `bun run play --layout loop-holdout --days 30 --seed 1` → `caught by holdout:` above 0 and `checks removed:` above 0.
