@@ -3,6 +3,7 @@
  * time, cost and the rest. No code branches on a part's kind.
  */
 import { ADVICE, TIER } from './advice';
+import { GARDEN_EVERY } from './debt';
 import { EVERY, FIRES, STRATEGY } from './deploy';
 import { OUTCOMES, QUALITY, SCRIPTED_TYPES, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
@@ -236,11 +237,17 @@ export interface PartRow {
   readonly chats: boolean;
   /** Is sure to catch a conflict between changes, as a correctness defect, in every change it looks at; see `conflict.ts`. */
   readonly seesConflicts: boolean;
+  /**
+   * Takes no work in. Each `every` minutes, when it has a free place, it writes itself one small debt
+   * ticket marked as its own and runs it like any worker; the change goes out of `done`, and once
+   * merged pays debt down; see `debt.ts`, `systems/debt.ts` and `systems/flow.ts`.
+   */
+  readonly gardens: boolean;
 }
 
-/** True when a part's runs are dice rolls that make a change: it has a model and neither refines nor plans. */
+/** True when a part's runs are dice rolls that make a change for a model tier of the market: it has a model and neither refines, plans nor gardens. */
 export function rolls(row: PartRow): row is PartRow & { readonly model: ModelRow } {
-  return row.model !== null && !row.refines && !row.plans;
+  return row.model !== null && !row.refines && !row.plans && !row.gardens;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -305,6 +312,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     connects: false,
     chats: false,
     seesConflicts: false,
+    gardens: false,
     ...spec,
   };
 }
@@ -639,6 +647,14 @@ export function checkRow(row: PartRow): void {
   }
   if (row.chats && (row.connects || row.role !== 'controller' || row.ports.length !== 1 || outs.get(TOOLS.name)?.carries !== 'signal')) {
     bad(`a part that chats is a controller with one signal output, ${TOOLS.name}, and does not connect`);
+  }
+  if (row.gardens) {
+    const every = settings.get(GARDEN_EVERY.name);
+    if (row.role !== 'worker' || row.model === null || row.refines || row.plans) bad('a part that gardens is a worker with a model that neither refines nor plans');
+    if (row.ports.length !== 1 || outs.get('done')?.carries !== 'change') bad('a part that gardens takes nothing in and has one output, done, that carries change');
+    if (!every || every.min !== GARDEN_EVERY.min || every.max !== GARDEN_EVERY.max || every.step !== GARDEN_EVERY.step) {
+      bad(`a part that gardens has an ${GARDEN_EVERY.name} setting from ${GARDEN_EVERY.min} to ${GARDEN_EVERY.max} in steps of ${GARDEN_EVERY.step}`);
+    }
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {

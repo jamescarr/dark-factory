@@ -4,7 +4,7 @@
  * of the product), files a bug request on the desk, in the minute after it closes: a record with
  * kind `bug` and no more (see `incidentBug` in `request.ts`). What a kind does when it ships is in
  * `systems/incidents.ts` (bug, reliability) and `systems/market.ts` (only a feature enters the
- * product). Debt has no effect yet.
+ * product). A debt change pays down the debt (see `systems/debt.ts`).
  */
 import { fileRequest, incidentBug } from '../request';
 import { KINDS } from '../item';

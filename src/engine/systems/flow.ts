@@ -29,6 +29,9 @@
  * A part that plans splits each large ticket it finishes into child tickets that share a plan, and a
  * part that joins holds the changes of a plan until every piece has come (see `plan.ts`, `split`, `gather`).
  *
+ * A part that gardens takes nothing in: each `every` minutes it writes itself one small ticket and works it
+ * (see `garden`); the change it makes pays debt down once merged (see `debt.ts`).
+ *
  * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
  * `dispatch` on, a part pulls a ticket or a request whenever a slot is free; off, they wait for a hand. Each
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
@@ -62,6 +65,7 @@ import { move, priceOf, stopped } from '../gateway';
 import { held, take } from '../held';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
+import { GARDEN, GARDEN_EVERY } from '../debt';
 import { trafficOf } from '../incident';
 import { DEBT, FULL_CLARITY, KINDS, QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type Request, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
@@ -140,7 +144,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need, size, kind, modules, clarity: spec } = taken;
   const report = prior ? prior.report : null;
-  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, report };
+  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, burden: entry.burden, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
   const removing = prior !== null && report !== null && removes(world.seed, of);
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
@@ -167,6 +171,8 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   if (plan) change.plan = plan;
   if (modules !== undefined) change.modules = modules;
   if (clash) change.conflict = true;
+  // A gardener's change stays its own through every rework.
+  if (item.type !== 'request' && item.gardened) change.gardened = true;
   world.items.set(taken.id, change);
   const data: Record<string, number | string | boolean> = {
     id: taken.id,
@@ -190,6 +196,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   if (moved) data.fallback = true;
   if (version) data.version = version.n;
   if (entry.advice > 0) data.advice = entry.advice;
+  if (entry.burden > 1) data.burden = entry.burden;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }
@@ -657,6 +664,26 @@ function pull(world: World, id: number, station: Station, clarity: number): bool
 }
 
 /**
+ * A part that gardens fires each `every` minutes, when it has a free place: it writes itself one
+ * small ticket of kind debt, as clear as a ticket the player wrote and marked as its own, and starts
+ * work on it as a part does on a ticket it takes (see `start`). The ticket is made only once the
+ * pass is paid for, so a part that cannot pay tries again next minute and leaves no ticket behind.
+ */
+function garden(world: World, id: number, station: Station): void {
+  const { row, settings, work } = station;
+  if (work.length >= row.capacity || world.t - station.last < settings[GARDEN_EVERY.name]!) return;
+  const clarity = station.settings[TEMPLATE.name] ?? ROLL.wiredClarity;
+  const price = priceOf(world, station, clarity);
+  // Nothing else takes an item id between here and `makeItem`, so the ticket will have this number.
+  const next = world.nextItemId;
+  if (pass(world, id, station, next, price.rate, price.advice) !== 'paid') return;
+  const ticket = makeItem(world, id, 'done', { type: 'ticket', difficulty: GARDEN.difficulty, size: SIZES[0], clarity: FULL_CLARITY, kind: DEBT, gardened: true }, false);
+  startWork(world, id, station, ticket, clarity, true);
+  station.made += 1;
+  station.last = world.t;
+}
+
+/**
  * Starts what the part may: the first queue, in the row's port order, whose head can pay for the
  * pass (see `budget.ts`), a ticket or a request only while dispatch is on. A head that cannot pay yet waits and
  * the next queue is tried; a head with nothing left gives up and takes no slot.
@@ -724,6 +751,7 @@ export const flow: System<Tally> = {
       if (held || backedUp(station) || stopped(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       if (station.row.joins) gather(world, id, station);
+      if (station.row.gardens) garden(world, id, station);
       start(world, id, station, tally);
     }
     listen(world);

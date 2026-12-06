@@ -106,6 +106,8 @@ export interface Change {
   planted?: { readonly field: QualityField; readonly unseenBy: string };
   /** Hidden. True when the request this change came from was injected; set by the first run and kept by every rework. */
   injected?: boolean;
+  /** True when a doc gardener wrote the ticket it came from: once merged it pays debt down (see `systems/debt.ts`). Kept by every run and rework. */
+  gardened?: boolean;
   /** Hidden. The part whose run this attempt an injection steered; absent when none did. See `injection.ts`. */
   steered?: number;
   /** The plan its ticket was a piece of; absent for a change that came from a ticket nobody planned. */
@@ -160,6 +162,8 @@ export interface Ticket {
   readonly kind: Kind;
   readonly need?: number;
   readonly injected?: boolean;
+  /** True when a doc gardener wrote it for itself (see `PartRow.gardens`). */
+  readonly gardened?: boolean;
   /** The plan this ticket is a piece of; absent for a ticket nobody split. */
   readonly plan?: Plan;
   /** The modules the codebase gains when its change merges: set only on debt work the player (or a layout) said splits it; absent adds none. */
