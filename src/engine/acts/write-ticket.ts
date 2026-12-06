@@ -1,15 +1,12 @@
 import type { Act } from '../act';
-import { draw, drawKey } from '../draw';
 import { heldItem, heldRefusal, take } from '../held';
 import type { ActArgs } from '../input';
 import { SIZES, type Size } from '../item';
 import { REASONS } from '../reasons';
-import { isNeed } from '../request';
+import { difficultyOf, isNeed } from '../request';
 import { emit, type World } from '../world';
 
 const TUNING = { minutes: 30 };
-
-const DIFFICULTY = drawKey('ticket.difficulty');
 
 /** True when `size` names one of the sizes of a ticket. */
 const isSize = (size: unknown): size is Size => typeof size === 'string' && (SIZES as readonly string[]).includes(size);
@@ -19,21 +16,22 @@ const isSize = (size: unknown): size is Size => typeof size === 'string' && (SIZ
  * is that request turned into work: it keeps the request's number and answers the need the request
  * does. Otherwise the player may say which need the ticket answers, as `need`; without one the
  * ticket answers none. The player may say how big it is, as `size`; without one it is small. How
- * hard its work is, is drawn from the seed and the ticket and is never shown. A ticket is a record
- * of numbers.
+ * hard its work is, is drawn from the seed and the ticket and is never shown. A ticket made from an
+ * injected request carries the flag, hidden, like the request did. A ticket is a record of numbers.
  */
 export function makeTicket(world: World, args: ActArgs): number {
   const found = args.item === undefined ? null : heldItem(world, args);
   const request = found?.type === 'request' ? found : null;
   if (request) take(world, request.id);
   const id = request ? request.id : world.nextItemId++;
-  const difficulty = Math.round(draw(world.seed, DIFFICULTY, id) * 100) / 100;
+  const difficulty = difficultyOf(world.seed, id);
   const size = isSize(args.size) ? args.size : 'small';
   const need = request ? request.need : isNeed(args.need) ? args.need : undefined;
   const answers: Record<string, number> = need === undefined ? {} : { need };
-  world.items.set(id, { id, type: 'ticket', difficulty, size, ...answers });
+  const injected: { injected?: true } = request?.injected === true ? { injected: true } : {};
+  world.items.set(id, { id, type: 'ticket', difficulty, size, ...answers, ...injected });
   world.hand.desk.push(id);
-  emit(world, 'ticket written', { by: 'hand', id, difficulty, size, ...(request ? { request: true } : {}), ...answers });
+  emit(world, 'ticket written', { by: 'hand', id, difficulty, size, ...(request ? { request: true } : {}), ...injected, ...answers });
   return id;
 }
 

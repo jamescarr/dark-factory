@@ -69,7 +69,6 @@ describe('the feedback collector', () => {
     expect(bugs.length).toBeGreaterThan(0);
     for (const r of bugs) expect([r.need, r.kind, r.source]).toEqual([undefined, 'feature', 'feedback collector']);
     for (const r of all) {
-      expect(r.injected).toBe(false);
       expect(r.wanted).toBeGreaterThanOrEqual(0);
       expect(r.wanted).toBeLessThanOrEqual(1);
     }
