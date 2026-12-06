@@ -89,6 +89,7 @@ const ALWAYS = [
   'month',
   'parts unlocked',
   'price',
+  'tickets waiting in the backlog',
 ];
 
 /** Runs that between them make every system return every reading it ever returns. */
