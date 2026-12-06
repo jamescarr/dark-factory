@@ -3,7 +3,8 @@
  * quality fields is drawn around a mean:
  *
  *   mean   = best, less `fall` for every point of difficulty above the model's reach, and less
- *            the codebase's `fall` for every whole ceiling of context past the model's `context`
+ *            the codebase's `fall` for every whole ceiling of context past the model's `context`;
+ *            a field's mean also takes the `shift` of the model version the run is on, when it has one
  *   spread = spread, scaled by the effort level
  *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the run's spec clarity
  *
@@ -86,6 +87,8 @@ export interface RunOf {
   readonly context?: number;
   /** The failure report on the item's previous attempt, if a gate failed it. */
   readonly report?: FailureReport | null;
+  /** What the model version the run is on adds to each field's mean; absent for none. */
+  readonly shift?: Readonly<Record<QualityField, number>>;
 }
 
 /**
@@ -108,7 +111,7 @@ export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
   for (const field of QUALITY) {
     const lift = report?.fields.includes(field) ? ROLL.reportLift * report.precision : 0;
     const u = draw(seed, KEYS[field], run.item, run.attempt);
-    out[field] = Math.min(cap, Math.max(0, mean + lift + (2 * u - 1) * spread));
+    out[field] = Math.min(cap, Math.max(0, mean + (run.shift?.[field] ?? 0) + lift + (2 * u - 1) * spread));
   }
   return out;
 }

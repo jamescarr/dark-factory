@@ -20,6 +20,7 @@ const REVEALS: Readonly<Record<Group, string>> = {
   market: 'users, signups, subscribers, churn, revenue and features',
   spend: 'cost, burn, runway, credits and tanks',
   suite: 'what each kind of gate really catches',
+  models: 'what each model tier measures on a fixed set of tickets',
 };
 
 /** A row that can report: a sensor. */
