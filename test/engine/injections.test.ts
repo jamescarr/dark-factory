@@ -78,7 +78,7 @@ describe('what an injection does', () => {
     expect(run.world.unlocks.reached).toContain('first injection');
   });
 
-  test('a run on a change that was not injected is never steered, and the draws repeat', () => {
+  test('only changes made from an injected request are steered, and the draws repeat', () => {
     const steered = (run: Run) => run.world.log.events.filter(e => e.kind === 'incident' && e.data.injection === true).map(e => e.data.change);
     const a = ran('collector-live', 5000, 90);
     const b = ran('collector-live', 5000, 90);
