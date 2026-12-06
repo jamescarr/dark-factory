@@ -17,6 +17,8 @@ import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
 import { livePostmortem } from './live-postmortem';
 import { liveResponder } from './live-responder';
+import { liveResponderSandboxed } from './live-responder-sandboxed';
+import { liveResponderWrite } from './live-responder-write';
 import { liveTwin } from './live-twin';
 import { loop } from './loop';
 import { loopEvaluator } from './loop-evaluator';
@@ -55,6 +57,8 @@ export const LAYOUTS: readonly Layout[] = [
   liveOutage,
   livePostmortem,
   liveResponder,
+  liveResponderSandboxed,
+  liveResponderWrite,
   liveTwin,
   loop,
   loopEvaluator,

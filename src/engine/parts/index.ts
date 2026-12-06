@@ -25,6 +25,7 @@ import { production } from './production';
 import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
+import { sandbox } from './sandbox';
 import { staging } from './staging';
 import { threshold } from './threshold';
 import { ticketRouter } from './ticket-router';
@@ -59,6 +60,7 @@ export const PARTS: readonly PartRow[] = [
   responder,
   review,
   rollback,
+  sandbox,
   staging,
   threshold,
   ticketRouter,

@@ -10,6 +10,7 @@
  *
  * Placeholder numbers until the balance bullet.
  */
+import { contained } from './access';
 import { CLOCK, minuteOfDay } from './clock';
 import { strategyOf } from './deploy';
 import { isDown, spike } from './effect';
@@ -220,7 +221,7 @@ export function open(world: World, defect: Defect, by = ''): void {
   const { production } = world;
   production.latent.delete(defectKey(defect.change, defect.field));
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect, crash: null, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.incidents.set(id, { id, defect, crash: null, outside: null, agent: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', {
     op: 'opened',
@@ -238,7 +239,7 @@ export function open(world: World, defect: Defect, by = ''): void {
 export function openCrash(world: World, release: number, size: number, strategy: number): void {
   const { production } = world;
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect: null, crash: { release, size, strategy }, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.incidents.set(id, { id, defect: null, crash: { release, size, strategy }, outside: null, agent: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', { op: 'opened', id, release, size, crash: true, users: trafficNow(world), ...(strategy > 0 ? { strategy: strategyOf(strategy).name } : {}) });
 }
@@ -247,10 +248,44 @@ export function openCrash(world: World, release: number, size: number, strategy:
 export function openOutside(world: World, kind: string): number {
   const { production } = world;
   const id = production.nextIncident++;
-  production.incidents.set(id, { id, defect: null, crash: null, outside: kind, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
+  production.incidents.set(id, { id, defect: null, crash: null, outside: kind, agent: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
   emit(world, 'incident', { op: 'opened', id, outside: kind, users: trafficNow(world) });
   return id;
+}
+
+/**
+ * A part's work on production causes an incident, which opens at that hour's traffic: in its first
+ * stage, or, while a part that contains is placed, in the stage after mitigate, so production is
+ * never down for it. Returns its id.
+ */
+export function openCaused(world: World, part: number): number {
+  const { production } = world;
+  const id = production.nextIncident++;
+  const safe = contained(world);
+  production.incidents.set(id, {
+    id,
+    defect: null,
+    crash: null,
+    outside: null,
+    agent: part,
+    opened: world.t,
+    stage: safe ? OUTAGE_ENDS : 0,
+    since: world.t,
+    responder: null,
+    until: 0,
+  });
+  production.opened += 1;
+  emit(world, 'incident', { op: 'opened', id, agent: part, users: trafficNow(world), ...(safe ? { contained: true } : {}) });
+  return id;
+}
+
+/** The share of the users that incidents agents caused keep from production now, in [0, 1]: the part of `outage` that agents are to blame for. */
+export function agentOutage(world: World): number {
+  for (const incident of world.production.incidents.values()) {
+    if (incident.agent !== null && incident.stage < OUTAGE_ENDS) return strategyOf(undefined).share;
+  }
+  return 0;
 }
 
 /** The incident finishes its stage, by `by`, and goes on to the next; after the last it closes. */
@@ -274,6 +309,8 @@ export function advance(world: World, id: number, by: string): void {
       ? { op: 'closed', id, change: defect.change, field: defect.field, minutes: world.t - incident.opened }
       : crash
         ? { op: 'closed', id, release: crash.release, crash: true, minutes: world.t - incident.opened }
-        : { op: 'closed', id, outside: incident.outside!, minutes: world.t - incident.opened },
+        : incident.agent !== null
+          ? { op: 'closed', id, agent: incident.agent, minutes: world.t - incident.opened }
+          : { op: 'closed', id, outside: incident.outside!, minutes: world.t - incident.opened },
   );
 }
