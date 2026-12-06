@@ -2,6 +2,7 @@
 import type { PartRow } from '../part';
 import { analytics } from './analytics';
 import { changeRouter } from './change-router';
+import { chaos } from './chaos';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
@@ -34,6 +35,7 @@ import { workerTop } from './worker-top';
 export const PARTS: readonly PartRow[] = [
   analytics,
   changeRouter,
+  chaos,
   costMeter,
   deploy,
   digitalTwin,
