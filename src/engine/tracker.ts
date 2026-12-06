@@ -18,9 +18,10 @@
  *            its `order`. A kind with a share of 0 is never taken, so work of that kind waits
  *            for the player however idle the worker is.
  *
- * `comment` lets the worker ask about an item before it starts (see `questions.ts`); `write` changes
- * nothing yet. Nothing here names a part kind: the row says it connects, and a worker is connected
- * by what its `tools` input reads.
+ * `comment` lets the worker ask about an item before it starts (see `questions.ts`); `write` lets
+ * it keep the backlog up to date (see `backlog.ts`). A request a part that screens turned away is
+ * not ready: it waits for the player. Nothing here names a part kind: the row says it connects, and
+ * a worker is connected by what its `tools` input reads.
  */
 import type { Station } from './factory';
 import { KINDS, type Request, type Ticket } from './item';
@@ -65,6 +66,22 @@ export function commenting(station: Station): boolean {
   return (station.signals.get(TOOLS.name) ?? 0) >= 1 + BACKLOG_ACCESS.options!.indexOf('comment');
 }
 
+/** True when the worker's `tools` input reads the number of `write` access: it keeps the backlog up to date. */
+export function writing(station: Station): boolean {
+  return (station.signals.get(TOOLS.name) ?? 0) >= 1 + BACKLOG_ACCESS.options!.indexOf('write');
+}
+
+/** The requests a placed part that screens turned away and nothing is wired to take: they wait for the player and no worker takes them. */
+function turnedAway(world: World): Set<number> {
+  const away = new Set<number>();
+  for (const station of world.stations.values()) {
+    if (!station.row.screens) continue;
+    const outlet = station.outlets.get('failed');
+    if (outlet && outlet.wires.length === 0) for (const id of outlet.items) away.add(id);
+  }
+  return away;
+}
+
 /** How much users seem to want a ready item: a request as much as `wanted` says, a ticket in full. */
 function wantedOf(item: Ticket | Request): number {
   return item.type === 'request' ? item.wanted : 1;
@@ -87,9 +104,11 @@ export function nextReady(world: World, held: Iterable<number>, station: Station
   const wanted = (station.settings[ORDER.name] ?? ORDER.value) === ORDER.options!.indexOf('most wanted first');
   const shares = MIXES[station.settings[MIX.name] ?? MIX.value] ?? null;
   const bests: (Ticket | Request | undefined)[] = [];
+  const away = requests ? turnedAway(world) : null;
   for (const id of held) {
     const item = world.items.get(id);
     if (item?.type !== 'ticket' && !(requests && item?.type === 'request')) continue;
+    if (away?.has(id)) continue;
     const kind = KINDS.indexOf(item.kind);
     // Without a mix every item competes in one pool.
     const slot = shares === null ? 0 : kind;

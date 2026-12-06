@@ -7,6 +7,8 @@ import { askChat } from './ask-chat';
 import { askTracker } from './ask-tracker';
 import { autoRollback } from './auto-rollback';
 import { backlogPull } from './backlog-pull';
+import { backlogWrite } from './backlog-write';
+import { backlogWriteGuarded } from './backlog-write-guarded';
 import { budgetFreeze } from './budget-freeze';
 import { collector } from './collector';
 import { collectorGuarded } from './collector-guarded';
@@ -71,6 +73,8 @@ export const LAYOUTS: readonly Layout[] = [
   askTracker,
   autoRollback,
   backlogPull,
+  backlogWrite,
+  backlogWriteGuarded,
   budgetFreeze,
   collector,
   collectorGuarded,
