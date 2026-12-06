@@ -97,6 +97,7 @@ export const REASONS = {
   noFeatureNamed: 'no feature was named',
   notAFeature: 'that feature is not in the product',
   noFeatures: 'no feature is in the product',
+  launchUnderWay: 'a launch is already under way',
   incidentsBusy: 'every open incident is unfound or worked by a part',
   // Used by acts that name no more than they need to.
   notGivenWhatItNeeds: 'the act was not given what it needs',

@@ -57,9 +57,15 @@ export function providerOut(world: World, station: Station): boolean {
   return outOf(world, provider);
 }
 
-/** What traffic is multiplied by now: the biggest spike in force, or 1. */
+/** True while a launch the player made is in force. */
+export function launching(world: World): boolean {
+  const { launch } = world.production;
+  return launch !== null && world.t >= launch.from && world.t < launch.until;
+}
+
+/** What traffic is multiplied by now: the biggest spike or launch in force, or 1. */
 export function spike(world: World): number {
-  let factor = 1;
+  let factor = launching(world) ? world.production.launch!.traffic : 1;
   for (const active of world.outside.effects.values()) factor = Math.max(factor, active.fx.traffic);
   return factor;
 }
@@ -85,16 +91,17 @@ export function headroom(world: World): number {
 }
 
 /**
- * True when production is down: a down effect is in force, or a spike carries `users` past the
- * headroom of what serves them. Nothing is down with nothing placed to serve.
+ * True when production is down: a down effect is in force, or a spike or a launch carries `users`
+ * past the headroom of what serves them. Nothing is down with nothing placed to serve.
  */
 export function isDown(world: World, users: number): boolean {
   const { effects } = world.outside;
-  if (effects.size === 0) return false;
+  const launched = launching(world);
+  if (effects.size === 0 && !launched) return false;
   let served = false;
   for (const station of world.stations.values()) served ||= station.row.serves;
   if (!served) return false;
-  let spiked = false;
+  let spiked = launched && world.production.launch!.traffic > 1;
   for (const active of effects.values()) {
     if (active.fx.down) return true;
     spiked ||= active.fx.traffic > 1;

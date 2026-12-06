@@ -76,6 +76,7 @@ const ALWAYS = [
   'held for player',
   'hours left',
   'incidents waiting for a hand',
+  'launches',
   'marketing budget',
   'marketing writer',
   'milestones',

@@ -3,6 +3,7 @@ import type { Act } from '../act';
 import { addIdea } from './add-idea';
 import { deploy } from './deploy';
 import { improveTemplate } from './improve-template';
+import { launch } from './launch';
 import { merge } from './merge';
 import { moveItem } from './move-item';
 import { prompt } from './prompt';
@@ -17,6 +18,7 @@ export const ACTS: readonly Act[] = [
   addIdea,
   deploy,
   improveTemplate,
+  launch,
   merge,
   moveItem,
   prompt,

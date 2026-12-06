@@ -3,6 +3,7 @@ import type { Bot } from '../bot';
 import { clicker } from './clicker';
 import { hand } from './hand';
 import { idle } from './idle';
+import { launcher } from './launcher';
 import { marketer } from './marketer';
 import { neverShips } from './never-ships';
 import { onCall } from './on-call';
@@ -16,6 +17,7 @@ export const BOTS: readonly Bot[] = [
   clicker,
   hand,
   idle,
+  launcher,
   marketer,
   neverShips,
   onCall,

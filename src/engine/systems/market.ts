@@ -24,12 +24,17 @@
  * segment holds go back to aware, as the people who churn do. A feature that has been live a while and that no segment with
  * people in it needs is unused; `features unused` counts them and `unusedFeatures` names them.
  *
+ * A launch (the `launch` event) tells the unaware at once: of the unaware of each segment a share of
+ * `launchBurst` hears, scaled by how new the product is to that segment since the last launch (see
+ * `noveltyOf`), down to `launchStale` of it when nothing is. `launch lift` lists the people each
+ * launch made aware.
+ *
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { writerOf } from '../marketing';
 import { draw, drawKey } from '../draw';
-import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
+import { bestFits, defectsOf, fitOf, checkSegment, noveltyOf, NEEDS, type Feature, type SegmentRow } from '../market';
 import { cost, revenue } from '../money';
 import { SEGMENTS } from '../segments';
 import type { System } from '../system';
@@ -80,6 +85,10 @@ export const MARKET = {
    * segment's fit the sunset took.
    */
   sunsetChurn: 0.3,
+  /** Share of the unaware who hear at once at a launch, when everything the segment needs is new. */
+  launchBurst: 0.3,
+  /** Share of that burst a launch with nothing new still reaches. */
+  launchStale: 0.05,
 };
 
 export type MarketTuning = typeof MARKET;
@@ -126,6 +135,10 @@ export interface Market {
   readonly awareness: number[];
   /** The day the product first shipped, or -1 before it did. */
   since: number;
+  /** The best fit the product had for each need when the last launch went out; all 0 before the first. */
+  launched: number[];
+  /** The people each launch made aware, in order. */
+  readonly lifts: number[];
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -203,6 +216,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       months: [],
       awareness: [],
       since: -1,
+      launched: new Array<number>(NEEDS).fill(0),
+      lifts: [],
     }),
     on(world, state, event) {
       switch (event.kind) {
@@ -228,6 +243,22 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           }
           refit(state);
           if (state.since < 0 && state.features.length > 0) state.since = dayOf(event.t);
+          return;
+        }
+        case 'launch': {
+          // A burst of the unaware hear at once, in proportion to what is new since the last launch.
+          const now = bestFits(state.features);
+          let lift = 0;
+          rows.forEach((row, i) => {
+            const s = state.stocks[i]!;
+            const unaware = Math.max(0, row.size - s.aware - s.signedUp - s.active - s.paying);
+            const novelty = noveltyOf(row, state.launched, now);
+            const heard = unaware * tuning.launchBurst * (tuning.launchStale + (1 - tuning.launchStale) * novelty);
+            s.aware += heard;
+            lift += heard;
+          });
+          state.launched = now;
+          state.lifts.push(Math.round(lift));
           return;
         }
         case 'sunset': {
@@ -325,6 +356,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'upkeep', value: Math.round(monthlyUpkeep(state) * 100) / 100 },
       { key: 'aware', value: total(state, 'aware') },
       { key: 'awareness by month', value: state.awareness.length === 0 ? 'none' : state.awareness.join(', ') },
+      { key: 'launch lift', value: state.lifts.length === 0 ? 'none' : state.lifts.join(', ') },
       { key: 'visits', value: whole(state.visits) },
       { key: 'signed up', value: total(state, 'signedUp') },
       { key: 'active', value: total(state, 'active') },
