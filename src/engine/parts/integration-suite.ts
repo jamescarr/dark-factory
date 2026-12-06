@@ -9,6 +9,8 @@ import { partRow, passPorts } from '../part';
 export const integrationSuite = partRow({
   kind: 'integration suite',
   role: 'gate',
+  icon: 'integration-suite',
+  says: 'Checks how a change behaves with the rest, slowly and at a cost.',
   ports: passPorts('change', 4, true),
   capacity: 2,
   time: 20,

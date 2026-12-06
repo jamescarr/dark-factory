@@ -14,6 +14,8 @@ const quality = (name: string): SettingRow => ({ name, min: 0, max: 1, step: 0.0
 export const fixture = partRow({
   kind: 'fixture',
   role: 'source',
+  icon: 'fixture',
+  says: 'Emits scripted work for a headless layout.',
   scripted: true,
   // A fixture also takes tickets, one at a time, so a headless layout can use one as a receiver.
   capacity: 1,

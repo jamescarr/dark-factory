@@ -9,6 +9,8 @@ import { partRow } from '../part';
 export const monitoring = partRow({
   kind: 'monitoring',
   role: 'sensor',
+  icon: 'monitoring',
+  says: 'Watches production, so an incident is found in minutes.',
   ports: [{ name: 'alert', dir: 'out', carries: 'signal' }],
   rent: 60,
   cuts: { detect: 0.02 },

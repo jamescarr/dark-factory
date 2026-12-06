@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const production = partRow({
   kind: 'production',
   role: 'controller',
+  icon: 'production',
+  says: 'Runs the released software for the users.',
   ports: [{ name: 'in', dir: 'in', carries: 'release', queue: 4 }],
   rent: 50,
   serves: true,
