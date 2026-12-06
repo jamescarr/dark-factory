@@ -13,7 +13,7 @@ import { newChange, QUALITY } from './item';
 import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
 import { REASONS, type Reason } from './reasons';
-import { EFFORT, terms } from './roll';
+import { effortOf, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { holding } from './signal';
 import { VERSION, versionRefusal } from './versions';
@@ -354,10 +354,11 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
   if (spec.type !== 'release') {
     data.difficulty = spec.difficulty;
     data.size = spec.size;
+    data.clarity = spec.clarity;
     if (spec.need !== undefined) data.need = spec.need;
   }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, 1, spec.need));
+    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, 1, spec.need));
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else if (spec.type === 'release') {
     world.items.set(id, { id, type: 'release', changes: [] });
@@ -379,7 +380,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
  */
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
-  const effort = station.settings[EFFORT.name] ?? EFFORT.value;
+  const effort = effortOf(station.settings);
   const context = contextFor(world, row);
   const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context);
   const price = priceOf(world, station, own ? clarity : null);

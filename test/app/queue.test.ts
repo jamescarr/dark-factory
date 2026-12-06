@@ -18,7 +18,7 @@ describe('the words of the queue', () => {
 
   test('a button carries one verb in sentence case, and the whole act name when two acts share their first word', () => {
     const names = verbOrder([...RULES.acts.keys()]);
-    expect(names.map(act => verb(act, names))).toEqual(['Prompt', 'Add', 'Deploy', 'Improve', 'Merge', 'Move', 'Re-prompt', 'Read', 'Respond', 'Sunset', 'Write scenario', 'Write ticket']);
+    expect(names.map(act => verb(act, names))).toEqual(['Prompt', 'Add', 'Deploy', 'Improve', 'Merge', 'Move', 'Re-prompt', 'Read', 'Refine', 'Respond', 'Sunset', 'Write scenario', 'Write ticket']);
     expect(new Set(names.map(act => verb(act, names))).size).toBe(names.length);
   });
 

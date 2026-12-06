@@ -104,7 +104,7 @@ describe('a run', () => {
   test('turns a ticket into a change with the same id and difficulty, and bills its tokens as a cost', () => {
     const run = lane('worker cheap', HARD, 1);
     const item = [...run.world.items.values()][0]!;
-    expect(item).toEqual({ id: 1, type: 'change', difficulty: HARD, size: 'small', attempt: 1, report: null, merged: false, quality: expect.any(Object) });
+    expect(item).toEqual({ id: 1, type: 'change', difficulty: HARD, size: 'small', clarity: 1, attempt: 1, report: null, merged: false, quality: expect.any(Object) });
     const bills = tokenBills(run);
     expect(bills.map(b => b.data)).toEqual([{ account: 'tokens', amount: 1, source: 'worker cheap' }]);
   });

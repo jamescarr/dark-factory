@@ -130,7 +130,7 @@ describe('what an injection does', () => {
 });
 
 describe('the guardrail looks the way a lens does', () => {
-  const request = (id: number, injected: boolean): Request => ({ id, type: 'request', kind: 'feature', source: 'feedback collector', wanted: 0.5, arrived: 0, value: 0.5, bug: false, injected });
+  const request = (id: number, injected: boolean): Request => ({ id, type: 'request', kind: 'feature', source: 'feedback collector', wanted: 0.5, arrived: 0, value: 0.5, clarity: 0.5, bug: false, injected });
   const seen = (catches: number, falsePositiveRate: number, injected: boolean) => {
     const out = new Set<number>();
     for (let id = 1; id <= 3000; id++) if (screen(1, 'guardrail', catches, falsePositiveRate, request(id, injected)) !== null) out.add(id);

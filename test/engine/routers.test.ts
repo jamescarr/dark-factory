@@ -25,7 +25,7 @@ function runOf(commands: readonly Command[], days: number): Run {
 
 describe('what a wire condition may ask', () => {
   const change = (attempt: number) => ({ id: 4, type: 'change' as const, attempt }) as never;
-  const ticket = { id: 4, type: 'ticket' as const, difficulty: 0.9, size: 'small' as const };
+  const ticket = { id: 4, type: 'ticket' as const, difficulty: 0.9, size: 'small' as const, clarity: 1 };
   const release = { id: 4, type: 'release' as const, changes: [{}, {}, {}] } as never;
 
   test('attempt is a change\'s run, changes is a release\'s size, and both are 0 for anything else', () => {
