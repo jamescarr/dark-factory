@@ -23,6 +23,7 @@ import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { join } from './join';
+import { knowledgeBase } from './knowledge-base';
 import { lint } from './lint';
 import { merge } from './merge';
 import { metrics } from './metrics';
@@ -70,6 +71,7 @@ export const PARTS: readonly PartRow[] = [
   holdoutScenarios,
   integrationSuite,
   join,
+  knowledgeBase,
   lint,
   merge,
   metrics,

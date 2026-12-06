@@ -37,6 +37,8 @@ import { loop } from './loop';
 import { loopEvaluator } from './loop-evaluator';
 import { loopGardened } from './loop-gardened';
 import { loopHoldout } from './loop-holdout';
+import { loopKnowledge } from './loop-knowledge';
+import { loopKnowledgeGardened } from './loop-knowledge-gardened';
 import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
@@ -102,6 +104,8 @@ export const LAYOUTS: readonly Layout[] = [
   loopEvaluator,
   loopGardened,
   loopHoldout,
+  loopKnowledge,
+  loopKnowledgeGardened,
   loopProtected,
   loopStrictLargeTanks,
   loopStrictSmallTanks,

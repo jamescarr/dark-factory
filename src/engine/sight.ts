@@ -98,6 +98,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'injected requests': 'never',
   'injections caught': 'never',
   'injections landed': 'health',
+  'knowledge freshness': 'delivery',
   'latent defects': 'never',
   'lead time': 'delivery',
   'lead time in work': 'delivery',

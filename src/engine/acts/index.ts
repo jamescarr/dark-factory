@@ -13,6 +13,7 @@ import { readResult } from './read-result';
 import { refine } from './refine';
 import { respond } from './respond';
 import { sunset } from './sunset';
+import { updateKnowledge } from './update-knowledge';
 import { writeScenario } from './write-scenario';
 import { writeTicket } from './write-ticket';
 
@@ -30,6 +31,7 @@ export const ACTS: readonly Act[] = [
   refine,
   respond,
   sunset,
+  updateKnowledge,
   writeScenario,
   writeTicket,
 ];

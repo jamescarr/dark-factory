@@ -241,6 +241,12 @@ export interface PartRow {
    * merged pays debt down; see `debt.ts`, `systems/debt.ts` and `systems/flow.ts`.
    */
   readonly gardens: boolean;
+  /**
+   * While placed, every run on a part with a model starts with more context and rolls its fit around
+   * a better mean while the knowledge is fresher than `stale`, and a worse one below it: `lift` is
+   * what a fresh knowledge adds to the mean, `harm` what an empty one takes off; see `knowledge.ts`.
+   */
+  readonly knows: { readonly stale: number; readonly lift: number; readonly harm: number } | null;
 }
 
 /** True when a part's runs are dice rolls that make a change for a model tier of the market: it has a model and neither refines, plans nor gardens. */
@@ -310,6 +316,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     connects: false,
     chats: false,
     gardens: false,
+    knows: null,
     ...spec,
   };
 }
@@ -651,6 +658,12 @@ export function checkRow(row: PartRow): void {
     if (!every || every.min !== GARDEN_EVERY.min || every.max !== GARDEN_EVERY.max || every.step !== GARDEN_EVERY.step) {
       bad(`a part that gardens has an ${GARDEN_EVERY.name} setting from ${GARDEN_EVERY.min} to ${GARDEN_EVERY.max} in steps of ${GARDEN_EVERY.step}`);
     }
+  }
+  if (row.knows) {
+    const { stale, lift, harm } = row.knows;
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that knows is a controller with no ports');
+    if (!(stale > 0 && stale < 1)) bad('the level under which knowledge is stale is above 0 and below 1');
+    if (!(lift > 0 && harm > 0)) bad('knowledge lifts and harms by more than 0');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {
