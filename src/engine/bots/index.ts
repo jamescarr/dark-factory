@@ -4,12 +4,14 @@ import { clicker } from './clicker';
 import { hand } from './hand';
 import { idle } from './idle';
 import { loudestFirst } from './loudest-first';
+import { marketer } from './marketer';
 import { neverShips } from './never-ships';
 import { onCall } from './on-call';
 import { raiser } from './raiser';
 import { scribe } from './scribe';
 import { shipsFit } from './ships-fit';
 import { shipsMisfit } from './ships-misfit';
+import { sunsetter } from './sunsetter';
 import { valueLed } from './value-led';
 
 export const BOTS: readonly Bot[] = [
@@ -17,11 +19,13 @@ export const BOTS: readonly Bot[] = [
   hand,
   idle,
   loudestFirst,
+  marketer,
   neverShips,
   onCall,
   raiser,
   scribe,
   shipsFit,
   shipsMisfit,
+  sunsetter,
   valueLed,
 ];

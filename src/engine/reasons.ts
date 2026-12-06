@@ -40,6 +40,10 @@ export const REASONS = {
   // Money, traffic, outside.
   priceOffGrid: 'that price is not on the grid',
   priceAlreadySo: 'the price is already that',
+  marketingOffGrid: 'that marketing budget is not on the grid',
+  marketingAlreadySo: 'the marketing budget is already that',
+  noSuchWriter: 'no such tier writes marketing',
+  writerAlreadySo: 'that tier already writes the marketing',
   noSuchTank: 'no such tank exists',
   amountNotPositive: 'the amount is not above zero',
   usersNotCount: 'the users are not a whole number',
@@ -90,6 +94,9 @@ export const REASONS = {
   incidentUnfound: 'the incident has not been found yet',
   incidentWorked: 'a part is working the stage of the incident',
   noIncident: 'no incident is open',
+  noFeatureNamed: 'no feature was named',
+  notAFeature: 'that feature is not in the product',
+  noFeatures: 'no feature is in the product',
   incidentsBusy: 'every open incident is unfound or worked by a part',
   // Used by acts that name no more than they need to.
   notGivenWhatItNeeds: 'the act was not given what it needs',

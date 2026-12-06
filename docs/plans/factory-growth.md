@@ -77,8 +77,8 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Done when:* every row on the shelf has its own icon and the gallery shows no two alike at 16 px.
   *Proof:* `bun run icons` → `parts on a role icon: none` and `bad paths: 0`; PR body has the gallery.
 - [ ] **UR — Refinement pass** (after: 6)
-  *Change:* a pass over the whole app against the taste file: keyboard-only play through the new tabs, focus order, contrast, reduced motion, 390 px, empty states and copy. Fix what the pass finds. Update the README's how-to-play section. Also: a part placed within reach of a neighbour it wires itself to snaps to the nearest free spot that leaves at least 160 px between the two tiles side by side (72 px stacked), and auto-wire reaches that far, so both tiles' port labels, queue counts and the belt between them can be read; placing it anywhere farther away is unchanged.
-  *Done when:* at 390 px a player turns a request into a refined ticket and ships it with the keyboard alone; and on an empty board at 1440 px, `worker cheap`, `deploy` and `production` placed each next to the last, by pointer and by keyboard, wire themselves with no two tiles, labels or counts touching.
+  *Change:* a pass over the whole app against the taste file: keyboard-only play through the new tabs, focus order, contrast, reduced motion, 390 px, empty states and copy. Fix what the pass finds. Update the README's how-to-play section. Also: a part placed within reach of a neighbour it wires itself to snaps to the nearest free spot that leaves at least 160 px between the two tiles side by side (72 px stacked), and auto-wire reaches that far, so both tiles' port labels, queue counts and the belt between them can be read; placing it anywhere farther away is unchanged. Port labels and queue counts (such as `1/20`) are drawn clear of the belt and its items, never under them. A part placed near the board's edge lands far enough in that its port labels stay on the board.
+  *Done when:* at 390 px a player turns a request into a refined ticket and ships it with the keyboard alone; on an empty board at 1440 px, `worker cheap`, `deploy` and `production` placed each next to the last, by pointer and by keyboard, wire themselves with no two tiles, labels or counts touching; with work riding every belt, no label or count is hidden by a belt or an item; and a part placed against the board's left edge shows all its port labels.
   *Proof:* PR body shows that path in four screenshots, one more of the three parts placed next to each other and wired, and lists what the pass fixed.
 
 ### Demand, refinement and planning
@@ -122,7 +122,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* each merged maintainability defect adds `debt`; debt multiplies the hidden-defect rate and the tokens of every run. A shipped debt ticket pays some down. New row `doc gardener` (worker with a model, fires on its `every` setting, takes no ticket): each pass emits one small change that, once merged, pays a little debt down; the change goes through the gates like any other. Layout `loop-gardened`. Reading `debt` in the `delivery` group.
   *Done when:* over 90 days `loop-gardened` ends with less debt and cheaper runs than `loop`.
   *Proof:* `bun run play --layout loop-gardened --days 90 --seed 1` prints a smaller `debt:` than `--layout loop`.
-- [ ] **T3 — Upkeep and sunsetting** (after: 15)
+- [x] **T3 — Upkeep and sunsetting** (after: 15)
   *Change:* every shipped feature adds maintenance load for good: upkeep, and a share of the baseline chance that defects fire, whether or not anyone uses it. The act `sunset` removes a feature: its load goes, and a seeded share of the users who needed it churn. Bot `sunsetter`, which sunsets what analytics shows nobody uses. Summary lines: `features sunset:`, `upkeep:`.
   *Done when:* sunsetting unused features lowers burn and incidents and costs few users.
   *Proof:* `bun run play --layout ship-misfit --bot sunsetter --days 180 --seed 1` → `features sunset:` above 0 and a smaller `burn:` than the same layout with the idle bot.
@@ -134,7 +134,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a run whose context passes its worker's ceiling loses quality steeply. New row `notes file` (controller, a small rent): a large ticket runs as several sessions that hand off, so it stays under the ceiling, for more minutes on each run. New row `context compactor` (controller): a run may go past the ceiling; each compaction bills tokens and drops a seeded share of correctness. Context that has not changed since the last run bills at a cache discount; a knowledge update removes the discount for a day. Layouts `big-tickets`, `big-tickets-notes`, `big-tickets-compacted`. Summary lines: `runs past the ceiling:`, `compactions:`.
   *Done when:* large tickets on a small codebase are fine, on a large one they go past the ceiling, and each part cures that at its own price.
   *Proof:* `bun run play --layout big-tickets --days 180 --seed 1` → `runs past the ceiling:` above 0; `--layout big-tickets-notes` → `runs past the ceiling: 0`; `--layout big-tickets-compacted` → `compactions:` above 0.
-- [ ] **T6 — Advisor**
+- [x] **T6 — Advisor**
   *Change:* worker rows gain a signal input `advice`. New row `advisor` (controller with a model, setting `tier`): wired to a worker's `advice`, it lifts the quality of each of that worker's runs in proportion to how far its reach exceeds the worker's, and bills its own tokens for each run. With no gap it bills and lifts nothing. Layouts `unadvised-cheap` (the `loop` layout on `worker cheap`), `advised-cheap` (the same with a top-tier `advisor` wired in) and `advised-top` (the advisor on `worker top`). Summary line: `advisor tokens:`.
   *Done when:* a top-tier advisor on a cheap worker leaves fewer hidden defects on hard tickets than the cheap worker alone, and on a top worker it only costs.
   *Proof:* `bun run play --layout advised-cheap --days 30 --seed 1` → `advisor tokens:` above 0 and a smaller first number (the cheap tier's) on `hidden defects, hard tickets:` than `--layout unadvised-cheap`.
@@ -161,7 +161,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Distribution and world events
 
-- [ ] **V1 — Awareness fades; marketing is a budget**
+- [x] **V1 — Awareness fades; marketing is a budget**
   *Change:* awareness decays each day. The player sets a marketing budget (an input, like the price) and the tier that writes it (cheap, mid, top): spend buys awareness with falling returns, and a cheaper tier has a seeded chance each month of work that lowers reputation. Bot `marketer`. Summary lines: `marketing spend:`, `awareness by month:`.
   *Done when:* with no spend awareness peaks and falls; spend holds it up; the cheap tier sometimes costs reputation.
   *Proof:* `bun run play --layout ship-fit --bot marketer --days 360 --seed 1` → `marketing spend:` above 0 and a larger last `awareness by month:` than the idle bot.

@@ -33,10 +33,12 @@ const small: SegmentRow = {
   patience: 0.1,
 };
 
-/** Every step takes a day, so a stage of the funnel is a day, and nobody leaves on their own. */
+/** Every step takes a day, so a stage of the funnel is a day, and nobody leaves or forgets on their own. */
 const quick: MarketTuning = {
   ...MARKET,
   awarenessPerDay: 1,
+  buzzHalfLifeDays: Infinity,
+  awarenessFadePerDay: 0,
   visitPerDay: 1,
   signupRate: 1,
   activationPerDay: 1,
