@@ -59,6 +59,16 @@ export interface ModelRow {
   readonly provider: string;
 }
 
+/** What a gateway does while it is placed; see `gateway.ts`. */
+export interface GatewayRow {
+  /** Tokens a run that moved to another provider bills, as a multiple of what it would have billed. At least 1. */
+  readonly premium: number;
+  /** The share of its model's reach such a run keeps, above 0 and below 1. */
+  readonly reach: number;
+  /** The share of tokens a run from an unchanged template saves, from 0 up to but not including 1. */
+  readonly cache: number;
+}
+
 export interface PartRow {
   readonly kind: string;
   readonly role: Role;
@@ -130,6 +140,8 @@ export interface PartRow {
   readonly perUser: number;
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
+  /** While placed, runs on a worker whose provider is out go on at another provider, and runs from an unchanged template bill less. */
+  readonly gateway: GatewayRow | null;
   /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
   readonly gauges: boolean;
   /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
@@ -182,6 +194,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     noise: 0,
     perUser: 0,
     compares: false,
+    gateway: null,
     gauges: false,
     switches: false,
     estimates: null,
@@ -328,6 +341,13 @@ export function checkRow(row: PartRow): void {
         bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
       }
     }
+  }
+  if (row.gateway) {
+    const { premium, reach, cache } = row.gateway;
+    if (row.role !== 'controller') bad('only a controller is a gateway');
+    if (!(premium >= 1) || !Number.isFinite(premium)) bad('a gateway bills a premium of at least 1');
+    if (!(reach > 0 && reach < 1)) bad('a gateway leaves a share of reach above 0 and below 1');
+    if (!(cache >= 0 && cache < 1)) bad('a gateway saves a share of tokens from 0 up to below 1');
   }
   if (row.gauges) {
     if (row.ports.length !== 1 || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {

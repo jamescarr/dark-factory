@@ -13,7 +13,8 @@
  */
 import { CLOCK, dayOf } from '../clock';
 import { draw, drawKey, fingerprint } from '../draw';
-import { bill, endEffect, beginEffect, halted } from '../effect';
+import { bill, endEffect, beginEffect, providers } from '../effect';
+import { halted } from '../gateway';
 import { load } from '../factory';
 import { openOutside, trafficOf } from '../incident';
 import { DECK } from '../deck';
@@ -22,13 +23,6 @@ import type { System } from '../system';
 import type { World } from '../world';
 
 const PROVIDER = drawKey('outside.provider');
-
-/** The providers of the rules' models, sorted, one each. */
-function providersOf(world: World): string[] {
-  const names = new Set<string>();
-  for (const row of world.rules.parts.values()) if (row.model) names.add(row.model.provider);
-  return [...names].sort();
-}
 
 function tuningOf(rows: readonly OutsideRow[]): Record<string, number> {
   const flat: Record<string, number> = {};
@@ -73,8 +67,8 @@ export function outsideOf(rows: readonly OutsideRow[]): System<null> {
           if (!fx) return;
           let provider: string | null = null;
           if (fx.stopsRuns) {
-            const providers = providersOf(world);
-            provider = providers[Math.floor(draw(world.seed, PROVIDER, fingerprint(kind), dayOf(event.t)) * providers.length)] ?? null;
+            const named = providers(world);
+            provider = named[Math.floor(draw(world.seed, PROVIDER, fingerprint(kind), dayOf(event.t)) * named.length)] ?? null;
           }
           beginEffect(world, incident, kind, fx, provider);
           return;
