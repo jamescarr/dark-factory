@@ -46,6 +46,7 @@ const HIDDEN = [
   'hidden defects, easy tickets',
   'hidden defects, hard tickets',
   'latent defects',
+  'misrouted',
   'planted defects',
   'removals blocked',
   'tokens burned by false positives',
@@ -78,6 +79,7 @@ const SAMPLES: readonly (readonly [string, string, number])[] = [
   ['loop-unprotected', 'idle', 30],
   ['loop-holdout', 'idle', 30],
   ['tiers', 'idle', 5],
+  ['routed-tiers', 'idle', 5],
   ['empty', 'ships-fit', 360],
   ['empty', 'raiser', 360],
 ];
