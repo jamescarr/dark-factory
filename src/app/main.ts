@@ -349,7 +349,7 @@ for (const [key, region] of Object.entries(REGIONS)) {
   heading.append(' ', mark);
 }
 syncHint();
-if (layout) board.fit();
+if (layout || restored) board.fit();
 
 function setPaused(paused: boolean): void {
   ticker.paused = paused;
