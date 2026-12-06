@@ -149,7 +149,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `fuel stop` (controller): it reads the root tank itself; setting `floor` (a share of the tank, 0.02 to 0.5); its `stop` output is 1 while the tank is under the floor. Wired to worker `hold` ports it stops new runs before the tank is dry, so items in flight and the reserve keep their tokens. Layout `fuel-stop`: `loop-strict-large-tanks` with a `fuel stop` wired to its workers.
   *Done when:* `fuel-stop` ends the month with tokens in the root tank and fewer abandoned items than the same layout without the part.
   *Proof:* `bun run play --layout fuel-stop --days 30 --seed 1` → `root tank:` above 0 and a smaller `gave up:` than `--layout loop-strict-large-tanks`.
-- [ ] **S2 — Coverage drifts; mutation testing tells the truth** (after: 13, 18)
+- [x] **S2 — Coverage drifts; mutation testing tells the truth** (after: 13, 18)
   *Change:* each removed check (the hidden flag a run sets when `protected paths` is off) now weakens the gate it came from: that lens's catch rates fall one step, for good. `coverage` is a new reading in the `delivery` group: the suite's nominal figure, which never falls when checks are removed. New row `mutation testing` (sensor): it reports a new group `suite`, whose readings are each gate lens's real catch rate, and bills `ci` each day in proportion to the gates placed. Layout `loop-unprotected-mutation`.
   *Done when:* on `loop-unprotected` over 90 days `coverage` stays level while more defects escape each month; with `mutation testing` placed, `--seen` shows the real catch rate falling.
   *Proof:* `bun run play --layout loop-unprotected-mutation --days 90 --seed 1 --seen` → `coverage:` and a `real catch rate, unit tests:` below it.
@@ -169,11 +169,11 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `gateway` (controller, with a rent): while it is placed, a run on a worker whose provider is out moves to another provider and goes on, at `premium` times the tokens and a lower reach (both in the row); and a run from an unchanged template bills tokens at a `cache` discount. Layout `live-gateway`. Summary line: `runs on fallback:`.
   *Done when:* on a seed that deals a provider outage, `live-gateway` stalls no run and `live` does; outside an outage it spends fewer tokens for each run than `live`.
   *Proof:* on the first seed from 1 up whose `outside events:` line names a provider outage within 180 days, `bun run play --layout live-gateway --days 180 --seed <n>` → `run minutes stalled: 0` and `runs on fallback:` above 0.
-- [ ] **A5 — Autoscaler** (after: 19)
+- [x] **A5 — Autoscaler** (after: 19)
   *Change:* `production` gains a signal input `scale`: while it reads 1 or more, headroom is multiplied by the factor in production's row and `cloud` is billed for the extra each day. New row `autoscaler` (controller): a signal input, settings `level` and `cooldown`; its output is 1 from the moment the input passes the level until `cooldown` minutes after it falls back. Layout `live-autoscaled`: a tap on production's load into an `autoscaler` into `scale`. Summary line: `minutes scaled up:`.
   *Done when:* on a seed that deals a traffic spike `live-autoscaled` has no outage from the spike and a larger cloud bill that month; with its input unwired the autoscaler does nothing.
   *Proof:* `bun run play --layout live-autoscaled --days 60 --seed 1` → `minutes scaled up:` above 0 and a smaller `outage minutes:` than `--layout live`.
-- [ ] **A6 — Chaos** (after: 13)
+- [x] **A6 — Chaos** (after: 13)
   *Change:* new row `chaos` (controller, setting `rate`): each night at the hour traffic is lowest it fires latent defects in production on purpose, each at a chance set by `rate`. A defect fired this way opens an incident like any other, at that hour's traffic. Layout `live-chaos`: `live-responder` with `chaos`. Summary line: `fired by chaos:`.
   *Done when:* over 180 days `live-chaos` ends with fewer latent defects than `live-responder`, and its outage minutes fall in the quiet hours.
   *Proof:* `bun run play --layout live-chaos --days 180 --seed 1` → `fired by chaos:` above 0 and a smaller `latent defects:` than `--layout live-responder`.

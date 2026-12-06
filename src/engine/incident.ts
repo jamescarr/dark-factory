@@ -10,6 +10,7 @@
  *
  * Placeholder numbers until the balance bullet.
  */
+import { CLOCK, minuteOfDay } from './clock';
 import { strategyOf } from './deploy';
 import { isDown, spike } from './effect';
 import { QUALITY, defective, type Quality, type QualityField } from './item';
@@ -45,11 +46,34 @@ export const WEIGHT: Readonly<Record<QualityField, number>> = {
   maintainability: 0.25,
 };
 
+/**
+ * How busy each hour of the day is, as a share of the day's average (0 is midnight). Traffic is
+ * lowest at 03:00 and highest at midday. A defect that fires, and a part that fires one on purpose,
+ * reaches the users of the hour it opens in; see `trafficNow`.
+ */
+export const HOURLY: readonly number[] = [
+  0.7, 0.55, 0.45, 0.4, 0.45, 0.55, 0.75, 0.95, 1.15, 1.3, 1.4, 1.45, 1.45, 1.4, 1.35, 1.3, 1.25, 1.2, 1.2, 1.15, 1.05, 0.95, 0.85, 0.75,
+];
+
 /** `INCIDENT` and `WEIGHT` as one flat table of numbers, for the save revision. */
 export const INCIDENT_TUNING: Readonly<Record<string, number>> = {
   ...INCIDENT,
   ...Object.fromEntries(QUALITY.map(field => [`weight.${field}`, WEIGHT[field]])),
+  ...Object.fromEntries(HOURLY.map((share, hour) => [`hour.${hour}`, share])),
 };
+
+/** The hour of the day, 0 to 23, with the least traffic. */
+export const QUIET_HOUR = HOURLY.indexOf(Math.min(...HOURLY));
+
+/** The hour of the day minute `t` falls in. */
+export function hourOf(t: number): number {
+  return Math.floor(minuteOfDay(t) / (CLOCK.minutesPerDay / HOURLY.length));
+}
+
+/** True when traffic at minute `t` is under the day's average: the hours few users are watching. */
+export function quiet(t: number): boolean {
+  return HOURLY[hourOf(t)]! < 1;
+}
 
 /** The users now: the pinned count, or every segment's subscribers, times any spike in force. */
 export function trafficOf(world: World): number {
@@ -58,6 +82,11 @@ export function trafficOf(world: World): number {
   if (pinned === null) for (const count of subscribers.values()) users += count;
   const factor = spike(world);
   return factor === 1 ? users : Math.round(users * factor);
+}
+
+/** The users of the hour production is in now: `trafficOf`, scaled by that hour's share of the day. */
+export function trafficNow(world: World): number {
+  return Math.round(trafficOf(world) * HOURLY[hourOf(world.t)]!);
 }
 
 /** The chance, in [0, 1), that a latent defect fires on one day. */
@@ -182,8 +211,12 @@ export function redeployed(world: World): void {
   }
 }
 
-/** A latent defect fires: it leaves production's latent set and opens an incident in its first stage. */
-export function open(world: World, defect: Defect): void {
+/**
+ * A latent defect fires: it leaves production's latent set and opens an incident in its first
+ * stage, at the traffic of the hour. `by` names a part that fired it on purpose; a defect that fires
+ * on its own names none.
+ */
+export function open(world: World, defect: Defect, by = ''): void {
   const { production } = world;
   production.latent.delete(defectKey(defect.change, defect.field));
   const id = production.nextIncident++;
@@ -196,7 +229,8 @@ export function open(world: World, defect: Defect): void {
     field: defect.field,
     release: defect.release,
     size: defect.size,
-    users: trafficOf(world),
+    users: trafficNow(world),
+    ...(by === '' ? {} : { by }),
   });
 }
 
@@ -206,7 +240,7 @@ export function openCrash(world: World, release: number, size: number, strategy:
   const id = production.nextIncident++;
   production.incidents.set(id, { id, defect: null, crash: { release, size, strategy }, outside: null, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
-  emit(world, 'incident', { op: 'opened', id, release, size, crash: true, users: trafficOf(world), ...(strategy > 0 ? { strategy: strategyOf(strategy).name } : {}) });
+  emit(world, 'incident', { op: 'opened', id, release, size, crash: true, users: trafficNow(world), ...(strategy > 0 ? { strategy: strategyOf(strategy).name } : {}) });
 }
 
 /** An outside event lands: it opens an incident in its first stage. Returns its id. */
@@ -215,7 +249,7 @@ export function openOutside(world: World, kind: string): number {
   const id = production.nextIncident++;
   production.incidents.set(id, { id, defect: null, crash: null, outside: kind, opened: world.t, stage: 0, since: world.t, responder: null, until: 0 });
   production.opened += 1;
-  emit(world, 'incident', { op: 'opened', id, outside: kind, users: trafficOf(world) });
+  emit(world, 'incident', { op: 'opened', id, outside: kind, users: trafficNow(world) });
   return id;
 }
 

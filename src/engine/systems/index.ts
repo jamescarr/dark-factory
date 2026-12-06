@@ -1,10 +1,12 @@
 /** Systems in tick order, one line per entry, sorted by name. */
 import type { AnySystem } from '../system';
+import { chaos } from './chaos';
 import { deck } from './deck';
 import { deploy } from './deploy';
 import { dora } from './dora';
 import { flow } from './flow';
 import { funding } from './funding';
+import { headroom } from './headroom';
 import { incidents } from './incidents';
 import { lead } from './lead';
 import { ledger } from './ledger';
@@ -19,14 +21,17 @@ import { runs } from './runs';
 import { scale } from './scale';
 import { sensors } from './sensors';
 import { signals } from './signals';
+import { suite } from './suite';
 import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
+  chaos,
   deck,
   deploy,
   dora,
   flow,
   funding,
+  headroom,
   incidents,
   lead,
   ledger,
@@ -41,5 +46,6 @@ export const SYSTEMS: readonly AnySystem[] = [
   scale,
   sensors,
   signals,
+  suite,
   tanks,
 ];

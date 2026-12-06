@@ -35,10 +35,13 @@
  * then those runs go on at another provider, at a price and a reach the gateway's row sets (see
  * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled.
  */
+import { byMonth, monthOf } from '../clock';
+import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
 import { halted, move, priceOf } from '../gateway';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
+import { trafficOf } from '../incident';
 import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
@@ -85,6 +88,8 @@ interface Tally {
   held: number;
   /** Runs that a gateway had moved to another provider. */
   fallback: number;
+  /** Hidden defects in the changes merged, by the calendar month of the merge: what got past the gates. */
+  escaped: number[];
 }
 
 /**
@@ -140,6 +145,11 @@ function sureOf(world: World, row: Station['row'], change: Change): ReadonlySet<
   return new Set([...(permanent ?? []), change.planted.field]);
 }
 
+/** The catch rates a part looks with now: its row's and its scenarios', worn by the checks removed from its lens. */
+function rated(world: World, row: Station['row'], settings: Station['settings']): Quality {
+  return worn(ratesOf(row, settings), removedFrom(world, row.lens!));
+}
+
 /** A gate's verdict on a change: the failure report grows by what this gate caught, and the change is failed. */
 function fail(world: World, id: number, station: Station, change: Change, tally: Tally): boolean {
   const { row } = station;
@@ -149,13 +159,13 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
   const removing = guard === undefined || !change.removed?.checks?.includes(row.lens!) ? undefined : change.removed;
   if (removing && guard === 0) {
     tally.removed += 1;
-    emit(world, 'item', { op: 'check removed', id: change.id, part: id, attempt: change.attempt });
+    emit(world, 'item', { op: 'check removed', id: change.id, part: id, attempt: change.attempt, lens: row.lens! });
     return false;
   }
   if (removing) tally.blocked += 1;
   const seen: Look = removing
     ? { fields: removing.fields, falsePositive: false }
-    : look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change, sureOf(world, row, change));
+    : look(world.seed, row.lens!, rated(world, row, station.settings), row.falsePositiveRate + flaky, change, sureOf(world, row, change));
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
   if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
   const before = change.report?.attempt === change.attempt ? change.report : null;
@@ -190,7 +200,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
   const kept: Change[] = [];
   const failed = station.outlets.get('failed')!;
   for (const change of shipped.changes) {
-    const seen = look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change, sureOf(world, row, change));
+    const seen = look(world.seed, row.lens!, rated(world, row, station.settings), row.falsePositiveRate + flaky, change, sureOf(world, row, change));
     if (seen.fields.length === 0 && !seen.falsePositive) {
       kept.push(change);
       continue;
@@ -254,6 +264,14 @@ function leave(world: World, id: number, station: Station, item: number): string
   const port = estimated(guess, level);
   emit(world, 'item', { op: 'estimated', id: item, part: id, port, estimate: guess, level, misrouted: (difficulty >= level) !== (guess >= level) });
   return port;
+}
+
+/** Counts the hidden defects of a change at the minute it is merged. */
+function escape(world: World, tally: Tally, t: number, id: number): void {
+  const change = world.items.get(id);
+  if (change?.type !== 'change') return;
+  const month = monthOf(t);
+  tally.escaped[month] = (tally.escaped[month] ?? 0) + QUALITY.filter(field => defective(change.quality, field)).length;
 }
 
 function finish(world: World, id: number, station: Station, tally: Tally): void {
@@ -376,10 +394,15 @@ function push(world: World, id: number, port: string, outlet: Outlet): void {
   while (outlet.items.length > 0 && outlet.wires.length > 0) if (!send(world, id, outlet, port)) return;
 }
 
+/** What a tap on a part reads: the users a part that serves carries, else the items the part holds. */
+function reading(world: World, station: Station): number {
+  return station.row.serves ? trafficOf(world) : load(station);
+}
+
 /** Each tap reads its target and, when the reading changed, sends it. A tap changes nothing in the flow. */
 function listen(world: World): void {
   for (const tap of world.taps.values()) {
-    const value = tap.on === 'part' ? load(world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
+    const value = tap.on === 'part' ? reading(world, world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
     if (value === tap.sent) continue;
     tap.sent = value;
     settle(world, tap.to, tap.toPort);
@@ -459,12 +482,14 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0, fallback: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0, fallback: 0, escaped: [] }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
-        if (event.data.op === 'merged') tally.merged += 1;
-        else if (event.data.op === 'started') burn(world, tally, event.data.part as number, event.data.id as number, event.data.tokens as number);
+        if (event.data.op === 'merged') {
+          tally.merged += 1;
+          escape(world, tally, event.t, event.data.id as number);
+        } else if (event.data.op === 'started') burn(world, tally, event.data.part as number, event.data.id as number, event.data.tokens as number);
         return;
       case 'run':
         if (event.data.fallback) tally.fallback += 1;
@@ -504,5 +529,6 @@ export const flow: System<Tally> = {
     { key: 'planted defects caught', value: tally.planted },
     { key: 'minutes held', value: tally.held },
     { key: 'runs on fallback', value: tally.fallback },
+    { key: 'escaped by month', value: byMonth(world.t, tally.escaped) },
   ],
 };

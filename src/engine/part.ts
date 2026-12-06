@@ -5,11 +5,12 @@
 import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
+import { RATE } from './chaos';
 import { PROTECTED } from './check';
 import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
 import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
-import { HOLD, LEVEL, TEST } from './signal';
+import { COOLDOWN, HOLD, LEVEL, SCALE, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
 import { FLOOR } from './tank';
@@ -110,6 +111,11 @@ export interface PartRow {
   readonly serves: boolean;
   /** The users a part that serves can take at once. A traffic spike that carries traffic past the headroom of what serves the users is an outage. */
   readonly headroom: number;
+  /**
+   * While the part's `scale` input reads 1 or more, its headroom is multiplied by `factor` and
+   * `cloud` is billed `perDay` dollars for each day of it, by the minute; see `systems/headroom.ts`.
+   */
+  readonly scaleUp: { readonly factor: number; readonly perDay: number } | null;
   /** While the part is placed, the share of an incident stage's time left, by stage name. A part of the same kind placed twice cuts no more. */
   readonly cuts: Readonly<Record<string, number>>;
   readonly settings: readonly SettingRow[];
@@ -138,12 +144,18 @@ export interface PartRow {
   readonly noise: number;
   /** Dollars per 1,000 users per month, billed each day to `cloud` while the sensor is placed. */
   readonly perUser: number;
+  /** Dollars per month for each gate with a lens placed, billed each day to `ci` while the sensor is placed. */
+  readonly perGate: number;
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
+  /** Sends 1 down its signal output from the minute its signal input reaches its `level` until its `cooldown` after the input falls under it; see `signal.ts`. */
+  readonly autoscales: boolean;
   /** While placed, runs on a worker whose provider is out go on at another provider, and runs from an unchanged template bill less. */
   readonly gateway: GatewayRow | null;
   /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
   readonly gauges: boolean;
+  /** Fires the latent defects in production on purpose, each night at the quietest hour, each at the chance its `rate` setting names; see `chaos.ts`. */
+  readonly provokes: boolean;
   /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
   readonly switches: boolean;
   /**
@@ -180,6 +192,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     deploys: false,
     serves: false,
     headroom: 0,
+    scaleUp: null,
     cuts: {},
     settings: [],
     scripted: false,
@@ -193,9 +206,12 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     lag: 0,
     noise: 0,
     perUser: 0,
+    perGate: 0,
     compares: false,
+    autoscales: false,
     gateway: null,
     gauges: false,
+    provokes: false,
     switches: false,
     estimates: null,
     ...spec,
@@ -322,10 +338,11 @@ export function checkRow(row: PartRow): void {
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
-  if (row.role !== 'sensor' && (row.lag !== 0 || row.noise !== 0 || row.perUser !== 0)) bad('only a sensor has a lag, a noise or a per-user bill');
+  if (row.role !== 'sensor' && (row.lag !== 0 || row.noise !== 0 || row.perUser !== 0 || row.perGate !== 0)) bad('only a sensor has a lag, a noise, a per-user bill or a per-gate bill');
   if (!(row.lag >= 0) || !Number.isFinite(row.lag)) bad('lag is a number of minutes of at least 0');
   if (!(row.noise >= 0 && row.noise < 1)) bad('noise is a share of at least 0 and below 1');
   if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
+  if (!(row.perGate >= 0) || !Number.isFinite(row.perGate)) bad('perGate is a number of dollars of at least 0');
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
@@ -342,6 +359,27 @@ export function checkRow(row: PartRow): void {
       }
     }
   }
+  if (row.autoscales) {
+    const ins = row.ports.filter(p => p.dir === 'in');
+    if (row.compares || row.ports.length !== 2 || ins.length !== 1 || ins[0]!.carries !== 'signal' || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that autoscales has one signal input and one signal output and does not compare');
+    }
+    for (const wanted of [LEVEL, COOLDOWN]) {
+      const own = settings.get(wanted.name);
+      if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
+        bad(`a part that autoscales has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
+      }
+    }
+  }
+  const scale = row.ports.find(p => p.name === SCALE.name);
+  if (scale && (scale.dir !== 'in' || scale.carries !== 'signal')) bad(`${SCALE.name} is a signal input`);
+  if (scale && !row.scaleUp) bad(`only a part with a scale-up has a ${SCALE.name} input`);
+  if (row.scaleUp) {
+    const { factor, perDay } = row.scaleUp;
+    if (!row.serves || !scale) bad(`a part with a scale-up serves and has a ${SCALE.name} input`);
+    if (!(factor > 1) || !Number.isFinite(factor)) bad('a scale-up multiplies headroom by more than 1');
+    if (!(perDay >= 0) || !Number.isFinite(perDay)) bad('a scale-up bills at least 0 a day');
+  }
   if (row.gateway) {
     const { premium, reach, cache } = row.gateway;
     if (row.role !== 'controller') bad('only a controller is a gateway');
@@ -356,6 +394,13 @@ export function checkRow(row: PartRow): void {
     const own = settings.get(FLOOR.name);
     if (!own || own.min !== FLOOR.min || own.max !== FLOOR.max || own.step !== FLOOR.step) {
       bad(`a part that gauges the root tank has a ${FLOOR.name} setting from ${FLOOR.min} to ${FLOOR.max} in steps of ${FLOOR.step}`);
+    }
+  }
+  if (row.provokes) {
+    if (row.ports.length !== 0) bad('a part that provokes has no ports');
+    const own = settings.get(RATE.name);
+    if (!own || own.min !== RATE.min || own.max !== RATE.max || own.step !== RATE.step) {
+      bad(`a part that provokes has a ${RATE.name} setting from ${RATE.min} to ${RATE.max} in steps of ${RATE.step}`);
     }
   }
   if (row.switches) {

@@ -10,6 +10,8 @@ import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
 import { live } from './live';
+import { liveAutoscaled } from './live-autoscaled';
+import { liveChaos } from './live-chaos';
 import { liveGateway } from './live-gateway';
 import { liveInstrumented } from './live-instrumented';
 import { liveOutage } from './live-outage';
@@ -23,6 +25,7 @@ import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
 import { loopUnprotected } from './loop-unprotected';
+import { loopUnprotectedMutation } from './loop-unprotected-mutation';
 import { oneWorker } from './one-worker';
 import { promptDeploy } from './prompt-deploy';
 import { promptDeployBluegreen } from './prompt-deploy-bluegreen';
@@ -46,6 +49,8 @@ export const LAYOUTS: readonly Layout[] = [
   gateTwice,
   gateTwoLenses,
   live,
+  liveAutoscaled,
+  liveChaos,
   liveGateway,
   liveInstrumented,
   liveOutage,
@@ -59,6 +64,7 @@ export const LAYOUTS: readonly Layout[] = [
   loopStrictLargeTanks,
   loopStrictSmallTanks,
   loopUnprotected,
+  loopUnprotectedMutation,
   oneWorker,
   promptDeploy,
   promptDeployBluegreen,

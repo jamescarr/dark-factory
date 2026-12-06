@@ -1,7 +1,9 @@
 /** Part rows, one line per entry, sorted by kind. */
 import type { PartRow } from '../part';
 import { analytics } from './analytics';
+import { autoscaler } from './autoscaler';
 import { changeRouter } from './change-router';
+import { chaos } from './chaos';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
@@ -18,6 +20,7 @@ import { merge } from './merge';
 import { metrics } from './metrics';
 import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
+import { mutationTesting } from './mutation-testing';
 import { postmortem } from './postmortem';
 import { production } from './production';
 import { responder } from './responder';
@@ -33,7 +36,9 @@ import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
   analytics,
+  autoscaler,
   changeRouter,
+  chaos,
   costMeter,
   deploy,
   digitalTwin,
@@ -50,6 +55,7 @@ export const PARTS: readonly PartRow[] = [
   metrics,
   modelRouter,
   monitoring,
+  mutationTesting,
   postmortem,
   production,
   responder,

@@ -10,7 +10,7 @@
  * stays open. Every incident that opens, a crashed deploy's and an outside event's too, is counted in
  * the month it opened in, for `incidents by month`.
  */
-import { CLOCK, dayOf, minuteOfDay, monthOf } from '../clock';
+import { byMonth, CLOCK, dayOf, minuteOfDay, monthOf } from '../clock';
 import { draw, drawKey } from '../draw';
 import { INCIDENT_TUNING, advance, cutter, fireChance, open, stageMinutes, trafficOf } from '../incident';
 import { QUALITY, defective } from '../item';
@@ -29,12 +29,6 @@ interface Dealt {
   next: number;
   /** Incidents opened in each calendar month, by how many whole months had passed. */
   readonly months: number[];
-}
-
-/** One count for every month begun, oldest first; `none` before the first minute has run. */
-function byMonth(t: number, months: readonly number[]): string {
-  if (t === 0) return 'none';
-  return Array.from({ length: monthOf(t - 1) + 1 }, (_, month) => months[month] ?? 0).join(', ');
 }
 
 function deal(world: World, day: number): Dealt['due'] {
@@ -92,7 +86,11 @@ export const incidents: System<Dealt> = {
       state.next = 0;
     }
     const minute = minuteOfDay(world.t);
-    while (state.next < state.due.length && state.due[state.next]!.minute <= minute) open(world, state.due[state.next++]!.defect);
+    while (state.next < state.due.length && state.due[state.next]!.minute <= minute) {
+      const { defect } = state.due[state.next++]!;
+      // A part that fires defects on purpose may have fired this one already today.
+      if (world.production.latent.has(defectKey(defect.change, defect.field))) open(world, defect);
+    }
     // Detecting only moves an incident to its next stage; none leaves the map here.
     for (const incident of world.production.incidents.values()) {
       if (incident.stage === 0 && world.t - incident.since >= stageMinutes(world, incident)) {
