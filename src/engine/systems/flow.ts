@@ -30,7 +30,8 @@
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
  * row's port order is served first, so work in progress (a rework) goes before a new ticket. A part
  * whose `tools` input reads a connector's number, with dispatch on and nothing queued it may start,
- * takes the next ready ticket or request out of the backlog itself (see `pull` and `tracker.ts`).
+ * takes the next ready ticket or request out of the backlog itself (see `pull` and `tracker.ts`), or
+ * posts a question about one that is too vague and takes the next (see `questions.ts`).
  *
  * Every pass a part starts on its own drains the item's token tank (see `tank.ts`). An item with
  * nothing left leaves by the part's `gave up` port; a part that discards what it finishes takes
@@ -64,6 +65,7 @@ import { steers } from '../injection';
 import { look, noted, screen, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
+import { asks } from '../questions';
 import { ticketFrom } from '../request';
 import { ROLL, effortOf, harder, removes, roll, type RunOf } from '../roll';
 import { ROUNDS } from '../rework';
@@ -74,6 +76,7 @@ import { connected, nextReady } from '../tracker';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { versionOf } from '../versions';
 import { emit, type World } from '../world';
+import { park } from './questions';
 
 /** True when an output with wires still holds items: the line behind it is stalled. */
 function backedUp(station: Station): boolean {
@@ -605,17 +608,24 @@ function giveUp(world: World, id: number, station: Station, item: number): void 
  * A part whose `tools` input reads a connector's number, with nothing of its own queued that it may
  * start, takes the next ready item out of the backlog, by its `order` (see `tracker.ts`), when that
  * item can pay for the pass (see `budget.ts`); one that cannot waits where it is. The run starts as
- * a run from the part's own trigger does. Returns true when it started one.
+ * a run from the part's own trigger does. An item the part would ask about (see `questions.ts`) is
+ * parked with a question instead, and the part goes on to the next ready item. Returns true when it
+ * started a run.
  */
 function pull(world: World, id: number, station: Station, clarity: number): boolean {
-  const item = nextReady(world, held(world), station);
-  if (item === null) return false;
-  const price = priceOf(world, station, clarity);
-  if (pass(world, id, station, item.id, price.rate, price.advice) !== 'paid') return false;
-  take(world, item.id);
-  emit(world, 'item', { op: 'taken', id: item.id, part: id });
-  startWork(world, id, station, item.id, clarity, true);
-  return true;
+  for (let item = nextReady(world, held(world), station); item !== null; item = nextReady(world, held(world), station)) {
+    if (asks(world, station, item)) {
+      park(world, id, station, item);
+      continue;
+    }
+    const price = priceOf(world, station, clarity);
+    if (pass(world, id, station, item.id, price.rate, price.advice) !== 'paid') return false;
+    take(world, item.id);
+    emit(world, 'item', { op: 'taken', id: item.id, part: id });
+    startWork(world, id, station, item.id, clarity, true);
+    return true;
+  }
+  return false;
 }
 
 /**

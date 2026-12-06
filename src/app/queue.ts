@@ -22,7 +22,7 @@ export function verbOrder(names: Iterable<string>): string[] {
   return all.includes(FIRST_VERB) ? [FIRST_VERB, ...all.filter(n => n !== FIRST_VERB)] : all;
 }
 
-const STATE_WORDS: Readonly<Record<string, string>> = { unread: 'not read', read: 'read', failed: 'failed', merged: 'merged' };
+const STATE_WORDS: Readonly<Record<string, string>> = { unread: 'not read', read: 'read', failed: 'failed', merged: 'merged', asked: 'waiting on an answer' };
 
 const PLURAL: Record<Waiting, string> = { ticket: 'tickets', change: 'changes', release: 'releases', request: 'requests', incident: 'incidents' };
 
@@ -41,7 +41,7 @@ export function describeWaiting(row: WaitingReading, nameOf: (part: number) => s
   const count = row.ids.length;
   const head = count === 1 ? `${sentence(row.what)} ${row.ids[0]}` : `${count} ${PLURAL[row.what]}`;
   const state = row.state === '' ? '' : `, ${STATE_WORDS[row.state] ?? row.state}${row.state === 'failed' ? `${row.gate > 0 ? ' ' : ', '}${failedBy(row.gate, nameOf)}` : ''}`;
-  const where = row.place === 'desk' ? 'Your desk' : row.place === 'production' ? 'Production' : `${nameOf(row.part)}, ${row.port}`;
+  const where = row.place === 'desk' ? 'Your desk' : row.place === 'production' ? 'Production' : row.place === 'asked' ? 'Waiting on your answer' : `${nameOf(row.part)}, ${row.port}`;
   return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}/${row.gate}`, what: row.what, title: `${head}${state}`, where, count, gaveUp: gaveUp(row) };
 }
 
