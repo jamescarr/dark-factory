@@ -4,8 +4,9 @@
  * so a seed deals the same deck whatever the player builds.
  *
  * A landing opens an incident (see `incident.ts`), unless the row has a `market`: an event of the
- * model market (see `versions.ts`) changes what a model tier is and opens nothing. A row's `effect` is
- * what the event does to the world while it is in force; a row with no effect only opens the
+ * model market (see `versions.ts`) changes what a model tier is and opens nothing, and so does a row
+ * with a `competitor` (see `systems/competitors.ts`), which takes value from a request. A row's `effect`
+ * is what the event does to the world while it is in force; a row with no effect only opens the
  * incident. An effect ends by itself after `minutes`, or when the incident's mitigate stage is done,
  * whichever comes first; with `minutes` at 0 only a response ends it, so an event nobody responds to
  * keeps going. `systems/outside.ts` runs the effects and `effect.ts` has the arithmetic.
@@ -70,11 +71,23 @@ export function marketRow(spec: Pick<MarketRow, 'op'> & Partial<MarketRow>): Mar
   return { reach: 0, price: 1, worse: 0, by: 0, days: 0, ...spec };
 }
 
+/** What an event in which a competitor ships does to the backlog: the request users seem to want most keeps only a share of its true value. */
+export interface CompetitorRow {
+  /** The share of its true value the request keeps, in (0, 1): most of it is lost. */
+  readonly keeps: number;
+}
+
 export interface OutsideRow {
   readonly kind: string;
   readonly perDay: number;
   readonly effect?: EffectRow;
   readonly market?: MarketRow;
+  readonly competitor?: CompetitorRow;
+}
+
+/** True when a landing of this row opens an incident: it is not an event of the model market and no competitor ships. */
+export function opensIncident(row: OutsideRow): boolean {
+  return row.market === undefined && row.competitor === undefined;
 }
 
 /** An effect with every field not given set to its idle value. */
@@ -88,6 +101,11 @@ export function checkOutside(row: OutsideRow): void {
     throw new Error(`outside event ${row.kind}: ${why}`);
   };
   if (!(row.perDay >= 0 && row.perDay <= 1)) bad('perDay is between 0 and 1');
+  if (row.market && row.competitor) bad('an event is of the model market or a competitor shipping, not both');
+  if (row.competitor) {
+    if (row.effect) bad('a competitor shipping opens no incident and has no effect');
+    if (!(row.competitor.keeps > 0 && row.competitor.keeps < 1)) bad('a request keeps a share of its value above 0 and below 1');
+  }
   const market = row.market;
   if (market) {
     if (row.effect) bad('a market event opens no incident and has no effect');

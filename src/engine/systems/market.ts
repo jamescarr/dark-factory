@@ -11,8 +11,8 @@
  * worth and the day it came. Value has a half-life from that day: it fades while the work waits,
  * so a feature carries what the request was worth less what the wait cost, and more slowly once the
  * feature has shipped. The true value, as it was the day the request arrived, is what a sensor that
- * reports the market reveals. The value of a feature that shipped becomes a reading in the `market` group once a sensor
- * that reports the market has been placed for `revealDays` days in a row since it shipped (see `worth.ts`).
+ * reports the market reveals, and a competitor shipping what a request asked for takes most of it. The value of a feature
+ * that shipped becomes a reading in the `market` group once a sensor that reports the market has been placed for `revealDays` days in a row since it shipped (see `worth.ts`).
  * The market has an appetite: each segment takes up only `appetite` new features a month, of those
  * that answer a need it has. A feature past that costs upkeep from the day it ships and brings
  * that segment no users; it waits, and is taken up in a month with room, oldest first.
@@ -273,6 +273,11 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           if (event.data.op === 'arrived') {
             const { id, value, kind, source, wanted, day } = event.data;
             state.worth.asked.set(id as number, { value: value as number, kind: kind as string, source: source as string, wanted: wanted as number, arrived: day as number });
+          }
+          // A competitor shipping what a request asked for lowers what it is truly worth; a feature built from it afterwards carries the lowered value.
+          if (event.data.op === 'devalued') {
+            const was = state.worth.asked.get(event.data.id as number);
+            if (was) state.worth.asked.set(event.data.id as number, { ...was, value: event.data.value as number });
           }
           return;
         case 'deploy': {

@@ -10,7 +10,7 @@ import type { World } from './world';
 
 /** A request as it was filed: its true value, and what a player saw of it, so a feature built from it can be named later. */
 export interface Asked {
-  /** What the request was truly worth, in (0, 1]. */
+  /** What the request was truly worth, in (0, 1]: as it was filed, or what is left of it once a competitor has shipped what it asked for. */
   readonly value: number;
   readonly kind: string;
   /** `hand` for the player's own idea, else the kind of part that collected it. */

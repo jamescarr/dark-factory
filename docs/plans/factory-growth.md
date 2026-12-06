@@ -173,7 +173,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* three deck rows. `new model`: a tier gets a new version, better and cheaper on paper; a worker's `version` setting swaps to it, and a swap carries a seeded chance that one quality field got worse. `deprecation`: an old version stops on a date; runs on it stop until the worker is swapped. `silent update`: a tier's quality shifts with no announcement. New row `eval suite` (sensor): it reports a new group `models`, each tier's measured quality from a fixed set, for tokens on a schedule; with it placed a swap shows the measured result first, and a silent update shows as a change in the reading. Bot `swapper`, which swaps on the day a version lands. Layouts `live-evals`. Summary lines: `model events:`, `incidents after a swap:`.
   *Done when:* a factory with an eval suite has fewer incidents after a swap than one without.
   *Proof:* on the first seed from 1 up that deals a new model within 360 days, `bun run play --layout live-evals --bot swapper --days 360 --seed <n>` prints a smaller `incidents after a swap:` than `--layout live`.
-- [ ] **V4 — Competitors** (after: 9)
+- [x] **V4 — Competitors** (after: 9)
   *Change:* a deck row `competitor ships`: the request in the backlog that users seem to want most loses most of its true value. Summary line: `value lost to competitors:`.
   *Done when:* building that request after the event earns little.
   *Proof:* on the first seed from 1 up that deals the event within 360 days, `bun run play --layout collector --users 1000 --days 360 --seed <n>` → `value lost to competitors:` above 0.

@@ -3,6 +3,7 @@ import type { AnySystem } from '../system';
 import { advice } from './advice';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
+import { competitors } from './competitors';
 import { deck } from './deck';
 import { deploy } from './deploy';
 import { dora } from './dora';
@@ -37,6 +38,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   advice,
   chaos,
   codebase,
+  competitors,
   deck,
   deploy,
   dora,
