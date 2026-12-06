@@ -13,8 +13,9 @@
  *            seem to want most, a ticket the player wrote counting as wanted in full, and breaks a
  *            tie by the lower number.
  *
- * `comment` and `write` change nothing yet; later parts read them. Nothing here names a part kind:
- * the row says it connects, and a worker is connected by what its `tools` input reads.
+ * `comment` lets the worker ask about an item before it starts (see `questions.ts`); `write` changes
+ * nothing yet. Nothing here names a part kind: the row says it connects, and a worker is connected
+ * by what its `tools` input reads.
  */
 import type { Station } from './factory';
 import type { Request, Ticket } from './item';
@@ -41,6 +42,11 @@ export function sent(station: Station): number {
 /** True when the worker's `tools` input reads a connector's number: it takes from the backlog. */
 export function connected(station: Station): boolean {
   return (station.signals.get(TOOLS.name) ?? 0) >= 1;
+}
+
+/** True when the worker's `tools` input reads the number of `comment` access or more: it may ask before it starts. */
+export function commenting(station: Station): boolean {
+  return (station.signals.get(TOOLS.name) ?? 0) >= 1 + BACKLOG_ACCESS.options!.indexOf('comment');
 }
 
 /** How much users seem to want a ready item: a request as much as `wanted` says, a ticket in full. */
