@@ -55,6 +55,37 @@ describe('a wire forward', () => {
   });
 });
 
+/** True when every leg of the path runs along an axis: a belt turns only square corners. */
+function square(path: readonly Point[]): boolean {
+  return path.every((p, i) => i === 0 || p.x === path[i - 1]!.x || p.y === path[i - 1]!.y);
+}
+
+describe('a wire forward round tiles', () => {
+  test('a tile in the way of a straight wire sends it round, with square corners, clear of the tile', () => {
+    const tile = body(250, 0);
+    const path = route({ x: 0, y: PART.h / 2 }, { x: 600, y: PART.h / 2 }, [tile]);
+    expect(square(path)).toBe(true);
+    expect(hits(path, [tile])).toEqual([]);
+    expect(path[0]).toEqual({ x: 0, y: PART.h / 2 });
+    expect(path.at(-1)).toEqual({ x: 600, y: PART.h / 2 });
+    expect(path.at(-2)!.y).toBe(PART.h / 2);
+  });
+
+  test('an elbow that would cut a tile moves to the clear spot nearest halfway', () => {
+    const tile = body(250, 0);
+    const path = route({ x: 0, y: PART.h / 2 }, { x: 600, y: 200 }, [tile]);
+    expect(hits(path, [tile])).toEqual([]);
+    expect(path.map(p => p.x)).toEqual([0, tile.x - WIRE.clear, tile.x - WIRE.clear, 600]);
+  });
+
+  test('the two parts a wire joins never send it round', () => {
+    const from = { x: PART.w, y: PART.h / 2 };
+    const to = { x: 600, y: 200 };
+    const joined = [body(0, 0), body(600, 200 - PART.h / 2)];
+    expect(route(from, to, joined)).toEqual(route(from, to, []));
+  });
+});
+
 describe('a wire that loops back', () => {
   const from = { x: 400, y: 100 };
   const to = { x: 0, y: 100 };
