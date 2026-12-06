@@ -70,7 +70,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* one icon file for each row in the table under "### 4." below.
   *Done when:* no row in that table is on a role icon, and in the gallery at 16 px no two icons look alike.
   *Proof:* `bun run icons` → a `parts on a role icon:` line naming none of the table's rows, and `bad paths: 0`; PR body has the gallery.
-- [ ] **M1 — Machines: a tile with an icon, a light and a word** (after: 4)
+- [x] **M1 — Machines: a tile with an icon, a light and a word** (after: 4)
   *Change:* `src/app/body.ts` and what it reads. A part is a machine tile, still 192 by 72 so no saved layout moves. Left: the icon. Beside it: the kind, and under it one word of state (idle, working, waiting, full, held, failed). Top right: a light whose shape and color both say the state (hollow square idle, solid green square working, amber triangle waiting or full, red cross failed). Bottom edge: a meter that fills as the item in work nears done; the tank gauge keeps its place. The role is a stripe pattern on the left edge, one pattern per role, repeated beside the rail's group headings. Every state comes from the part's readings; add a part-state reading to the engine if none fits.
   *Done when:* on `?layout=loop` a player can tell in grayscale which parts are working, waiting and idle, and a part with a full input queue reads full.
   *Proof:* PR body shows `?layout=loop` running at 1440 px and 390 px, and the 1440 px shot again in grayscale.
