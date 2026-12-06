@@ -612,7 +612,8 @@ button[aria-pressed='true'] {
   grid-column: 1 / -1;
 }
 
-.queue {
+.queue,
+.backlog {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -621,6 +622,7 @@ button[aria-pressed='true'] {
 }
 
 .queue h2,
+.backlog h2,
 .score h2 {
   margin: 0;
   font-family: var(--caps);
@@ -629,7 +631,8 @@ button[aria-pressed='true'] {
   color: var(--bright);
 }
 
-.queue h3 {
+.queue h3,
+.backlog h3 {
   margin: 0;
   display: flex;
   justify-content: space-between;
@@ -638,7 +641,8 @@ button[aria-pressed='true'] {
   color: var(--muted);
 }
 
-.queue h3 .waiting {
+.queue h3 .waiting,
+.backlog h3 .waiting {
   color: var(--amber);
 }
 
@@ -668,35 +672,41 @@ button[aria-pressed='true'] {
   color: var(--bright);
 }
 
-.queue .verbs {
+.queue .verbs,
+.backlog .verbs {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 6px;
 }
 
-.queue .verbs button {
+.queue .verbs button,
+.backlog .verbs button {
   padding: 5px 6px;
   text-align: center;
 }
 
-.queue button[aria-disabled='true'] {
+.queue button[aria-disabled='true'],
+.backlog button[aria-disabled='true'] {
   color: var(--muted);
   border-color: rgba(0, 240, 255, 0.12);
   cursor: default;
 }
 
-.queue button[aria-disabled='true']:hover {
+.queue button[aria-disabled='true']:hover,
+.backlog button[aria-disabled='true']:hover {
   color: var(--muted);
   border-color: rgba(0, 240, 255, 0.12);
 }
 
-.queue .detail {
+.queue .detail,
+.backlog .detail {
   margin: -4px 0 0;
   min-height: 1.5em;
   color: var(--text);
 }
 
-.queue ul.waiting {
+.queue ul.waiting,
+.backlog ul.waiting {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -705,7 +715,8 @@ button[aria-pressed='true'] {
   list-style: none;
 }
 
-.queue ul.waiting button {
+.queue ul.waiting button,
+.backlog ul.waiting button {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0 8px;
@@ -716,7 +727,8 @@ button[aria-pressed='true'] {
   font-size: 12px;
 }
 
-.queue ul.waiting .where {
+.queue ul.waiting .where,
+.backlog ul.waiting .where {
   grid-column: 2;
   color: var(--muted);
 }
@@ -752,7 +764,8 @@ button[aria-pressed='true'] {
   color: var(--red);
 }
 
-.queue .empty {
+.queue .empty,
+.backlog .empty {
   margin: 0;
   color: var(--muted);
 }
@@ -763,6 +776,61 @@ button[aria-pressed='true'] {
 
 .queue .mark .strike {
   stroke: var(--red);
+}
+
+.backlog ul.waiting .source {
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  color: var(--text);
+}
+
+.backlog ul.waiting .what {
+  color: var(--bright);
+}
+
+/* The chosen request is the filled button of a pressed toggle, so its words take the dark text. */
+.backlog ul.waiting button[aria-pressed='true'] .what,
+.backlog ul.waiting button[aria-pressed='true'] .where {
+  color: var(--bg);
+}
+
+.backlog .more {
+  margin: 0;
+  color: var(--muted);
+}
+
+.backlog ol.shipped {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backlog ol.shipped li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+}
+
+.backlog ol.shipped .what {
+  color: var(--bright);
+}
+
+.backlog ol.shipped .where {
+  grid-column: 1;
+  color: var(--muted);
+}
+
+.backlog ol.shipped .worth {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--text);
 }
 
 /* Beside the board the rails are always in view, so the buttons that open them as drawers are not shown. */

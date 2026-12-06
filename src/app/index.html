@@ -53,6 +53,7 @@
         <aside id="side" class="side rail" aria-label="Panels">
           <div id="side-tabs" class="tabs" role="tablist" aria-label="Panels">
             <button id="tab-queue" type="button" role="tab" aria-selected="true" aria-controls="panel-queue">Queue</button>
+            <button id="tab-backlog" type="button" role="tab" aria-selected="false" aria-controls="panel-backlog" tabindex="-1">Backlog</button>
             <button id="tab-production" type="button" role="tab" aria-selected="false" aria-controls="panel-production" tabindex="-1">Production</button>
             <button id="tab-news" type="button" role="tab" aria-selected="false" aria-controls="panel-news" tabindex="-1">News</button>
             <button id="tab-readings" type="button" role="tab" aria-selected="false" aria-controls="panel-readings" tabindex="-1">Readings</button>
@@ -61,6 +62,9 @@
           </div>
           <div id="panel-queue" class="panel" role="tabpanel" aria-labelledby="tab-queue">
             <section id="queue" class="queue" aria-label="Your queue"></section>
+          </div>
+          <div id="panel-backlog" class="panel" role="tabpanel" aria-labelledby="tab-backlog" hidden>
+            <section id="backlog" class="backlog" aria-label="Backlog"></section>
           </div>
           <div id="panel-production" class="panel" role="tabpanel" aria-labelledby="tab-production" hidden>
             <section id="production" class="production" aria-label="Production" tabindex="-1" hidden></section>
