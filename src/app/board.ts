@@ -36,8 +36,9 @@ import {
   type View,
 } from './geometry';
 import { drawItemGauge, drawStrike } from './gauge';
-import { drawItem, drawLabel } from './glyph';
+import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
+import { piecesOf, planBars, planOf } from './plans';
 import { BELT, advancePhase, beltSpeed, stoppedWires } from './belt';
 import { TAKEN } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
@@ -963,8 +964,13 @@ export class Board {
     const away = new Set(flights.map(f => f.item));
     this.spots = laid.spots.filter(s => !away.has(s.id));
     for (const label of laid.labels) drawLabel(this.ctx, label, this.theme, k);
+    // Pointing at a piece of a plan lights the rest of it: its bars and rings.
+    const lit = this.looking ? planOf(laid.spots, this.looking.id) : null;
+    const siblings = lit === null ? new Set<number>() : piecesOf(laid.spots, lit);
+    const ringOf = (id: number): Ring => (this.looking?.id === id ? 'looked' : siblings.has(id) ? 'lit' : 'none');
+    for (const bar of planBars(this.spots)) drawPlanBar(this.ctx, bar, bar.plan === lit, this.theme, k);
     for (const s of this.spots) {
-      drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', this.looking?.id === s.id, this.theme, k);
+      drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', ringOf(s.id), this.theme, k);
       const fill = gaugeOf(s, this.host.itemTank(s.id));
       if (fill !== null) drawItemGauge(this.ctx, s.x, s.y, fill, this.theme, k);
       if (gaveUp(s)) drawStrike(this.ctx, s.x, s.y, this.theme, k);
@@ -974,7 +980,7 @@ export class Board {
       const path = wire && this.path(wire, bodies, ports);
       if (!path) continue;
       const at = pointAlong(path, f.progress);
-      drawItem(this.ctx, at.x, at.y, f.type, false, this.looking?.id === f.item, this.theme, k);
+      drawItem(this.ctx, at.x, at.y, f.type, false, ringOf(f.item), this.theme, k);
     }
     this.report(away);
     return flying.length > 0;

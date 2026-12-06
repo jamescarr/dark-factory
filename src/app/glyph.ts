@@ -1,11 +1,13 @@
 /**
  * Draws an item and the count beside a line of them. The shape says what the item is and works
  * without color: a square for a ticket, a diamond for a change, a triangle for a release, a circle for a request. Hollow
- * is waiting and solid is being worked on.
+ * is waiting and solid is being worked on. The item being looked at has a ring, and the rest of its plan a dashed one.
+ * The pieces of a plan share a bar above their line (see `plans.ts`).
  */
 import type { ItemType } from '../engine/item';
 import type { Theme } from './body';
 import { ITEM, type Label } from './items';
+import { barWords, type PlanBar } from './plans';
 
 type Shape = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) => void;
 
@@ -40,8 +42,11 @@ const COLORS: Record<ItemType, (theme: Theme) => string> = {
   request: theme => theme.green,
 };
 
-/** One item centred on (x, y). `ringed` is the item the player is looking at. */
-export function drawItem(ctx: CanvasRenderingContext2D, x: number, y: number, type: ItemType, solid: boolean, ringed: boolean, theme: Theme, k: number): void {
+/** A ring round an item: the one the player is looking at, or a piece of the plan of that one. */
+export type Ring = 'none' | 'looked' | 'lit';
+
+/** One item centred on (x, y), with the `ring` it is looked at by. */
+export function drawItem(ctx: CanvasRenderingContext2D, x: number, y: number, type: ItemType, solid: boolean, ring: Ring, theme: Theme, k: number): void {
   const r = ITEM.size / 2;
   ctx.beginPath();
   SHAPES[type](ctx, x, y, r);
@@ -55,12 +60,31 @@ export function drawItem(ctx: CanvasRenderingContext2D, x: number, y: number, ty
     ctx.fill();
     ctx.stroke();
   }
-  if (!ringed) return;
+  if (ring === 'none') return;
   ctx.beginPath();
   ctx.arc(x, y, r + 5, 0, Math.PI * 2);
   ctx.lineWidth = 1 / k;
   ctx.strokeStyle = theme.focus;
+  if (ring === 'lit') ctx.setLineDash([3 / k, 2 / k]);
   ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/** A plan's bar: muted, cyan while its plan is lit, amber when it has gone stale; the words over it say which plan and stale where there is room. */
+export function drawPlanBar(ctx: CanvasRenderingContext2D, bar: PlanBar, lit: boolean, theme: Theme, k: number): void {
+  const color = bar.stale ? theme.amber : lit ? theme.focus : theme.muted;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5 / k;
+  ctx.beginPath();
+  ctx.moveTo(bar.x0, bar.y);
+  ctx.lineTo(bar.x1, bar.y);
+  ctx.stroke();
+  const words = barWords(bar, lit);
+  if (words === '') return;
+  ctx.font = `9px ${theme.mono}`;
+  ctx.fillStyle = color;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(words, bar.x0, bar.y - 3);
 }
 
 /** The count beside a line, with the bar that closes a full queue. Amber waits, red gave up. */
