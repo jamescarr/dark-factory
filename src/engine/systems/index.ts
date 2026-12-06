@@ -19,6 +19,7 @@ import { marketing } from './marketing';
 import { milestones } from './milestones';
 import { models } from './models';
 import { outside } from './outside';
+import { plans } from './plans';
 import { postmortems } from './postmortems';
 import { reputation } from './reputation';
 import { requests } from './requests';
@@ -52,6 +53,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   milestones,
   models,
   outside,
+  plans,
   postmortems,
   reputation,
   requests,

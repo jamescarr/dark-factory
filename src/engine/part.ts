@@ -213,8 +213,20 @@ export interface PartRow {
    * version measured; its `models` group reports what that measures; see `versions.ts`.
    */
   readonly measures: { readonly tokens: number; readonly every: number } | null;
+  /**
+   * Splits each large ticket it takes into `PLAN.pieces` child tickets, one size smaller, that share
+   * a plan, and rolls no change; a ticket that is not large passes on as it was; see `plan.ts`.
+   */
+  readonly plans: boolean;
+  /** Holds the changes of a plan until every piece has arrived, then passes them on together; a change with no plan passes at once; see `plan.ts`. */
+  readonly joins: boolean;
   /** Looks at each request it finishes with its lens and bounces out of `failed` an injected one it catches, and a good one at its false positive rate; see `lens.ts`. */
   readonly screens: ScreensRow | null;
+}
+
+/** True when a part's runs are dice rolls that make a change: it has a model and neither refines nor plans. */
+export function rolls(row: PartRow): row is PartRow & { readonly model: ModelRow } {
+  return row.model !== null && !row.refines && !row.plans;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -274,6 +286,8 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     refines: null,
     measures: null,
     screens: null,
+    plans: false,
+    joins: false,
     ...spec,
   };
 }
@@ -548,6 +562,18 @@ export function checkRow(row: PartRow): void {
       bad(`a part that refines names a clarity above 0 and below 1 for each ${DEPTH.name}, none lower than the one before`);
     }
   }
+  if (row.plans) {
+    if (row.role !== 'worker' || row.model === null || row.refines) bad('a part that plans is a worker with a model that does not refine');
+    if (row.ports.some(p => p.dir === 'in' && p.carries !== 'ticket' && p.carries !== 'signal')) bad('a part that plans takes only tickets, and signals');
+    if (outs.get('gave up')?.carries !== 'ticket') bad('a part that plans gives tickets up out of gave up');
+  }
+  if (row.joins) {
+    const into = row.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
+    if (row.role !== 'controller' || row.model !== null || into.length !== 1 || into[0]!.carries !== 'change' || into[0]!.name !== 'in' || outs.get('done')?.carries !== 'change') {
+      bad('a part that joins is a controller with no model, one work input in that carries change, and a done output that carries change');
+    }
+    if (row.capacity !== 0) bad('a part that joins works nothing: it holds');
+  }
   if (settings.has(DEPTH.name) && !row.refines) bad(`only a part that refines has a ${DEPTH.name} setting`);
   if (row.measures) {
     const { tokens, every } = row.measures;
@@ -601,7 +627,7 @@ export function checkRow(row: PartRow): void {
     if (row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
       bad('a part with a model takes tickets and changes');
     }
-    const made = row.refines ? 'ticket' : 'change';
+    const made = row.refines || row.plans ? 'ticket' : 'change';
     if (outs.get('done')?.carries !== made) bad(`a part with a model sends ${made}s out of done`);
   }
 }

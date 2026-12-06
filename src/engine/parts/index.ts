@@ -20,12 +20,14 @@ import { gateway } from './gateway';
 import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
+import { join } from './join';
 import { lint } from './lint';
 import { merge } from './merge';
 import { metrics } from './metrics';
 import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
 import { mutationTesting } from './mutation-testing';
+import { planner } from './planner';
 import { postmortem } from './postmortem';
 import { production } from './production';
 import { refinement } from './refinement';
@@ -62,12 +64,14 @@ export const PARTS: readonly PartRow[] = [
   guardrail,
   holdoutScenarios,
   integrationSuite,
+  join,
   lint,
   merge,
   metrics,
   modelRouter,
   monitoring,
   mutationTesting,
+  planner,
   postmortem,
   production,
   refinement,
