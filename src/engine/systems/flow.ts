@@ -30,8 +30,13 @@
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
  * start new work. Taps read last and only report; they never touch an item. A part whose `hold`
  * input reads 1 or more starts no new work (see `signal.ts`); what it has in work finishes.
+ *
+ * A provider outage stops the runs of the workers on that provider, unless a gateway is placed:
+ * then those runs go on at another provider, at a price and a reach the gateway's row sets (see
+ * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled.
  */
-import { flake, halted, takePlant } from '../effect';
+import { flake, takePlant } from '../effect';
+import { halted, move, priceOf } from '../gateway';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type QualityField, type Release } from '../item';
@@ -39,7 +44,7 @@ import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
-import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
+import { ROLL, removes, roll, type RunOf } from '../roll';
 import { ROUNDS } from '../rework';
 import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from '../route';
 import { holding } from '../signal';
@@ -78,6 +83,8 @@ interface Tally {
   rounds: number;
   /** Minutes parts were held by their `hold` input, summed over parts. */
   held: number;
+  /** Runs that a gateway had moved to another provider. */
+  fallback: number;
 }
 
 /**
@@ -98,7 +105,8 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const removing = prior !== null && report !== null && removes(world.seed, of);
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
   const plant = removing ? null : takePlant(world);
-  const rolled = removing ? prior.quality : roll(world.seed, model, of);
+  const moved = entry.reach < 1;
+  const rolled = removing ? prior.quality : roll(world.seed, moved ? { ...model, reach: model.reach * entry.reach } : model, of);
   const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
   const change = newChange(item.id, quality, difficulty, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
@@ -117,6 +125,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     planted: plant?.field ?? '',
   };
   if (removing) data.removed = true;
+  if (moved) data.fallback = true;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }
@@ -222,11 +231,11 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
  * A change that a gate failed for nothing real is run again: that run bills tokens that went to
  * nothing. Counted when the run starts, wherever it starts.
  */
-function burn(world: World, tally: Tally, part: number, id: number): void {
+function burn(world: World, tally: Tally, part: number, id: number, tokens: number): void {
   const station = world.stations.get(part);
   const item = world.items.get(id);
   if (!station?.row.model || item?.type !== 'change' || item.report?.attempt !== item.attempt || item.report.fields.length > 0) return;
-  tally.burned += terms(station.row, station.settings[EFFORT.name] ?? EFFORT.value).tokens;
+  tally.burned += tokens;
 }
 
 /**
@@ -433,12 +442,12 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
       const queue = station.queues.get(port.name)!;
       const item = queue.items[0];
       if (item === undefined) continue;
-      const verdict = pass(world, id, station, item);
+      const verdict = pass(world, id, station, item, priceOf(world, station, clarity).rate);
       if (verdict === 'wait') continue;
       queue.items.shift();
       if (verdict === 'gave up') giveUp(world, id, station, item);
       else {
-        const tokens = startWork(world, id, station, item, clarity);
+        const tokens = startWork(world, id, station, item, clarity, true);
         if (row.role === 'gate') tally.gateCost += tokens;
       }
       moved = true;
@@ -450,16 +459,20 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0, fallback: 0 }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
         if (event.data.op === 'merged') tally.merged += 1;
-        else if (event.data.op === 'started') burn(world, tally, event.data.part as number, event.data.id as number);
+        else if (event.data.op === 'started') burn(world, tally, event.data.part as number, event.data.id as number, event.data.tokens as number);
+        return;
+      case 'run':
+        if (event.data.fallback) tally.fallback += 1;
     }
   },
   tick(world, tally) {
     refill(world);
+    for (const station of world.stations.values()) move(world, station);
     for (const [id, station] of world.stations) {
       // A halted part's work waits where it is: its clock does not run.
       if (halted(world, station)) for (const entry of station.work) entry.until += 1;
@@ -490,5 +503,6 @@ export const flow: System<Tally> = {
     { key: 'caught by holdout', value: tally.holdout },
     { key: 'planted defects caught', value: tally.planted },
     { key: 'minutes held', value: tally.held },
+    { key: 'runs on fallback', value: tally.fallback },
   ],
 };
