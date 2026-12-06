@@ -21,6 +21,7 @@ import { gateway } from './gateway';
 import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import type { Icon } from './icon';
+import { idea } from './idea';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
 import { merge } from './merge';
@@ -68,6 +69,7 @@ export const ICONS: readonly Icon[] = [
   gateway,
   guardrail,
   holdoutScenarios,
+  idea,
   integrationSuite,
   lint,
   merge,

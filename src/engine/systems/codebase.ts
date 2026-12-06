@@ -24,7 +24,8 @@ export const codebase: System<Codebase> = {
             return;
           }
           case 'started': {
-            if (!world.stations.get(event.data.part as number)?.row.model) return;
+            const row = world.stations.get(event.data.part as number)?.row;
+            if (!row?.model || row.refines) return;
             const month = monthOf(event.t);
             state.tokens[month] = (state.tokens[month] ?? 0) + (event.data.tokens as number);
             state.runs[month] = (state.runs[month] ?? 0) + 1;

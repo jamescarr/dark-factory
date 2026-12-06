@@ -56,7 +56,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/app/`: one line in the top bar tells what the outside world did, newest first, in the third person and plain ("A provider is down.", "Traffic tripled."), with a News tab in the right rail that keeps the last thirty. An event that opens an incident links to it. Nothing here needs a sensor: outside events are announced when they land.
   *Done when:* on `?layout=live&seed=1` every event the `outside events:` summary line names appears in the News tab on its day.
   *Proof:* PR body shows the line and the tab at 1440 px and 390 px and lists every string.
-- [ ] **UB — The backlog** (after: 1, 8, 9)
+- [x] **UB — The backlog** (after: 1, 8, 9)
   *Change:* a Backlog tab in the right rail: each request with the icon of its source, its kind, how much users seem to want it and how long it has waited. Verbs on a request: Write ticket, Refine, Drop. A request on a belt is a circle. The true value shows only where `analytics` has revealed it.
   *Done when:* a player turns a collected request into a ticket and ships it with the UI alone, and no hidden field of a request appears anywhere.
   *Proof:* PR body shows the tab with requests from two sources, and the same request before and after analytics reveals its value.
@@ -95,7 +95,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a collected request is injected at a seeded low rate; one the player adds never is. A ticket made from it carries the flag, and a run on that ticket has a chance of turning it into an incident caused by an agent when its change goes live. New row `guardrail` (gate on requests, lens `guardrail`): it catches injected requests at its catch rate and bounces good ones at its false positive rate. The `sandbox` part contains an injection that lands. Layouts `collector-live` and `collector-guarded`. Summary lines: `injections landed:`, `requests bounced:`.
   *Done when:* without a guardrail injections land as incidents; with one, fewer land and some good requests are bounced.
   *Proof:* `bun run play --layout collector-live --users 5000 --days 180 --seed 1` → `injections landed:` above 0; `--layout collector-guarded` → a smaller `injections landed:` and `requests bounced:` above 0.
-- [ ] **Q4 — Spec clarity and the refinement part** (after: 8)
+- [x] **Q4 — Spec clarity and the refinement part** (after: 8)
   *Change:* a ticket carries `clarity`: high when the player wrote it from their own idea, low when it came from a collected request. A run's quality is capped by the lowest of the model's reach, the ticket's clarity and the prompt's clarity. The act `refine` raises a request's clarity to full, slowly. New row `refinement` (worker with a model): it takes requests and emits tickets at the clarity its `depth` setting names, for tokens and time. Layouts `vague-top` (unrefined requests into `worker top`) and `refined-mid` (`refinement` into `worker mid`). Summary line: `cost per good merge:`.
   *Done when:* the top tier on vague tickets costs more for each good merge than the middle tier on refined ones.
   *Proof:* `bun run play --layout vague-top --users 1000 --days 60 --seed 1` prints a larger `cost per good merge:` than `--layout refined-mid`.
@@ -146,7 +146,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* an item that waits in a queue, on a belt or with the player loses correctness a step for each set number of merges that pass it. Layout `wide-front-narrow-gate` (many workers into one slow gate). Summary lines: `work in progress:`, `rotted while waiting:`.
   *Done when:* capacity ahead of the bottleneck turns into waiting work that fails more, not into more merges.
   *Proof:* `bun run play --layout wide-front-narrow-gate --days 60 --seed 1` → `rotted while waiting:` above 0 and a `merged:` no larger than `--layout loop`.
-- [ ] **T9 — Segments: hobbyists and enterprise**
+- [x] **T9 — Segments: hobbyists and enterprise**
   *Change:* the segment rows `hobbyists` and `enterprise` exist already in `src/engine/segments/`: hobbyists are many, pay little and are patient with defects; enterprise is few, pays well and signs up only once its minimum needs are met. `enterprise` gains an SLA: outage minutes past it in a month bill a penalty to cash. Layout `ship-enterprise`. Summary lines: `subscribers by segment:`, `penalties:`.
   *Done when:* `ship-enterprise` signs up both segments, and one long outage costs a penalty.
   *Proof:* `bun run play --layout ship-enterprise --days 360 --seed 1` → `subscribers by segment:` with both above 0 and `penalties:` above 0.

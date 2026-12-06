@@ -118,7 +118,7 @@ describe('a competitor ships', () => {
     while (run.world.t < 6 * DAY && devalued(run).length === 0) run.step();
     const [event] = devalued(run);
     expect(event).toBeDefined();
-    expect(worthState(run.world)!.asked.get(event!.data.id as number)).toBe(event!.data.value as number);
+    expect(worthState(run.world)!.asked.get(event!.data.id as number)!.value).toBe(event!.data.value as number);
   });
 
   test('building the request users want most after the event earns less than the same run with no competitor', () => {
