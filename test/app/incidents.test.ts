@@ -23,7 +23,7 @@ const incident = (over: Partial<IncidentReading>): IncidentReading => ({
   ...over,
 });
 
-const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'opened', incident: 3, event: '', release: 0, changes: 0, by: '', minutes: 0, day: 20, minute: 89, ...over });
+const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'opened', incident: 3, event: '', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], day: 20, minute: 89, ...over });
 
 describe('the words of an incident', () => {
   test('the five stages are listed in order with the current one marked and the earlier ones done', () => {

@@ -362,6 +362,15 @@ button[aria-pressed='true'] {
   margin-bottom: 8px;
 }
 
+.palette summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.palette summary::-webkit-details-marker {
+  display: none;
+}
+
 .palette h3 {
   display: flex;
   align-items: center;
@@ -369,6 +378,33 @@ button[aria-pressed='true'] {
   margin: 12px 0 4px;
   font-size: 12px;
   font-weight: 400;
+  color: var(--muted);
+}
+
+/* A folded group shows an open or closed sign after its name, so the fold is a shape and not a color. */
+.palette h3::after {
+  content: '+';
+  margin-left: auto;
+}
+
+.palette details[open] h3::after {
+  content: '-';
+}
+
+.palette .filter {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-raised);
+  border: 1px solid var(--control);
+  border-radius: 0;
+  padding: 5px 8px;
+}
+
+.palette .count {
+  margin: 6px 0 0;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -393,12 +429,38 @@ button[aria-pressed='true'] {
   flex: none;
 }
 
+.palette .meta {
+  display: flex;
+  gap: 8px;
+}
+
+/* New: a word, in the focus color. */
+.palette .mark {
+  font-size: 12px;
+  color: var(--cyan);
+}
+
 .palette li {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+/* A part not unlocked is an outline: dashed border, no fill, muted text. It stays focusable to say why it cannot be picked up. */
+.palette li.locked button {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.palette li.locked button:hover {
+  color: var(--muted);
+  border-color: var(--control);
+}
+
+.palette .says,
+.palette .rent,
 .reveals {
   color: var(--muted);
   font-size: 12px;

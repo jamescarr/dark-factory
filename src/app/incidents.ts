@@ -99,6 +99,8 @@ export function describeNews(news: NewsReading): NewsNote | null {
     }
     case 'closed':
       return { when, text: `Incident ${news.incident} closed by ${news.by === 'hand' ? 'you' : news.by} after ${minutes(news.minutes)}.` };
+    case 'unlocked':
+      return { when, text: `${sentence(news.milestone)} reached. On the shelf: ${news.parts.join(', ')}.` };
     case 'opened':
     case 'live':
       return null;

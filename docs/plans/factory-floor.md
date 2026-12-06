@@ -78,7 +78,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/app/wire.ts`, `flights.ts`, `board.ts`. The board has a faint dot grid at the 24 px cell. A work wire is a belt: two parallel lines with chevrons that move toward the input at a pace tied to the clock speed, and stand still while the clock is paused or the target's queue is full. Items ride the belt. A signal wire stays a thin dashed line. Wires turn square corners and route around tiles. Under reduced motion the chevrons do not move and still show direction.
   *Done when:* on `?layout=loop` the direction of every wire reads from a still frame, a belt into a full queue is visibly stopped, and under `prefers-reduced-motion` nothing moves but the items.
   *Proof:* PR body has a still of `?layout=loop`, one of a stopped belt and one under reduced motion, at 1440 px and 390 px.
-- [ ] **P1 — The parts shelf** (after: 6, 17)
+- [x] **P1 — The parts shelf** (after: 6, 17)
   *Change:* `src/app/palette.ts`. Each entry shows the icon, the kind, the row's `says` line and its rent. Groups fold. A filter box narrows the list as the player types; `/` focuses it. A part the company has not unlocked shows as an outline with one line saying what unlocks it, and cannot be picked up. When a part unlocks, the ticker says so once and the entry is marked new until it is first picked up. A `?layout=<name>` board is open: every part is on the shelf.
   *Done when:* a new run's shelf offers only the starting parts; after the first deploy more appear with no reload; typing three letters narrows the shelf to the parts that match.
   *Proof:* PR body shows the shelf on a new run, after the first deploy, and filtered, at 1440 px and 390 px, and lists every new string.
