@@ -163,6 +163,25 @@ export function incidentBug(world: World, id: number): Filing {
   return { spec, loud: false };
 }
 
+/** What a request that support filed names as its source: not a part, not the player. */
+export const SUPPORT_SOURCE = 'support';
+
+/** The bug request that answering a support request files: as clear as a collected one, wanted as much as it is worth, never injected, answering no need. `real` is whether it really is a bug. */
+export function supportBug(world: World, id: number, real: boolean): Filing {
+  const value = valueOf(world.seed, id);
+  const spec = {
+    kind: BUG,
+    source: SUPPORT_SOURCE,
+    wanted: wantedOf(world.seed, id, value),
+    arrived: dayOf(world.t),
+    value,
+    clarity: collectedClarityOf(world.seed, id),
+    bug: real,
+    injected: false,
+  };
+  return { spec, loud: false };
+}
+
 /** The requests waiting for the player, oldest first: on the desk, then at each output nothing is wired to. */
 export function backlog(world: World): Request[] {
   const out: Request[] = [];

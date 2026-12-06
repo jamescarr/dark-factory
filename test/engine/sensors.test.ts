@@ -65,6 +65,7 @@ const HIDDEN = [
   'planted defects',
   'removals blocked',
   'rotted while waiting',
+  'support misfiled',
   'tokens burned by false positives',
   'value lost to competitors',
   'value lost waiting',
@@ -92,6 +93,7 @@ const ALWAYS = [
   'month',
   'parts unlocked',
   'price',
+  'support waiting',
   'tickets waiting in the backlog',
 ];
 

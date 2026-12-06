@@ -37,6 +37,7 @@ import { review } from './review';
 import { rollback } from './rollback';
 import { sandbox } from './sandbox';
 import { staging } from './staging';
+import { supportDesk } from './support-desk';
 import { threshold } from './threshold';
 import { ticketRouter } from './ticket-router';
 import { trackerConnector } from './tracker-connector';
@@ -83,6 +84,7 @@ export const PARTS: readonly PartRow[] = [
   rollback,
   sandbox,
   staging,
+  supportDesk,
   threshold,
   ticketRouter,
   trackerConnector,

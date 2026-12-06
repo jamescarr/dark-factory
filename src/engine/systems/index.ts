@@ -32,6 +32,7 @@ import { scale } from './scale';
 import { sensors } from './sensors';
 import { signals } from './signals';
 import { suite } from './suite';
+import { support } from './support';
 import { tanks } from './tanks';
 import { tracker } from './tracker';
 import { wip } from './wip';
@@ -70,6 +71,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   sensors,
   signals,
   suite,
+  support,
   tanks,
   tracker,
   wip,

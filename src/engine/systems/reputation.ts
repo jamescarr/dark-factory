@@ -4,7 +4,8 @@
  * inside a scripted outage or while an incident is not yet mitigated, by the share of the users it harms. A day settles at its last
  * minute and is announced as a `reputation` event whenever it moved. A month of marketing work that
  * did the brand harm (a `marketing` event with `op: 'misstep'`) takes `misstepFall` off at once and is
- * announced the same way. The funnel's retention step
+ * announced the same way. So does a day of support requests that waited (a `support` event with `op: 'waited'`),
+ * by `supportFallPerDay` for each request-day. The funnel's retention step
  * hears the event and lets it bite only after a lag; see `systems/market.ts`.
  *
  * Placeholder numbers until the balance bullet.
@@ -21,6 +22,8 @@ export const REPUTATION = {
   fallPerDay: 0.1,
   /** Lost the minute a month of marketing work does the brand harm. */
   misstepFall: 0.15,
+  /** Lost for each day one support request waits for an answer; the minutes of the day before arrive as a `support` event. */
+  supportFallPerDay: 0.0002,
 };
 
 export type ReputationTuning = typeof REPUTATION;
@@ -40,6 +43,14 @@ export function reputationOf(tuning: ReputationTuning = REPUTATION): System<Stan
     init: () => ({ value: 1, today: 0, total: 0 }),
     on(world, state, event) {
       switch (event.kind) {
+        case 'support': {
+          if (event.data.op !== 'waited') return;
+          const value = Math.max(0, state.value - (tuning.supportFallPerDay * (event.data.minutes as number)) / CLOCK.minutesPerDay);
+          if (value === state.value) return;
+          state.value = value;
+          emit(world, 'reputation', { value, outage: 0 });
+          return;
+        }
         case 'marketing': {
           if (event.data.op !== 'misstep') return;
           const value = Math.max(0, state.value - tuning.misstepFall);

@@ -202,10 +202,11 @@ describe('the act answer', () => {
     expect(events(run, 'run').find(e => e.data.id === id)!.data.spec).toBe(1);
   });
 
-  test('is refused for an item nobody asked about, for no item, and when no question waits', () => {
+  test('is refused for an item nobody asked about, for a name that is no item, and when nothing waits for an answer', () => {
     const run = rigged([LONG_WAIT]);
-    expect(whyReadings(run.world).find(r => r.act === 'answer')).toEqual({ act: 'answer', possible: false, reason: REASONS.noQuestion });
-    expect(actRefusal(run.world, 'answer', {})).toBe(REASONS.noItemNamed);
+    expect(whyReadings(run.world).find(r => r.act === 'answer')).toEqual({ act: 'answer', possible: false, reason: REASONS.nothingToAnswer });
+    expect(actRefusal(run.world, 'answer', {})).toBe(REASONS.nothingToAnswer);
+    expect(actRefusal(run.world, 'answer', { item: 'x' })).toBe(REASONS.noItemNamed);
     stepUntil(run, () => asking(run.world).length > 0);
     const other = [...run.world.items.keys()].find(id => !asking(run.world).includes(id))!;
     expect(actRefusal(run.world, 'answer', { item: other })).toBe(REASONS.noQuestionAbout);
