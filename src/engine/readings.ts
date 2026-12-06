@@ -16,12 +16,17 @@ import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
 import { compare, holding } from './signal';
 import { TANK, TANKS } from './tank';
-import { reported, visible } from './sight';
+import { draw, drawKey, fingerprint } from './draw';
+import { sensing, sensorState, sightOf, type Sample } from './sight';
 import type { World } from './world';
 
 export interface Reading {
   readonly key: string;
   readonly value: number | string;
+  /** Game minutes since the number was sampled; set only on a number a sensor shows. */
+  readonly age?: number;
+  /** The share of the truth the number may stray by, as its sensor says; set with `age`. */
+  readonly noise?: number;
 }
 
 export function readings(world: World): Reading[] {
@@ -41,14 +46,53 @@ export function readings(world: World): Reading[] {
   return out;
 }
 
+const NOISE = drawKey('sensor.noise');
+
 /**
- * What the player may see of `readings`, in the same order: the always-visible readings, and the
- * readings of each group a placed sensor reports. Hidden truth is never in it. This is the list
- * the UI reads; `readings` is the truth, for reports and tests.
+ * What the player may see of `readings`, in the same order. The always-visible readings and the text
+ * readings of a reported group pass through as they are. A number in a reported group is the newest
+ * sample of it that is at least the group's lag old, off from the truth sampled by up to the group's
+ * noise, a share of that truth drawn from the seed by the reading and the minute it was sampled; it
+ * says how old it is (`age`) and how rough (`noise`). A number with no sample old enough yet, such
+ * as one from a sensor placed a moment ago, is not shown. Hidden truth is never in it. This is the
+ * list the UI reads; `readings` is the truth, for reports and tests. A world whose rules have no
+ * `sensors` system shows a reported group's numbers as they are.
  */
 export function seenReadings(world: World): Reading[] {
-  const groups = reported(world);
-  return readings(world).filter(reading => visible(reading.key, groups));
+  const groups = sensing(world);
+  const state = sensorState(world);
+  const out: Reading[] = [];
+  for (const reading of readings(world)) {
+    const sight = sightOf(reading.key);
+    if (sight === 'always') {
+      out.push(reading);
+      continue;
+    }
+    if (sight === 'never') continue;
+    const how = groups.get(sight);
+    if (!how) continue;
+    if (typeof reading.value !== 'number' || !state) {
+      out.push(reading);
+      continue;
+    }
+    const samples = state.samples.get(sight);
+    let sample: Sample | undefined;
+    for (let i = (samples?.length ?? 0) - 1; i >= 0; i--) {
+      if (samples![i]!.t <= world.t - how.lag) {
+        sample = samples![i];
+        break;
+      }
+    }
+    const truth = sample?.values.get(reading.key);
+    if (!sample || truth === undefined) continue;
+    let value = truth;
+    if (how.noise > 0) {
+      const stray = 1 + how.noise * (2 * draw(world.seed, NOISE, fingerprint(reading.key), sample.t) - 1);
+      value = Number.isInteger(truth) ? Math.round(truth * stray) : truth * stray;
+    }
+    out.push({ key: reading.key, value, age: world.t - sample.t, noise: how.noise });
+  }
+  return out;
 }
 
 /** One placed part's settings as readings, in its row's order. Empty when no such part is placed. */

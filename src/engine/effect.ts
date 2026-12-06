@@ -36,13 +36,24 @@ export function bill(world: World, active: Active): void {
   cost(world, b.account, b.perDay, active.kind);
 }
 
-/** True when a provider outage is in force for the provider that serves this part's model. */
-export function halted(world: World, station: Station): boolean {
-  const { effects } = world.outside;
-  const provider = station.row.model?.provider;
-  if (effects.size === 0 || provider === undefined) return false;
-  for (const active of effects.values()) if (active.fx.stopsRuns && active.provider === provider) return true;
+/** The providers of the rules' models, sorted, one each. */
+export function providers(world: World): string[] {
+  const names = new Set<string>();
+  for (const row of world.rules.parts.values()) if (row.model) names.add(row.model.provider);
+  return [...names].sort();
+}
+
+/** True when an outage of `provider` is in force. */
+export function outOf(world: World, provider: string): boolean {
+  for (const active of world.outside.effects.values()) if (active.fx.stopsRuns && active.provider === provider) return true;
   return false;
+}
+
+/** True when a provider outage is in force for the provider that serves this part's model. A gateway can still move its runs; see `halted` in `gateway.ts`. */
+export function providerOut(world: World, station: Station): boolean {
+  const provider = station.row.model?.provider;
+  if (world.outside.effects.size === 0 || provider === undefined) return false;
+  return outOf(world, provider);
 }
 
 /** What traffic is multiplied by now: the biggest spike in force, or 1. */

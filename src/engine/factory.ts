@@ -5,6 +5,7 @@
  */
 import { empty, forget, inherit, release } from './budget';
 import { STRATEGY, strategyOf } from './deploy';
+import { gatewayOf, priceOf } from './gateway';
 import type { Carries, Change, NewItem } from './item';
 import { newChange, QUALITY } from './item';
 import { cost } from './money';
@@ -69,8 +70,11 @@ export interface Station {
   readonly row: PartRow;
   readonly settings: Record<string, number>;
   readonly queues: Map<string, Queue>;
-  /** `start` is the minute the item entered work and `until` the minute it is done; `round` counts from 1: the look a gate that reworks is on for the item. */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number }[];
+  /**
+   * `start` is the minute the item entered work and `until` the minute it is done; `round` counts from 1: the look a gate that reworks is on for the item.
+   * `reach` is the share of its model's reach the run keeps: 1 at its own provider, less once a gateway has moved it.
+   */
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -81,6 +85,8 @@ export interface Station {
   readonly signals: Map<string, number>;
   /** The round a gate that reworks starts next for an item it failed and has rounds left for, by item id. */
   readonly rounds: Map<number, number>;
+  /** The clarity of the last run it started on its own while a gateway was placed, for the gateway's cache; -1 before one. */
+  template: number;
 }
 
 export function newStation(row: PartRow, t: number): Station {
@@ -101,6 +107,7 @@ export function newStation(row: PartRow, t: number): Station {
     received: 0,
     signals: new Map(),
     rounds: new Map(),
+    template: -1,
   };
 }
 
@@ -358,14 +365,18 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 /**
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
  * effort now. `clarity` is how much of the work was written down for the run: a hand prompt
- * passes 1, a part's own trigger passes its template's clarity. Returns the tokens billed.
+ * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
+ * the price and the reach of the run (see `gateway.ts`). Returns the tokens billed.
  */
-export function startWork(world: World, id: number, station: Station, item: number, clarity: number): number {
+export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
-  const { minutes, tokens } = terms(row, effort, world.permanent.size);
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1 });
-  emit(world, 'item', { op: 'started', id: item, part: id });
+  const { minutes, tokens: base } = terms(row, effort, world.permanent.size);
+  const price = priceOf(world, station, own ? clarity : null);
+  const tokens = base * price.rate;
+  if (own) station.template = gatewayOf(world) ? clarity : -1;
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1 });
+  emit(world, 'item', { op: 'started', id: item, part: id, tokens });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
   return tokens;
 }
