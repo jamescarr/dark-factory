@@ -67,6 +67,8 @@ export const REASONS = {
   noChangeHeld: 'no change is held',
   notAChange: 'the item is not a change',
   notATicket: 'the item is not a ticket',
+  notARequest: 'the item is not a request',
+  noSuchWorkKind: 'that kind of work does not exist',
   changeMerged: 'the change is already merged',
   changeNotFailed: 'the change has not failed on its current attempt',
   noChangeFailed: 'no held change has failed',

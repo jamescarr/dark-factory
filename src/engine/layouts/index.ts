@@ -4,6 +4,7 @@ import { advisedCheap } from './advised-cheap';
 import { advisedTop } from './advised-top';
 import { autoRollback } from './auto-rollback';
 import { budgetFreeze } from './budget-freeze';
+import { collector } from './collector';
 import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
@@ -52,6 +53,7 @@ export const LAYOUTS: readonly Layout[] = [
   advisedTop,
   autoRollback,
   budgetFreeze,
+  collector,
   deployEvery2Days,
   deployNightly,
   empty,

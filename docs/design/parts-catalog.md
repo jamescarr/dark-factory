@@ -48,6 +48,8 @@ A part is something a team puts in its delivery pipeline that has a cost and an 
 | merge queue | gate | T7 | Tests changes in order and catches conflicts. | first conflict | squares in a row entering a line | omp-skills `DOCTRINE.md` (Yegge's mechanical layer) |
 | support desk | worker | T10 | Answers users and files the real bugs. | hundred subscribers | a speech square with a check mark | design doc, phase 8 |
 | eval suite | sensor | V3 | Measures each model tier on a fixed set. | first model event | a ruler beside three pips | design doc, phase 9; OpenAI, Harness engineering |
+| tracker connector | controller | AB1 | Lets a wired worker take, ask about and update backlog items. | ten merges | a plug whose cord ends in a list | the owner's steer, 2026-12-06; Model Context Protocol |
+| chat connector | controller | AB2 | Lets a wired worker ask a requester, and work on while it waits. | first subscriber | a plug whose cord ends in a speech square | the owner's steer, 2026-12-06; Model Context Protocol |
 
 ## Links
 
@@ -64,3 +66,4 @@ A part is something a team puts in its delivery pipeline that has a cost and an 
 - Google SRE book, Embracing risk: https://sre.google/sre-book/embracing-risk/
 - Principles of Chaos Engineering: https://principlesofchaos.org/
 - James Carr, Building your own advisors in oh-my-pi: https://james-carr.org/posts/2026-10-02-building-your-own-advisors-in-oh-my-pi/
+- Model Context Protocol: https://modelcontextprotocol.io/introduction

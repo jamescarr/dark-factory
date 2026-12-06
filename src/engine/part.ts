@@ -4,7 +4,7 @@
  */
 import { ADVICE, TIER } from './advice';
 import { EVERY, FIRES, STRATEGY } from './deploy';
-import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
+import { OUTCOMES, QUALITY, SCRIPTED_TYPES, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { ACCESS } from './access';
 import { RATE } from './chaos';
@@ -73,6 +73,18 @@ export interface GatewayRow {
   readonly reach: number;
   /** The share of tokens a run from an unchanged template saves, from 0 up to but not including 1. */
   readonly cache: number;
+}
+
+/** What a part that collects requests does while users are served; see `systems/requests.ts`. Each share is of the requests it files, from 0 to 1. */
+export interface CollectsRow {
+  /** Requests filed for each user each day. */
+  readonly perUserPerDay: number;
+  /** The share that repeat an earlier request. */
+  readonly duplicates: number;
+  /** The share that are loud: wanted far more than they are worth. */
+  readonly loud: number;
+  /** The share that are really bugs, filed as requests. */
+  readonly bugs: number;
 }
 
 export interface PartRow {
@@ -179,6 +191,8 @@ export interface PartRow {
    * whose `advice` input it is wired to runs lifted and bills the advisor's tokens; see `advice.ts`.
    */
   readonly advises: boolean;
+  /** While users are served, files requests at the output port that carries them, at the rate and with the shares its row names; see `systems/requests.ts`. */
+  readonly collects: CollectsRow | null;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -234,6 +248,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     switches: false,
     estimates: null,
     advises: false,
+    collects: null,
     ...spec,
   };
 }
@@ -327,7 +342,7 @@ export function checkRow(row: PartRow): void {
     for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
-    for (const type of ITEM_TYPES) {
+    for (const type of SCRIPTED_TYPES) {
       if (![...outs.values()].some(p => p.carries === type)) bad(`a scripted part has an output that carries ${type}`);
     }
   }
@@ -489,6 +504,16 @@ export function checkRow(row: PartRow): void {
   }
   const advice = row.ports.find(p => p.dir === 'in' && p.name === ADVICE.name);
   if (advice && (advice.carries !== 'signal' || row.model === null)) bad(`only a part with a model has an ${ADVICE.name} input, and it is a signal input`);
+  if (row.collects) {
+    const { perUserPerDay, duplicates, loud, bugs } = row.collects;
+    if (row.role !== 'source' || row.ports.length !== 1 || row.ports[0]!.dir !== 'out' || row.ports[0]!.carries !== 'request') {
+      bad('a part that collects is a source with one output that carries request');
+    }
+    if (!(perUserPerDay >= 0) || !Number.isFinite(perUserPerDay)) bad('a part that collects files at least 0 requests for each user each day');
+    for (const [name, share] of [['duplicates', duplicates], ['loud', loud], ['bugs', bugs]] as const) {
+      if (!(share >= 0 && share <= 1)) bad(`the share of ${name} is between 0 and 1`);
+    }
+  }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {
     for (const port of row.ports) {
