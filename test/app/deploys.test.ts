@@ -8,6 +8,7 @@ import { incidentReadings, newsReadings, offerReadings, productionReadings, read
 import { Run } from '../../src/engine/run';
 import { openRun } from '../open';
 
+const name = (part: number) => `part ${part}`;
 const DAY = CLOCK.minutesPerDay;
 
 const send = (run: Run, ...commands: Command[]) => {
@@ -27,6 +28,26 @@ function until(run: Run, minutes: number, done: () => boolean): void {
 
 const live = (run: Run, known = true) => productionReadings(run.world, known).find(r => r.key === 'changes live')?.value;
 const state = (run: Run, known = true) => productionReadings(run.world, known).find(r => r.key === 'production')?.value;
+
+describe('work a drop takes is announced', () => {
+  test('a change that reaches a drop is told once, with the part that took it, and the wire it came by stays', () => {
+    const run = openRun(new Run(RULES, 1));
+    send(
+      run,
+      { type: 'place', kind: 'worker mid', x: 0, y: 0 },
+      { type: 'place', kind: 'drop', x: 240, y: 0 },
+      { type: 'wire', from: 1, fromPort: 'done', to: 2, toPort: 'in' },
+    );
+    expect(take(run, 'prompt')).toBe(true);
+    until(run, DAY, () => newsReadings(run.world, 0).some(n => n.what === 'dropped'));
+    const told = newsReadings(run.world, 0).filter(n => n.what === 'dropped');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ part: 2, item: 'change' });
+    expect(describeNews(told[0]!, name)?.text).toBe(`Change ${told[0]!.thing} was taken off the board by part 2.`);
+    for (let i = 0; i < 200; i++) run.step();
+    expect(newsReadings(run.world, 0).filter(n => n.what === 'dropped')).toHaveLength(1);
+  });
+});
 
 describe('the simple path from the empty board', () => {
   test('a worker, a deploy and a production part: one prompt, one deploy, and a feature is live', () => {
@@ -113,7 +134,7 @@ describe('a deploy that crashes', () => {
     expect(incidentReadings(run.world, true)).toEqual([]);
     const before = newsReadings(run.world, 0);
     expect(before.filter(n => n.what === 'found')).toEqual([]);
-    expect(before.map(n => describeNews(n)).filter(Boolean)).toEqual([]);
+    expect(before.map(n => describeNews(n, name)).filter(Boolean)).toEqual([]);
     const shown = deploysAfter([], before);
     expect(shown.map(d => describeDeploy(d).outcome)).toEqual(['live']);
 
@@ -124,7 +145,7 @@ describe('a deploy that crashes', () => {
     expect(incidentReadings(run.world, true).map(i => i.stage)).toEqual(['diagnose']);
     const after = deploysAfter(shown, newsReadings(run.world, 0).slice(before.length));
     expect(describeDeploy(after[0]!)).toMatchObject({ outcome: 'failed', detail: `Failed, incident ${news.incident}` });
-    expect(describeNews(news)?.text).toBe(`Release ${news.release} failed. Incident ${news.incident} found through churn.`);
+    expect(describeNews(news, name)?.text).toBe(`Release ${news.release} failed. Incident ${news.incident} found through churn.`);
   });
 
   test('is found at once with a monitor placed and only after the detect stage without one', () => {
@@ -162,7 +183,7 @@ describe('a deploy that crashes', () => {
 });
 
 describe('the list of deploys', () => {
-  const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'live', incident: 0, event: '', release: 1, changes: 1, by: '', minutes: 0, milestone: '', parts: [], day: 3, minute: 605, ...over });
+  const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'live', incident: 0, event: '', release: 1, changes: 1, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: 3, minute: 605, ...over });
 
   test('the newest release leads and only the last few are on screen', () => {
     let list: readonly Deploy[] = [];

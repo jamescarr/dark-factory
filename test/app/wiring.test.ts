@@ -82,6 +82,14 @@ describe('where a part being placed wires itself', () => {
     expect(hookup('live', { x: apart, y: 0 }, [at('worker', 1, 0)], rows, [])).toBeNull();
   });
 
+  test('a part that drops what reaches it is never wired to by itself, whichever of the two is placed', () => {
+    const bin = partRow({ kind: 'bin', role: 'gate', ports: [{ name: 'in', dir: 'in', carries: 'change', queue: 2 }], drops: true });
+    const withBin = (kind: string) => (kind === 'bin' ? bin : all.get(kind));
+    expect(hookup('bin', { x: apart, y: 0 }, [at('worker', 1, 0)], withBin, [])).toBeNull();
+    expect(hookup('worker', { x: 0, y: 0 }, [at('bin', 2, apart)], withBin, [])).toBeNull();
+    expect(hookup('ship', { x: apart, y: 0 }, [at('worker', 1, 0)], withBin, [])).not.toBeNull();
+  });
+
   test('two pairs of ports that fit make no wire, and a part under the ghost is not wired to', () => {
     expect(hookup('both', { x: apart, y: 0 }, [at('ship', 1, 0)], rows, [])).toBeNull();
     expect(hookup('live', { x: PART.w - CELL, y: 0 }, [at('ship', 1, 0)], rows, [])).toBeNull();

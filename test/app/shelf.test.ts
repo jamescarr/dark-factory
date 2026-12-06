@@ -61,7 +61,7 @@ describe('what the shelf offers as the company grows', () => {
     const told = newsReadings(run.world, 0).filter(n => n.what === 'unlocked');
     expect(told).toHaveLength(1);
     expect(told[0]).toMatchObject({ milestone: 'first deploy', parts: ['lint', 'merge', 'monitoring', 'unit tests'] });
-    expect(describeNews(told[0]!)?.text).toBe('First deploy reached. On the shelf: lint, merge, monitoring, unit tests.');
+    expect(describeNews(told[0]!, part => `part ${part}`)?.text).toBe('First deploy reached. On the shelf: lint, merge, monitoring, unit tests.');
     // Read from the minute it was told it is told again; from the minute after, it is not.
     const at = run.world.log.events.find(e => e.kind === 'milestone' && e.data.name === 'first deploy')!.t;
     expect(newsReadings(run.world, at).filter(n => n.what === 'unlocked')).toHaveLength(1);

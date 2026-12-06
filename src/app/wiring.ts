@@ -74,7 +74,7 @@ function mainOutputs(ports: readonly PortRow[]): PortRow[] {
  * The wire a new part of `kind` placed with its top-left corner at `at` draws by itself, or null.
  * A placed part within two cells of it, and not under it, counts when the two have exactly one pair of
  * ports to join: an output of one and an input of the other that carry the same thing, the output a
- * main outcome, and neither port wired already. Of several such parts the nearest wins, the earlier
+ * main outcome, and neither port wired already. A part that drops what it takes never wires itself, either way round. Of several such parts the nearest wins, the earlier
  * placed on a tie.
  */
 export function hookup(
@@ -85,7 +85,8 @@ export function hookup(
   wires: Iterable<WireInfo>,
 ): Hookup | null {
   const ghost = rowOf(kind);
-  if (!ghost) return null;
+  // A part that takes work off the board for good is wired by hand: a main outcome never flows into it by itself.
+  if (!ghost || ghost.drops) return null;
   const used = new Set<string>();
   for (const w of wires) {
     used.add(`${w.from}\0${w.fromPort}`);
@@ -99,7 +100,7 @@ export function hookup(
     const row = rowOf(part.kind);
     const gap = bodyGap(at, part);
     const under = Math.abs(at.x - part.x) < PART.w && Math.abs(at.y - part.y) < PART.h;
-    if (!row || under || gap > HOOKUP_REACH * CELL || gap >= near) continue;
+    if (!row || row.drops || under || gap > HOOKUP_REACH * CELL || gap >= near) continue;
     const free = (p: PortRow) => !used.has(`${part.id}\0${p.name}`);
     const pairs: Hookup[] = [];
     for (const g of ghostOut) for (const p of row.ports) if (p.dir === 'in' && p.carries === g.carries && free(p)) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'out' });

@@ -37,7 +37,6 @@ describe('prompt with no ticket chosen', () => {
     const run = openRun(new Run(RULES, 1));
     send(run, worker);
     const minutes = (name: string, args: Record<string, number>) => RULES.acts.get(name)!.minutes(run.world, args);
-    doAct(run, 'write ticket');
     const written = minutes('write ticket', {});
     const chosen = minutes('prompt', { item: 1, part: 1 });
     expect(minutes('prompt', { part: 1 })).toBe(chosen + written);
@@ -50,15 +49,49 @@ describe('prompt with no ticket chosen', () => {
     }
     expect(spent).toBe(chosen + written);
     // One ticket, written by the act; it is in the worker's hands and on no desk.
-    expect(events(run, 'ticket written')).toHaveLength(2);
-    expect(run.world.hand.desk).toEqual([1]);
+    expect(events(run, 'ticket written')).toHaveLength(1);
+    expect(run.world.hand.desk).toEqual([]);
     expect(run.world.stations.get(1)!.work).toHaveLength(1);
-    expect(events(run, 'item', 'started').map(e => e.data.id)).toEqual([2]);
-    expect(run.world.items.get(2)!.type).toBe('ticket');
+    expect(events(run, 'item', 'started').map(e => e.data.id)).toEqual([1]);
+    expect(run.world.items.get(1)!.type).toBe('ticket');
     // The run it starts is a hand prompt's: full clarity.
     runTo(run, run.world.t + 200);
-    expect(events(run, 'run').map(e => [e.data.id, e.data.clarity])).toEqual([[2, 1]]);
-    expect(run.world.items.get(2)!.type).toBe('change');
+    expect(events(run, 'run').map(e => [e.data.id, e.data.clarity])).toEqual([[1, 1]]);
+    expect(run.world.items.get(1)!.type).toBe('change');
+  });
+
+  test('queued behind a ticket being written, it waits for that ticket and spends the time of the run alone', () => {
+    const run = openRun(new Run(RULES, 1));
+    send(run, worker);
+    const minutes = (name: string, args: Record<string, number>) => RULES.acts.get(name)!.minutes(run.world, args);
+    const written = minutes('write ticket', {});
+    const chosen = minutes('prompt', { item: 1, part: 1 });
+    // The prompt is issued while the desk is empty: it is a click on Prompt right after one on Write.
+    send(run, act('write ticket'), act('prompt', { part: 1 }));
+    let spent = 0;
+    while (!idle(run)) {
+      run.step();
+      spent += 1;
+    }
+    expect(spent).toBe(written + chosen);
+    expect(events(run, 'ticket written')).toHaveLength(1);
+    expect(run.world.hand.desk).toEqual([]);
+    expect(events(run, 'item', 'started').map(e => e.data.id)).toEqual([1]);
+  });
+
+  test('a prompt that names a need takes a ticket on the desk that answers it, and writes its own when none does', () => {
+    const run = openRun(new Run(RULES, 1));
+    send(run, worker, { type: 'place', kind: 'worker mid', x: 0, y: 120 });
+    doAct(run, 'write ticket', { need: 1 });
+    // The ticket on the desk answers need 1: a prompt for need 2 leaves it where it is.
+    send(run, act('prompt', { part: 1, need: 2 }));
+    while (!idle(run)) run.step();
+    expect(events(run, 'ticket written').map(e => e.data.need)).toEqual([1, 2]);
+    expect(run.world.hand.desk).toEqual([1]);
+    send(run, act('prompt', { part: 2, need: 1 }));
+    while (!idle(run)) run.step();
+    expect(events(run, 'ticket written')).toHaveLength(2);
+    expect(run.world.hand.desk).toEqual([]);
   });
 
   test('is refused with no worker free, for a part that is no worker and for a need that does not exist', () => {

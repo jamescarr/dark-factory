@@ -112,8 +112,8 @@ export class ProductionPanel {
     for (const item of news) {
       // What was already live when the page opened is not announced again.
       if (item.what === 'live' && this.primed) this.host.say(`Release ${item.release} is live.`);
-      const note = describeNews(item);
-      if (item.what === 'unlocked' && this.primed && note) this.host.say(note.text);
+      const note = describeNews(item, part => this.host.name(part));
+      if ((item.what === 'unlocked' || item.what === 'dropped') && this.primed && note) this.host.say(note.text);
       if (note) this.pending.push(note);
       this.told += 1;
     }

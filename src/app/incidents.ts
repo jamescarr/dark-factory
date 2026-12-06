@@ -88,7 +88,7 @@ export interface NewsNote {
  * in the list of deploys, and an incident a defect or a crashed deploy opened is not known to anyone
  * until it is found.
  */
-export function describeNews(news: NewsReading): NewsNote | null {
+export function describeNews(news: NewsReading, nameOf: (part: number) => string): NewsNote | null {
   const when = `Day ${text(news.day)} ${clockTime(news.minute)}`;
   switch (news.what) {
     case 'landed':
@@ -102,6 +102,8 @@ export function describeNews(news: NewsReading): NewsNote | null {
       return { when, text: `Incident ${news.incident} closed by ${news.by === 'hand' ? 'you' : news.by} after ${minutes(news.minutes)}.` };
     case 'unlocked':
       return { when, text: `${sentence(news.milestone)} reached. On the shelf: ${news.parts.join(', ')}.` };
+    case 'dropped':
+      return { when, text: `${sentence(news.item)} ${text(news.thing)} was taken off the board by ${nameOf(news.part)}.` };
     case 'opened':
     case 'live':
       return null;

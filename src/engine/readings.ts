@@ -716,7 +716,7 @@ export function incidentReadings(world: World, known = false): IncidentReading[]
 
 /** Something the player is told as it happens: an outside event landing, an incident opening, being found or closing, a release going live. */
 export interface NewsReading {
-  readonly what: 'landed' | 'opened' | 'found' | 'closed' | 'live' | 'unlocked';
+  readonly what: 'landed' | 'opened' | 'found' | 'closed' | 'live' | 'unlocked' | 'dropped';
   /** The incident it is about; 0 for a release. */
   readonly incident: number;
   /** The kind of outside event, for `landed`. */
@@ -733,6 +733,12 @@ export interface NewsReading {
   readonly milestone: string;
   /** The kinds of part it put on the shelf, for `unlocked`, in the order of the catalog. */
   readonly parts: readonly string[];
+  /** The part that took work off the board, for `dropped`; 0 otherwise. */
+  readonly part: number;
+  /** What it took (`ticket`, `change`), for `dropped`; empty otherwise. */
+  readonly item: string;
+  /** The id of the thing it took, for `dropped`; 0 otherwise. */
+  readonly thing: number;
   readonly day: number;
   readonly minute: number;
 }
@@ -771,7 +777,7 @@ export function newsReadings(world: World, since: number): NewsReading[] {
   for (let i = from; i < events.length; i++) {
     const { t, kind, data } = events[i]!;
     const news = (what: NewsReading['what'], over: Partial<NewsReading>): void => {
-      out.push({ what, incident: 0, event: '', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], day: dayOf(t), minute: minuteOfDay(t), ...over });
+      out.push({ what, incident: 0, event: '', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: dayOf(t), minute: minuteOfDay(t), ...over });
     };
     switch (kind) {
       case 'incident': {
@@ -796,6 +802,9 @@ export function newsReadings(world: World, since: number): NewsReading[] {
       }
       case 'deploy':
         if (data.op === 'live') news('live', { release: data.id as number, changes: data.changes as number });
+        break;
+      case 'item':
+        if (data.op === 'dropped') news('dropped', { part: data.part as number, item: data.type as string, thing: data.id as number });
         break;
       case 'milestone': {
         // A milestone is announced for the parts it puts on the shelf; one on an open run, or one that unlocks nothing, is not.

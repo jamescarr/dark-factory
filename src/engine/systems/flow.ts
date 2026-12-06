@@ -286,6 +286,7 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     }
     work.splice(i, 1);
     if (row.drops) {
+      emit(world, 'item', { op: 'dropped', id: entry.item, part: id, type: world.items.get(entry.item)?.type ?? '' });
       discard(world, id, entry.item);
       continue;
     }

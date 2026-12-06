@@ -305,6 +305,16 @@ const inspector = new Inspector(inspectorRoot, {
   },
 });
 
+// A panel over the board that grows or shrinks may come to cover the part it is about: the view pans to keep that part clear.
+new ResizeObserver(() => board.bringSelected()).observe(inspectorRoot);
+// Escape inside the panel closes it and takes the focus back to the board.
+inspectorRoot.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || board.selected === null) return;
+  e.preventDefault();
+  board.select(null);
+  canvas.focus();
+});
+
 const board: Board = new Board(canvas, {
   parts: () => run.world.parts.values(),
   part: id => run.world.parts.get(id),
@@ -531,6 +541,13 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && board.carrying !== null) {
     e.preventDefault();
     board.putBack();
+    return;
+  }
+  // With nothing in focus a selection is still closed by Escape; one in focus on the board or in the panel is closed where it is.
+  if (e.key === 'Escape' && target === document.body && board.selected !== null) {
+    e.preventDefault();
+    board.select(null);
+    canvas.focus();
     return;
   }
   // On a focused button Space already presses it; the speed keys still work there.

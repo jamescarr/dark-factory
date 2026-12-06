@@ -24,7 +24,7 @@ const incident = (over: Partial<IncidentReading>): IncidentReading => ({
   ...over,
 });
 
-const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'opened', incident: 3, event: '', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], day: 20, minute: 89, ...over });
+const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'opened', incident: 3, event: '', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: 20, minute: 89, ...over });
 
 describe('the words of an incident', () => {
   test('the five stages are listed in order with the current one marked and the earlier ones done', () => {
@@ -76,7 +76,7 @@ describe('the words of an incident', () => {
 
 describe('the words of the announcements', () => {
   test('each kind of news reads as one plain line with its day and time', () => {
-    const line = (over: Partial<NewsReading>) => describeNews(news(over));
+    const line = (over: Partial<NewsReading>) => describeNews(news(over), name);
     expect(line({ what: 'landed', event: 'flaky ci', incident: 2, day: 21, minute: 123 })).toEqual({ when: 'Day 21 02:03', text: 'Outside event: flaky ci. Incident 2 is open.' });
     // A defect or a crashed deploy opens an incident nobody knows of; it is announced when found.
     expect(line({ what: 'opened' })).toBeNull();
@@ -86,6 +86,7 @@ describe('the words of the announcements', () => {
     expect(line({ what: 'closed', by: 'hand', minutes: 1500 })?.text).toBe('Incident 3 closed by you after 1,500 min.');
     expect(line({ what: 'closed', by: 'responder', minutes: 658 })?.text).toBe('Incident 3 closed by responder after 658 min.');
     expect(line({ what: 'live', release: 4, changes: 3 })).toBeNull();
+    expect(line({ what: 'dropped', part: 5, item: 'change', thing: 12, day: 2, minute: 60 })).toEqual({ when: 'Day 2 01:00', text: 'Change 12 was taken off the board by responder 5.' });
   });
 
   test('what is live names the state and the features it carries, and says nothing with nothing placed to serve', () => {
