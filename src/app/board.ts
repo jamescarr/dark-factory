@@ -834,7 +834,7 @@ export class Board {
     else if (e.key === 'i' || e.key === 'I') this.lookNext(e.shiftKey ? -1 : 1);
     else if (e.key === '+' || e.key === '=') this.setView(zoomAt(this.view, centre, KEY_ZOOM));
     else if (e.key === '-' || e.key === '_') this.setView(zoomAt(this.view, centre, 1 / KEY_ZOOM));
-    else if (e.key === 'f' || e.key === 'F') this.setView(homeView(this.width, this.height));
+    else if (e.key === 'f' || e.key === 'F') this.fit();
     else return;
     e.preventDefault();
   }

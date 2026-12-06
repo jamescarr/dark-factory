@@ -8,6 +8,36 @@ The game never calls a model or the network. A "model tier" is a row of numbers,
 
 The design is in `docs/design/software-factory-rules.md`, the look and voice in `docs/product/taste.md`.
 
+## How to play
+
+![The factory floor: a worker, a deploy and production wired in a row; monitoring and a threshold below, holding the deploy while an incident is open.](docs/readme/floor.png)
+
+The page is one viewport. The parts shelf is on the left, the factory floor in the middle, and your queue, production, readings, money and score in tabs on the right. At 390 px the shelf and the tabs are the two drawers under the board, closed at first.
+
+1. **Place parts.** A new run waits at Day 0 with a few parts on the shelf. Click an entry, or drag it, and click the board to place it where you point. A part placed next to another with one free pair of ports wires itself to it. A worker, a deploy and production make the shortest line.
+2. **Do the jobs by hand.** The first move starts the clock. In the queue, Prompt puts the worker to work, and Deploy ships what it made. Each act takes your time, and the top bar counts your hours left.
+3. **Wire it up.** Drag from one port to another, or pick the ends in the part's panel. Work wires are belts with chevrons that show which way it moves. Dashed wires carry a number from a sensor. Each wire you draw is one job you stop doing.
+4. **Watch the shelf grow.** The first deploy puts tests, lint, merge and monitoring on the shelf. The first incident brings rollback, review and more. A part you cannot pick yet says what unlocks it.
+5. **Hold on a signal.** Sensors report late and roughly, and they cost money. Wire `monitoring` through a `threshold` to the `hold` port of `deploy`, and the deploy waits while a found incident is open. A held part says so on its tile.
+
+A part shows its state twice, in a light and in a word: a hollow square is idle, a solid green square is working, an amber triangle is waiting or full, two bars are held and a red cross is failed.
+
+| Key | What |
+| --- | --- |
+| `Space` | pause or resume the clock |
+| `1` `2` `3` | the clock at 1x, 4x or 16x |
+| `P`, `Q`, `B` | go to the parts, to your queue, back to the board |
+| `/` | go to the shelf's filter; `Enter` there picks up the first part it keeps |
+| `Up` `Down` `Home` `End` | move between shelf entries |
+| `Enter` on a shelf entry | pick the part up at the middle of the view |
+| arrow keys, then `Enter` | move the held part a cell, then place it; `Esc` puts it back |
+| `N`, `Shift` `N` | select the next or previous part; its panel offers `Wire from` and `Wire to` for each port |
+| arrow keys, `+` `-`, `F` | pan, zoom, and frame every part |
+| `Delete` | remove the selected part or wire |
+| `I`, `Shift` `I` | look at the next or previous item on the board |
+
+Everything on the floor can be done with the keyboard alone.
+
 ## Run it
 
 ```bash

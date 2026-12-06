@@ -98,7 +98,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* one icon file for every row still on a role icon, following the Picture column of `docs/design/parts-catalog.md`.
   *Done when:* every row on the shelf has its own icon and the gallery shows no two alike at 16 px.
   *Proof:* `bun run icons` → `parts on a role icon: none` and `bad paths: 0`; PR body has the gallery.
-- [ ] **R1 — Refinement pass** (after: 11, 14, 15)
+- [x] **R1 — Refinement pass** (after: 11, 14, 15)
   *Change:* a pass over the whole app against `docs/product/taste.md`: keyboard-only play, focus order through the rails and tabs, contrast, reduced motion, 390 px, empty states and copy. Fix what the pass finds. Rewrite the README's how-to-play section for the floor, with one screenshot.
   *Done when:* at 390 px a player ships a change and wires `monitoring` through a `threshold` to hold `deploy` with the keyboard alone.
   *Proof:* PR body shows that path in four screenshots and lists what the pass fixed.
