@@ -1,5 +1,6 @@
 /** Milestone rows, one line per entry, sorted by file name. */
 import type { MilestoneRow } from '../milestone';
+import { fiftyMerges } from './fifty-merges';
 import { firstBadDependency } from './first-bad-dependency';
 import { firstDeploy } from './first-deploy';
 import { firstIncident } from './first-incident';
@@ -12,6 +13,7 @@ import { hundredSubscribers } from './hundred-subscribers';
 import { tenMerges } from './ten-merges';
 
 export const MILESTONES: readonly MilestoneRow[] = [
+  fiftyMerges,
   firstBadDependency,
   firstDeploy,
   firstIncident,

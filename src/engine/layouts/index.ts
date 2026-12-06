@@ -42,6 +42,7 @@ import { loopUnprotected } from './loop-unprotected';
 import { loopUnprotectedMutation } from './loop-unprotected-mutation';
 import { noQuestions } from './no-questions';
 import { oneWorker } from './one-worker';
+import { planned } from './planned';
 import { promptDeploy } from './prompt-deploy';
 import { promptDeployBluegreen } from './prompt-deploy-bluegreen';
 import { promptDeployGated } from './prompt-deploy-gated';
@@ -55,6 +56,7 @@ import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
 import { twoStrikes } from './two-strikes';
 import { unadvisedCheap } from './unadvised-cheap';
+import { unplanned } from './unplanned';
 import { unwired } from './unwired';
 import { vagueTop } from './vague-top';
 import { wideFrontNarrowGate } from './wide-front-narrow-gate';
@@ -102,6 +104,7 @@ export const LAYOUTS: readonly Layout[] = [
   loopUnprotectedMutation,
   noQuestions,
   oneWorker,
+  planned,
   promptDeploy,
   promptDeployBluegreen,
   promptDeployGated,
@@ -115,6 +118,7 @@ export const LAYOUTS: readonly Layout[] = [
   tiers,
   twoStrikes,
   unadvisedCheap,
+  unplanned,
   unwired,
   vagueTop,
   wideFrontNarrowGate,

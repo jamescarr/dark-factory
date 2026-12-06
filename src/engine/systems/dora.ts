@@ -57,7 +57,8 @@ export function fold(state: Dora, event: GameEvent): void {
       switch (data.op) {
         case 'made':
         case 'copied':
-          if (!state.born.has(id)) state.born.set(id, t);
+          // A piece of a plan is as old as the ticket that was split into it.
+          if (!state.born.has(id)) state.born.set(id, (data.plan === undefined ? undefined : state.born.get(data.plan as number)) ?? t);
           return;
         case 'discarded':
           state.born.delete(id);

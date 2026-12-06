@@ -61,6 +61,7 @@ const HIDDEN = [
   'marketing missteps',
   'misrouted',
   'model events',
+  'plan errors',
   'planted defects',
   'removals blocked',
   'rotted while waiting',

@@ -22,6 +22,9 @@
  * takes a request wired to it and works it as a small ticket; an injected one makes an injected
  * change, which a run may steer (see `injection.ts`).
  *
+ * A part that plans splits each large ticket it finishes into child tickets that share a plan, and a
+ * part that joins holds the changes of a plan until every piece has come (see `plan.ts`, `split`, `gather`).
+ *
  * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
  * `dispatch` on, a part pulls a ticket or a request whenever a slot is free; off, they wait for a hand. Each
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
@@ -57,13 +60,14 @@ import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
 import { FULL_CLARITY, QUALITY, SCRIPTED_TYPES, SIZES, defective, newChange, type Change, type NewItem, type Request, type ScriptedType, type Quality, type QualityField, type Release } from '../item';
 import { ratesOf, SCENARIOS } from '../holdout';
+import { misplans, PLAN, plansOf } from '../plan';
 import { steers } from '../injection';
 import { look, noted, screen, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { asks } from '../questions';
 import { ticketFrom } from '../request';
-import { ROLL, effortOf, removes, roll, type RunOf } from '../roll';
+import { ROLL, effortOf, harder, removes, roll, type RunOf } from '../roll';
 import { ROUNDS } from '../rework';
 import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from '../route';
 import { holding } from '../signal';
@@ -130,7 +134,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need, size, clarity: spec } = taken;
   const report = prior ? prior.report : null;
-  const of: RunOf = { item: taken.id, attempt, difficulty, effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, report };
+  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
   const removing = prior !== null && report !== null && removes(world.seed, of);
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
@@ -139,7 +143,10 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const version = versionOf(world, world.stations.get(id)!);
   const reach = lifted((version?.reach ?? model.reach) * entry.reach, entry.advice);
   const rolled = removing ? prior.quality : roll(world.seed, reach === model.reach ? model : { ...model, reach }, { ...of, shift: version?.shift });
-  const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
+  const mixed = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
+  // Every piece of a wrong plan carries its fault in its fit.
+  const { plan } = taken;
+  const quality = plan?.flawed ? { ...mixed, fit: Math.min(mixed.fit, PLAN.misfit) } : mixed;
   const change = newChange(taken.id, quality, difficulty, size, spec, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
   if (planted) change.planted = planted;
@@ -148,6 +155,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     change.injected = true;
     if (steers(world.seed, item.id, attempt)) change.steered = id;
   }
+  if (plan) change.plan = plan;
   world.items.set(taken.id, change);
   const data: Record<string, number | string | boolean> = {
     id: taken.id,
@@ -163,6 +171,10 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
     planted: plant?.field ?? '',
   };
   if (removing) data.removed = true;
+  if (plan) {
+    data.plan = plan.id;
+    if (plan.flawed) data.misplanned = true;
+  }
   if (moved) data.fallback = true;
   if (version) data.version = version.n;
   if (entry.advice > 0) data.advice = entry.advice;
@@ -182,6 +194,78 @@ function refine(world: World, id: number, station: Station, entry: Station['work
   const ticket = ticketFrom(world.seed, request, Math.max(request.clarity, named));
   world.items.set(request.id, ticket);
   emit(world, 'request', { op: 'refined', id: request.id, part: id, clarity: ticket.clarity });
+}
+
+/**
+ * The plan: the large ticket that worked in a part that plans is gone, and `PLAN.pieces` child
+ * tickets one size smaller come out in its place, as clear and as hard as it was and answering the
+ * same need. They share a plan, which is wrong at a chance that falls with the part's reach and
+ * rises as the ticket is vaguer (see `plan.ts`). The children are made first, so they are born at
+ * the minute the ticket was. A ticket that is not large is left as it is. Returns true when it split one.
+ */
+function split(world: World, id: number, station: Station, entry: Station['work'][number]): boolean {
+  const ticket = world.items.get(entry.item);
+  if (ticket?.type !== 'ticket' || ticket.size !== 'large') return false;
+  const { reach, tier } = station.row.model!;
+  const plan = { id: ticket.id, pieces: PLAN.pieces, flawed: misplans(world.seed, ticket.id, reach, ticket.clarity) };
+  const size = SIZES[SIZES.indexOf(ticket.size) - 1]!;
+  emit(world, 'plan', { op: 'planned', id: ticket.id, part: id, pieces: plan.pieces, flawed: plan.flawed, tier });
+  for (let piece = 0; piece < plan.pieces; piece++) {
+    const child = makeItem(world, id, 'done', {
+      type: 'ticket',
+      difficulty: ticket.difficulty,
+      size,
+      clarity: ticket.clarity,
+      plan,
+      ...(ticket.need === undefined ? {} : { need: ticket.need }),
+      ...(ticket.injected ? { injected: true } : {}),
+    });
+    emit(world, 'item', { op: 'out', id: child, part: id, port: 'done' });
+  }
+  discard(world, id, ticket.id);
+  return true;
+}
+
+/**
+ * A part that joins takes what waits in its queue. A change of a plan is held with the others of
+ * its plan; when the last piece has come, every piece goes out of `done` together, each a step of
+ * correctness lower for every merge that was not one of the plan's own since it was made (see
+ * `plan.ts`). A change with no plan passes at once.
+ */
+function gather(world: World, id: number, station: Station): void {
+  const queue = station.queues.get('in')!;
+  const outlet = station.outlets.get('done')!;
+  const out = (item: number): void => {
+    outlet.items.push(item);
+    emit(world, 'item', { op: 'out', id: item, part: id, port: 'done' });
+    if (outlet.wires.length === 0) release(world, item);
+  };
+  while (queue.items.length > 0) {
+    const item = queue.items.shift()!;
+    const found = world.items.get(item);
+    const plan = found?.type === 'change' ? found.plan : undefined;
+    if (!plan) {
+      out(item);
+      continue;
+    }
+    const group = station.pieces.get(plan.id) ?? [];
+    group.push(item);
+    station.pieces.set(plan.id, group);
+    emit(world, 'plan', { op: 'arrived', id: plan.id, part: id, piece: item, arrived: group.length, pieces: plan.pieces });
+    if (group.length < plan.pieces) continue;
+    const unrelated = plansOf(world)?.open.get(plan.id)?.unrelated ?? 0;
+    station.pieces.delete(plan.id);
+    emit(world, 'plan', { op: 'joined', id: plan.id, part: id, pieces: group.length, unrelated });
+    for (const piece of group) {
+      const change = world.items.get(piece) as Change;
+      if (unrelated > 0) {
+        const correctness = Math.max(0, change.quality.correctness - PLAN.stale * unrelated);
+        change.quality = { ...change.quality, correctness };
+        emit(world, 'item', { op: 'stale', id: piece, correctness });
+      }
+      out(piece);
+    }
+  }
 }
 
 /**
@@ -354,7 +438,9 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     }
     // A gate with a model looks at the change as it came, and works it again only in the rounds after the first.
     if (row.refines) refine(world, id, station, entry);
-    else if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry);
+    else if (row.plans) {
+      if (split(world, id, station, entry)) continue;
+    } else if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry);
     const item = world.items.get(entry.item);
     if (item?.type === 'release' && row.lens !== null && station.outlets.has('failed')) {
       inspect(world, id, station, item, tally);
@@ -608,6 +694,7 @@ export const flow: System<Tally> = {
       }
       if (held || backedUp(station) || stopped(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
+      if (station.row.joins) gather(world, id, station);
       start(world, id, station, tally);
     }
     listen(world);
