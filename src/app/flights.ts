@@ -1,11 +1,11 @@
 /**
- * Items on their way down a wire. The engine moves an item into the next queue in one minute; the
- * board shows it travelling for a moment of wall time, and the queue shows it only once it lands.
- * No DOM, no clock of its own: the caller says what time it is.
+ * Items riding a belt. The engine moves an item into the next queue in one minute; the board
+ * shows it riding its wire for a moment of the time the clock has run, and the queue shows it only once it lands.
+ * No DOM, no clock of its own: the caller says what time it is, and holds it still while the clock is paused.
  */
 import type { ItemType } from '../engine/item';
 
-/** Placeholders until the balance bullet: how long an item is seen on its wire, and how many are tracked at once. */
+/** Placeholders until the balance bullet: how long, in milliseconds, an item is seen on its wire, and how many are tracked at once. */
 export const FLIGHT = { ms: 450, max: 64 } as const;
 
 export interface Flying {

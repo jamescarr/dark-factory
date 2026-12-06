@@ -35,6 +35,7 @@ import {
 import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
+import { BELT, advancePhase, beltSpeed, stoppedWires } from './belt';
 import { drawWire } from './wire';
 import { hookup, reachable, type Hookup, type PortRef, type WireInfo } from './wiring';
 
@@ -93,6 +94,13 @@ export interface Pointed {
   readonly key: boolean;
 }
 
+/** How the clock runs: whether it does, how many game minutes each wall second, and whether the player asked for no motion. */
+export interface Pace {
+  readonly running: boolean;
+  readonly minutesPerSecond: number;
+  readonly reduced: boolean;
+}
+
 /** Wheel zoom per pixel of delta, and the larger rate a trackpad pinch reports with ctrlKey. */
 const WHEEL_RATE = 0.0015;
 const PINCH_RATE = 0.01;
@@ -100,10 +108,13 @@ const PINCH_RATE = 0.01;
 const KEY_PAN = 48;
 /** Scale factor of one `+` or `-` key press. */
 const KEY_ZOOM = 1.25;
-/** Every this many grid lines, one is drawn brighter. */
-const MAJOR_EVERY = 5;
-const MINOR_ALPHA = 0.04;
-const MAJOR_ALPHA = 0.1;
+/**
+ * The dot grid: a dot at every cell corner, every `major` cells a larger and brighter one. Dots are squares
+ * `dot` and `majorDot` screen pixels across. Zoomed out until a cell is under `denseBelow` screen pixels, only the major dots are drawn.
+ */
+const GRID = { major: 5, dot: 1.5, majorDot: 2.5, alpha: 0.2, majorAlpha: 0.4, denseBelow: 12 } as const;
+/** A frame after a longer wait than this counts as this long, so belts and items never jump. */
+const MAX_STEP_SECONDS = 0.25;
 /** Screen pixels a press may move and still be a click. */
 const TAP_SLOP = 4;
 /** Screen pixels kept between a revealed part and the edge of what is visible. */
@@ -196,6 +207,14 @@ export class Board {
   /** A touch that began on an item, or none: lifted without moving, it picks the item. */
   private touch: { pointer: number; at: Point; item: number | null } | null = null;
   private carry: Carry | null = null;
+  private pace: Pace = { running: false, minutesPerSecond: 0, reduced: false };
+  /** How far each belt's chevrons have slid, by wire. */
+  private readonly phases = new Map<number, number>();
+  /** Wall milliseconds the clock has run while it ran. Flights are timed by it, so a paused board holds its items where they are. */
+  private flow = 0;
+  private drawnAt = 0;
+  /** The last frame moved something, so the next one measures its time from that frame. */
+  private animating = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -275,7 +294,13 @@ export class Board {
   /** Show these items travelling down their wires. */
   fly(arrivals: readonly Flying[]): void {
     if (arrivals.length === 0) return;
-    this.flights.launch(arrivals, performance.now());
+    this.flights.launch(arrivals, this.flow);
+    this.schedule();
+  }
+
+  /** The clock started, stopped or changed speed, or the motion setting changed. */
+  setPace(pace: Pace): void {
+    this.pace = pace;
     this.schedule();
   }
 
@@ -524,11 +549,13 @@ export class Board {
   /** The wire nearest a world point within reach, or null. */
   private wireAt(world: Point, bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): number | null {
     let best: number | null = null;
-    let far = WIRE_REACH / this.view.k;
+    let far = Infinity;
     for (const wire of this.host.wires()) {
       const path = this.path(wire, bodies, ports);
       const d = path ? distanceToPath(path, world) : Infinity;
-      if (d <= far) {
+      // A belt is as wide as its rails; a signal wire is a thin line.
+      const reach = Math.max(WIRE_REACH / this.view.k, wire.carries === 'signal' ? 0 : BELT.half);
+      if (d <= reach && d <= far) {
         best = wire.id;
         far = d;
       }
@@ -769,6 +796,10 @@ export class Board {
   }
 
   private draw(): void {
+    const now = performance.now();
+    const seconds = this.animating ? Math.min(MAX_STEP_SECONDS, (now - this.drawnAt) / 1000) : 0;
+    this.drawnAt = now;
+    if (this.pace.running) this.flow += seconds * 1000;
     const ctx = this.ctx;
     const d = this.dpr;
     const { x, y, k } = this.view;
@@ -776,36 +807,45 @@ export class Board {
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.setTransform(d * k, 0, 0, d * k, -x * d * k, -y * d * k);
     const far = toWorld(this.view, { x: this.width, y: this.height });
+    this.drawGrid(far);
+    const bodies = this.bodies();
+    const ports = this.ports(bodies);
+    const link = this.carryLink();
+    const lines = this.host.lines(ITEM.max);
+    const belts = this.drawWires(bodies, ports, lines, seconds);
+    this.drawParts(far, this.portStates(bodies, ports, link));
+    const flying = this.drawItems(bodies, ports, lines);
+    this.drawPull(bodies, ports);
+    this.drawGhost(bodies, ports, link);
+    this.animating = this.pace.running && (belts || flying);
+    if (this.animating) this.schedule();
+  }
+
+  /** A dot at every cell corner, a larger one every few cells. */
+  private drawGrid(far: Point): void {
+    const { ctx } = this;
+    const { x, y, k } = this.view;
     const first = Math.floor(x / CELL);
     const last = Math.ceil(far.x / CELL);
     const top = Math.floor(y / CELL);
     const bottom = Math.ceil(far.y / CELL);
-    ctx.strokeStyle = this.gridColor;
-    ctx.lineWidth = 1 / k;
+    const dense = CELL * k < GRID.denseBelow;
+    ctx.fillStyle = this.gridColor;
     for (const major of [false, true]) {
-      ctx.globalAlpha = major ? MAJOR_ALPHA : MINOR_ALPHA;
+      if (dense && !major) continue;
+      const size = (major ? GRID.majorDot : GRID.dot) / k;
+      ctx.globalAlpha = major ? GRID.majorAlpha : GRID.alpha;
       ctx.beginPath();
-      for (let i = first; i <= last; i++) {
-        if (i % MAJOR_EVERY === 0 !== major) continue;
-        ctx.moveTo(i * CELL, y);
-        ctx.lineTo(i * CELL, far.y);
-      }
       for (let j = top; j <= bottom; j++) {
-        if (j % MAJOR_EVERY === 0 !== major) continue;
-        ctx.moveTo(x, j * CELL);
-        ctx.lineTo(far.x, j * CELL);
+        const row = j % GRID.major === 0;
+        for (let i = first; i <= last; i++) {
+          if ((row && i % GRID.major === 0) !== major) continue;
+          ctx.rect(i * CELL - size / 2, j * CELL - size / 2, size, size);
+        }
       }
-      ctx.stroke();
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
-    const bodies = this.bodies();
-    const ports = this.ports(bodies);
-    const link = this.carryLink();
-    this.drawWires(bodies, ports);
-    this.drawParts(far, this.portStates(bodies, ports, link));
-    this.drawItems(bodies, ports);
-    this.drawPull(bodies, ports);
-    this.drawGhost(bodies, ports, link);
   }
 
   /** How each port looks: those a wire being pulled could join, and the one it would join. */
@@ -828,19 +868,30 @@ export class Board {
     return states;
   }
 
-  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): void {
+  /** Draws every wire, its chevrons `seconds` further on unless its queue is full. True when any belt is moving. */
+  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[], seconds: number): boolean {
     const chosen = this.selection && 'wire' in this.selection ? this.selection.wire : null;
-    for (const wire of this.host.wires()) {
+    const wires = [...this.host.wires()];
+    const stopped = stoppedWires(lines, wires);
+    const speed = this.pace.running && !this.pace.reduced ? beltSpeed(this.pace.minutesPerSecond) : 0;
+    let moving = false;
+    for (const wire of wires) {
       const path = this.path(wire, bodies, ports);
-      if (path) drawWire(this.ctx, path, wire.carries, wire.id === chosen, this.theme, this.view.k);
+      if (!path) continue;
+      const halt = stopped.has(wire.id);
+      const phase = advancePhase(this.phases.get(wire.id) ?? 0, seconds, speed, halt);
+      this.phases.set(wire.id, phase);
+      if (speed > 0 && !halt && wire.carries !== 'signal') moving = true;
+      drawWire(this.ctx, path, wire.carries, wire.id === chosen, this.theme, this.view.k, { phase, stopped: halt });
     }
+    return moving;
   }
 
-  /** Every item where it is, the counts beside the lines, and the items still travelling down their wires. */
-  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): void {
+  /** Every item where it is, the counts beside the lines, and the items still travelling down their wires. True when some are still travelling. */
+  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): boolean {
     const { k } = this.view;
-    const laid = layItems(this.host.lines(ITEM.max), bodies, ports);
-    const flying = this.flights.active(performance.now());
+    const laid = layItems(lines, bodies, ports);
+    const flying = this.flights.active(this.flow);
     const wires = new Map([...this.host.wires()].map(w => [w.id, w]));
     const where = new Map(laid.spots.map(s => [s.id, s]));
     // An item is on its wire until it lands; one that has already moved on from the queue it flew to is shown where it is.
@@ -865,8 +916,8 @@ export class Board {
       const at = pointAlong(path, f.progress);
       drawItem(this.ctx, at.x, at.y, f.type, false, this.looking?.id === f.item, this.theme, k);
     }
-    if (flying.length > 0) this.schedule();
     this.report(away);
+    return flying.length > 0;
   }
 
   /** The wire being pulled, ending on the port it would join or else on the pointer. */

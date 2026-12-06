@@ -95,8 +95,8 @@ export function reveal(view: View, rect: Rect, width: number, height: number, co
   };
 }
 
-/** Wires. `stub` is how far a wire runs straight out of an output and into an input; `clear` is the room a loop-back lane keeps from a body; a wire whose ends are at least `forward` apart goes straight across; `corner` rounds its bends. */
-export const WIRE = { stub: 24, clear: 12, forward: 48, corner: 8 } as const;
+/** Wires. `stub` is how far a wire runs straight out of an output and into an input; `clear` is the room a wire keeps from a body it goes round; a wire whose ends are at least `forward` apart goes across with one elbow when nothing is in the way. Every bend is square. */
+export const WIRE = { stub: 24, clear: 12, forward: 48 } as const;
 
 /** A port on the board: where its wire meets the body. Inputs sit on the left edge and outputs on the right, each side spread evenly in row order. */
 export interface PortPoint extends Point {
@@ -135,18 +135,46 @@ export function nearestPort<T extends Point>(ports: Iterable<T>, p: Point, radiu
   return best;
 }
 
+/** True when the point is on a body or inside it. */
+function within(b: Rect, p: Point): boolean {
+  return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+}
+
+/** True when an axis-aligned segment comes within `WIRE.clear` of a body: the room a belt needs beside it. */
+function grazes(a: Point, b: Point, r: Rect): boolean {
+  return (
+    Math.min(a.x, b.x) < r.x + r.w + WIRE.clear &&
+    Math.max(a.x, b.x) > r.x - WIRE.clear &&
+    Math.min(a.y, b.y) < r.y + r.h + WIRE.clear &&
+    Math.max(a.y, b.y) > r.y - WIRE.clear
+  );
+}
+
 /**
- * The corners of a wire from an output at `from` to an input at `to`, avoiding `bodies` where it
- * can. With the input well to the right the wire goes straight across, or through one elbow.
- * Otherwise it loops back: out of the output, along a horizontal lane clear of every body in its
- * span, and into the input from the left. The lane is the clear one that costs the least travel,
- * and a vertical leg through a body costs more than any lane; of equal lanes the lower wins.
+ * The corners of a wire from an output at `from` to an input at `to`, avoiding `bodies`. With the
+ * input well to the right the wire goes straight across, or through one elbow at the clear spot
+ * nearest halfway, as long as that leaves `WIRE.clear` beside every other body. When no such
+ * wire exists, and whenever the input is not well to the right, it goes round: out of the output,
+ * along a horizontal lane clear of every body in its span, and into the input from the left. The
+ * lane is the clear one that costs the least travel, and a vertical leg through a body costs more
+ * than any lane; of equal lanes the lower wins. The two bodies the wire joins are never in its way.
  */
 export function route(from: Point, to: Point, bodies: readonly Rect[]): Point[] {
   if (to.x - from.x >= WIRE.forward) {
-    if (from.y === to.y) return [from, to];
-    const mid = (from.x + to.x) / 2;
-    return [from, { x: mid, y: from.y }, { x: mid, y: to.y }, to];
+    const others = bodies.filter(b => !within(b, from) && !within(b, to));
+    const clear = (path: readonly Point[]) => path.every((p, i) => i === 0 || !others.some(b => grazes(path[i - 1]!, p, b)));
+    if (from.y === to.y) {
+      if (clear([from, to])) return [from, to];
+    } else {
+      const mid = (from.x + to.x) / 2;
+      const xs = [mid];
+      for (const b of others) xs.push(b.x - WIRE.clear, b.x + b.w + WIRE.clear);
+      const reachable = xs.filter(x => x >= from.x + WIRE.stub && x <= to.x - WIRE.stub).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+      for (const x of reachable) {
+        const path = [from, { x, y: from.y }, { x, y: to.y }, to];
+        if (clear(path)) return path;
+      }
+    }
   }
   const out = from.x + WIRE.stub;
   const into = to.x - WIRE.stub;
