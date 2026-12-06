@@ -18,6 +18,7 @@ import { ledger } from './ledger';
 import { market } from './market';
 import { marketing } from './marketing';
 import { milestones } from './milestones';
+import { models } from './models';
 import { outside } from './outside';
 import { postmortems } from './postmortems';
 import { reputation } from './reputation';
@@ -51,6 +52,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   market,
   marketing,
   milestones,
+  models,
   outside,
   postmortems,
   reputation,

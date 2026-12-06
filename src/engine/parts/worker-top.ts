@@ -4,6 +4,7 @@ import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
 import { TANK } from '../tank';
 import { DISPATCH, TEMPLATE } from '../trigger';
+import { VERSION } from '../versions';
 
 /** The top model tier: slow and dear, and no better than the others on easy tickets. */
 export const workerTop = partRow({
@@ -25,5 +26,5 @@ export const workerTop = partRow({
   time: 60,
   cost: 15,
   model: { tier: 'top', reach: 0.9, provider: 'north', context: 400 },
-  settings: [EFFORT, DISPATCH, TEMPLATE, { ...TANK, value: 150 }],
+  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, { ...TANK, value: 150 }],
 });

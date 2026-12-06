@@ -62,13 +62,16 @@ describe('the deck is dealt from the seed', () => {
 });
 
 describe('the deck as shipped', () => {
-  test('six rows, sorted by kind, and a changed row is a changed save revision', () => {
+  test('nine rows, sorted by kind, and a changed row is a changed save revision', () => {
     expect(DECK.map(r => r.kind)).toEqual([
       'bad dependency',
       'cost spike',
+      'deprecation',
       'expired certificate',
       'flaky ci',
+      'new model',
       'provider outage',
+      'silent update',
       'traffic spike',
     ]);
     const revision = (rows: readonly OutsideRow[]) => makeRules({ parts: [], systems: [deckOf(rows)], acts: [] }).revision;
@@ -77,8 +80,18 @@ describe('the deck as shipped', () => {
   });
 
   test('every kind lands somewhere in a long run', () => {
-    const kinds = new Set(dealt(1, 720).map(e => e.data.event));
+    const run = new Run(makeRules({ parts: [box], systems: [deck], acts: [sell] }), 1);
+    while (run.world.t < 720 * DAY) run.step();
+    const kinds = new Set(run.world.log.events.filter(e => e.kind === 'outside' || e.kind === 'model').map(e => e.data.event));
     expect([...kinds].sort()).toEqual(DECK.map(r => r.kind));
+  });
+
+  test('an event of the model market is a model event: it opens no incident and is not in the outside events line', () => {
+    const run = new Run(makeRules({ parts: [box], systems: [deck], acts: [sell] }), 1);
+    while (run.world.t < 720 * DAY) run.step();
+    const kinds = (kind: string) => new Set(run.world.log.events.filter(e => e.kind === kind).map(e => e.data.event));
+    expect([...kinds('model')].sort()).toEqual(['deprecation', 'new model', 'silent update']);
+    expect([...kinds('outside')].sort()).toEqual(['bad dependency', 'cost spike', 'expired certificate', 'flaky ci', 'provider outage', 'traffic spike']);
   });
 
   test('play prints one outside events line, the same for a seed and different for another, and it replays', () => {
