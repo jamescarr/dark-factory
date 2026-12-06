@@ -20,7 +20,7 @@ export const modelRouter = partRow({
   capacity: 2,
   time: 2,
   cost: 2,
-  rent: 20,
+  rent: 400,
   settings: [LEVEL],
   estimates: { noise: 0.2 },
 });
