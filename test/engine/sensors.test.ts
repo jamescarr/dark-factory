@@ -46,6 +46,7 @@ const HIDDEN = [
   'checks removed',
   'defects past a permanent check',
   'false positives',
+  'first over the level',
   'hidden defects, easy tickets',
   'hidden defects, hard tickets',
   'latent defects',

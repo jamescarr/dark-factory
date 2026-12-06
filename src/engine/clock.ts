@@ -19,3 +19,8 @@ export function minuteOfDay(t: number): number {
 export function monthOf(t: number): number {
   return Math.floor(dayOf(t) / CLOCK.daysPerMonth);
 }
+
+/** Minute `t` as the day and minute of the day it falls on, as a summary line says it. */
+export function stamp(t: number): string {
+  return `day ${dayOf(t)} minute ${minuteOfDay(t)}`;
+}

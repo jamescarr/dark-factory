@@ -31,6 +31,7 @@
  * start new work. Taps read last and only report; they never touch an item. A part whose `hold`
  * input reads 1 or more starts no new work (see `signal.ts`); what it has in work finishes.
  */
+import { stamp } from '../clock';
 import { flake, halted, takePlant } from '../effect';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
@@ -78,6 +79,8 @@ interface Tally {
   rounds: number;
   /** Minutes parts were held by their `hold` input, summed over parts. */
   held: number;
+  /** The first minute a part was held by its `hold` input; null before then. */
+  firstHeld: number | null;
 }
 
 /**
@@ -450,7 +453,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, firstHeld: null, rounds: 0 }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
@@ -468,7 +471,10 @@ export const flow: System<Tally> = {
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
       const held = holding(station);
-      if (held) tally.held += 1;
+      if (held) {
+        tally.held += 1;
+        tally.firstHeld ??= world.t;
+      }
       if (held || backedUp(station) || halted(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
@@ -490,5 +496,7 @@ export const flow: System<Tally> = {
     { key: 'caught by holdout', value: tally.holdout },
     { key: 'planted defects caught', value: tally.planted },
     { key: 'minutes held', value: tally.held },
+    { key: 'first held', value: tally.firstHeld === null ? 'never' : stamp(tally.firstHeld) },
+    { key: 'cost per merge', value: tally.merged === 0 ? 0 : Math.round((world.money.cost / tally.merged) * 100) / 100 },
   ],
 };

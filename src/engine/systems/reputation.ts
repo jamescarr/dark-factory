@@ -52,6 +52,7 @@ export function reputationOf(tuning: ReputationTuning = REPUTATION): System<Stan
     readings: (_world, state) => [
       { key: 'reputation', value: Math.round(state.value * 100) / 100 },
       { key: 'outage minutes', value: Math.round(state.total) },
+      { key: 'outage minutes today', value: Math.round(state.today) },
     ],
   };
 }

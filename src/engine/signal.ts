@@ -24,12 +24,16 @@ export function holding(station: Station): boolean {
   return (station.signals.get(HOLD.name) ?? 0) >= 1;
 }
 
+/** True when `reading` passes the test of a part that compares against its level. */
+export function passes(station: Station, reading: number): boolean {
+  const level = station.settings[LEVEL.name] ?? LEVEL.value;
+  const below = TEST.options![station.settings[TEST.name] ?? TEST.value] === 'below';
+  return below ? reading < level : reading >= level;
+}
+
 /** What a part that compares sends: 1 while its signal input passes its test against its level, else 0, and 0 with nothing wired to it. */
 export function compare(station: Station): number {
   const input = station.row.ports.find(p => p.dir === 'in' && p.carries === 'signal');
   const reading = input === undefined ? undefined : station.signals.get(input.name);
-  if (reading === undefined) return 0;
-  const level = station.settings[LEVEL.name] ?? LEVEL.value;
-  const below = TEST.options![station.settings[TEST.name] ?? TEST.value] === 'below';
-  return (below ? reading < level : reading >= level) ? 1 : 0;
+  return reading !== undefined && passes(station, reading) ? 1 : 0;
 }
