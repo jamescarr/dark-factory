@@ -2,7 +2,8 @@
  * A run is a dice roll. A ticket goes in, a change comes out, and each of the change's four
  * quality fields is drawn around a mean:
  *
- *   mean   = best, less `fall` for every point of difficulty above the model's reach
+ *   mean   = best, less `fall` for every point of difficulty above the model's reach, and less
+ *            the codebase's `fall` for every whole ceiling of context past the model's `context`
  *   spread = spread, scaled by the effort level
  *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the run's spec clarity
  *
@@ -17,6 +18,7 @@
  *
  * Pure numbers: no world in here.
  */
+import { CODEBASE, loadOf, overrun } from './codebase';
 import { draw, drawKey, type DrawKey } from './draw';
 import { QUALITY, type FailureReport, type Quality, type QualityField } from './item';
 import type { ModelRow, PartRow, SettingRow } from './part';
@@ -56,15 +58,17 @@ const LEVELS = [
 /**
  * Minutes in work and tokens billed for one item on this row at this effort. A row without a model
  * has one price, and a row that runs permanent checks adds its per-check price for each of the
- * `checks` the factory has.
+ * `checks` the factory has. A row with a model bills and takes time in proportion to the `context`
+ * of the run, which is that of an empty codebase unless given (see `codebase.ts`).
  */
-export function terms(row: PartRow, effort: number, checks = 0): { minutes: number; tokens: number } {
+export function terms(row: PartRow, effort: number, checks = 0, context: number = CODEBASE.base): { minutes: number; tokens: number } {
   if (!row.model) {
     const each = row.perCheck ?? { time: 0, cost: 0 };
     return { minutes: row.time + each.time * checks, tokens: row.cost + each.cost * checks };
   }
   const level = LEVELS[effort]!;
-  return { minutes: Math.max(1, Math.round(row.time * level.time)), tokens: row.cost * level.tokens };
+  const load = loadOf(context);
+  return { minutes: Math.max(1, Math.round(row.time * level.time * load)), tokens: row.cost * level.tokens * load };
 }
 
 const KEYS = Object.fromEntries(QUALITY.map(field => [field, drawKey(`run.${field}`)])) as Record<QualityField, DrawKey>;
@@ -78,6 +82,8 @@ export interface RunOf {
   readonly effort: number;
   /** How much of the work was written down, in [0, 1]. No field of the result may exceed it. */
   readonly clarity: number;
+  /** The run's context, in the units of its model's `context` ceiling; 0 or absent for none. */
+  readonly context?: number;
   /** The failure report on the item's previous attempt, if a gate failed it. */
   readonly report?: FailureReport | null;
 }
@@ -94,7 +100,7 @@ export function removes(seed: number, run: RunOf): boolean {
 }
 
 export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
-  const mean = ROLL.best - ROLL.fall * Math.max(0, run.difficulty - model.reach);
+  const mean = ROLL.best - ROLL.fall * Math.max(0, run.difficulty - model.reach) - CODEBASE.fall * overrun(run.context ?? 0, model.context);
   const spread = ROLL.spread * LEVELS[run.effort]!.spread;
   const cap = Math.min(1, run.clarity);
   const report = run.report?.attempt === run.attempt - 1 ? run.report : null;

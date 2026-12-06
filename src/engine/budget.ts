@@ -5,6 +5,7 @@
  * Tokens move between tanks and are drained by passes; none is made or lost. At any minute
  * root + reserve + every part's tank + every item's tank + spent = the start + everything funded.
  */
+import { contextFor } from './codebase';
 import type { Station } from './factory';
 import { REASONS, type Reason } from './reasons';
 import { EFFORT, terms } from './roll';
@@ -88,7 +89,7 @@ export function pass(world: World, id: number, station: Station, itemId: number,
   const { tanks } = world;
   const { row } = station;
   let tank = tanks.items.get(itemId);
-  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value).tokens * rate : 0;
+  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value, 0, contextFor(world, row)).tokens * rate : 0;
   const owed = Math.max(bills, tank?.through.has(id) ? TANKS.pass : 0);
   if ((tank?.level ?? 0) < owed) {
     const own = station.settings[TANK.name] !== undefined;
