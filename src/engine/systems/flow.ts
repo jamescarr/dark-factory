@@ -33,10 +33,12 @@
  *
  * A provider outage stops the runs of the workers on that provider, unless a gateway is placed:
  * then those runs go on at another provider, at a price and a reach the gateway's row sets (see
- * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled. A run is rolled at
- * the reach of the model version its worker is on, with that version's shift (see `versions.ts`); a
- * worker whose version has stopped starts and finishes nothing until it is swapped.
+ * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled. A run on a worker
+ * with an advisor wired to it is rolled at a reach lifted toward the advisor's (see `advice.ts`). A run is
+ * rolled at the reach of the model version its worker is on, with that version's shift (see `versions.ts`);
+ * a worker whose version has stopped starts and finishes nothing until it is swapped.
  */
+import { lifted } from '../advice';
 import { byMonth, monthOf, stamp } from '../clock';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
@@ -117,7 +119,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const plant = removing ? null : takePlant(world);
   const moved = entry.reach < 1;
   const version = versionOf(world, world.stations.get(id)!);
-  const reach = (version?.reach ?? model.reach) * entry.reach;
+  const reach = lifted((version?.reach ?? model.reach) * entry.reach, entry.advice);
   const rolled = removing ? prior.quality : roll(world.seed, reach === model.reach ? model : { ...model, reach }, { ...of, shift: version?.shift });
   const quality = plant ? { ...rolled, [plant.field]: Math.min(rolled[plant.field], plant.quality) } : rolled;
   const change = newChange(item.id, quality, difficulty, size, attempt, need, removing ? report : undefined);
@@ -139,6 +141,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   if (removing) data.removed = true;
   if (moved) data.fallback = true;
   if (version) data.version = version.n;
+  if (entry.advice > 0) data.advice = entry.advice;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }
@@ -475,7 +478,8 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
       const queue = station.queues.get(port.name)!;
       const item = queue.items[0];
       if (item === undefined) continue;
-      const verdict = pass(world, id, station, item, priceOf(world, station, clarity).rate);
+      const price = priceOf(world, station, clarity);
+      const verdict = pass(world, id, station, item, price.rate, price.advice);
       if (verdict === 'wait') continue;
       queue.items.shift();
       if (verdict === 'gave up') giveUp(world, id, station, item);

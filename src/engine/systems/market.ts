@@ -6,6 +6,12 @@
  * passes its size. A day's movement is computed from the stocks the day began with. Subscribers
  * bill monthly as revenue; features cost upkeep every day.
  *
+ * Awareness fades. The aware forget at a set share a day, and the news of a product is loudest the
+ * day it first ships and halves every `buzzHalfLifeDays` after: with nobody paying for marketing,
+ * the people who hear of it peak and fall back. Marketing spend buys the unaware's ear on top of
+ * that news, with falling returns: each extra dollar a day reaches fewer people, up to a cap, and the
+ * tier writing the work keeps only its `pull` of each dollar.
+ *
  * Retention follows reputation after a lag. The market hears each `reputation` event and keeps
  * its newest value that is at least `reputationLagDays` old; the subscribers leave at a rate that
  * grows with what that value lacks. So an outage costs nothing on the day and a great deal weeks
@@ -21,6 +27,7 @@
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
+import { writerOf } from '../marketing';
 import { draw, drawKey } from '../draw';
 import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
 import { cost, revenue } from '../money';
@@ -29,8 +36,16 @@ import type { System } from '../system';
 import { emit, type World } from '../world';
 
 export const MARKET = {
-  /** Share of the unaware who hear of the product each day. */
+  /** Share of the unaware who hear of the product each day, on the day it first ships and before the news fades. */
   awarenessPerDay: 0.01,
+  /** Days after the first ship in which the news is half as loud. */
+  buzzHalfLifeDays: 180,
+  /** Share of the aware who forget the product each day. */
+  awarenessFadePerDay: 0.005,
+  /** Share of the unaware that marketing reaches each day at most, however much is spent. */
+  reachCapPerDay: 0.05,
+  /** Dollars a day, after the tier's pull, that reach half of `reachCapPerDay`. */
+  reachHalfDollarsPerDay: 10,
   /** Share of the aware who visit each day. */
   visitPerDay: 0.1,
   /** Share of visitors who sign up, at full fit. */
@@ -107,6 +122,10 @@ export interface Market {
   felt: number;
   /** Subscribers at the end of each whole month so far. */
   readonly months: number[];
+  /** The aware at the end of each whole month so far, all segments together. */
+  readonly awareness: number[];
+  /** The day the product first shipped, or -1 before it did. */
+  since: number;
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -182,6 +201,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       next: 0,
       felt: 1,
       months: [],
+      awareness: [],
+      since: -1,
     }),
     on(world, state, event) {
       switch (event.kind) {
@@ -206,6 +227,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
             });
           }
           refit(state);
+          if (state.since < 0 && state.features.length > 0) state.since = dayOf(event.t);
           return;
         }
         case 'sunset': {
@@ -243,6 +265,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
         const amount = subscribers(state) * world.price;
         if (amount > 0) revenue(world, amount, 'subscriptions');
         state.months.push(subscribers(state));
+        state.awareness.push(total(state, 'aware'));
       }
       if (minuteOfDay(world.t) !== 0 || state.shipped.size === 0) return;
 
@@ -251,11 +274,16 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
         state.felt = state.heard[state.next++]!.value;
       }
       const distrust = (1 - state.felt) * tuning.reputationChurnPerMonth;
+      const buzz = tuning.awarenessPerDay * 0.5 ** ((day - state.since) / tuning.buzzHalfLifeDays);
+      const dollars = (world.marketing.budget / DAYS) * (writerOf(world.marketing.writer)?.pull ?? 0);
+      const reach = (tuning.reachCapPerDay * dollars) / (dollars + tuning.reachHalfDollarsPerDay);
+      const hearing = Math.min(1, buzz + reach);
 
       rows.forEach((row, i) => {
         const s = state.stocks[i]!;
         const unaware = Math.max(0, row.size - s.aware - s.signedUp - s.active - s.paying);
-        const heard = unaware * tuning.awarenessPerDay;
+        const heard = unaware * hearing;
+        const forgot = s.aware * tuning.awarenessFadePerDay;
         const visits = s.aware * tuning.visitPerDay;
         const signups = visits * tuning.signupRate * s.fit;
         const activated = s.signedUp * tuning.activationPerDay * s.fit;
@@ -270,7 +298,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
 
         state.visits += visits;
         state.churned += churned;
-        s.aware += heard - signups + churned + (decided - paid);
+        s.aware += heard - forgot - signups + churned + (decided - paid);
         s.signedUp += signups - activated;
         s.active += activated - decided;
         s.paying += paid - churned;
@@ -296,6 +324,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'features unused', value: state.unused.length },
       { key: 'upkeep', value: Math.round(monthlyUpkeep(state) * 100) / 100 },
       { key: 'aware', value: total(state, 'aware') },
+      { key: 'awareness by month', value: state.awareness.length === 0 ? 'none' : state.awareness.join(', ') },
       { key: 'visits', value: whole(state.visits) },
       { key: 'signed up', value: total(state, 'signedUp') },
       { key: 'active', value: total(state, 'active') },

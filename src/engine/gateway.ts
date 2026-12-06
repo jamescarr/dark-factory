@@ -10,6 +10,7 @@
  * A run also bills its model version's price (see `versions.ts`), so that and the gateway's multiples
  * go together; a version that has stopped stops the part's runs with no gateway to move them.
  */
+import { billed } from './advice';
 import { providers, providerOut, outOf } from './effect';
 import type { Station } from './factory';
 import { cost } from './money';
@@ -52,6 +53,8 @@ export interface Price {
   readonly via: GatewayRow | null;
   /** True when the run's template is the one the part ran from last time. */
   readonly cached: boolean;
+  /** Tokens the advisors wired to the part bill for the run, on top of its own price; see `advice.ts`. */
+  readonly advice: number;
 }
 
 /**
@@ -61,10 +64,11 @@ export interface Price {
 export function priceOf(world: World, station: Station, template: number | null): Price {
   const version = versionOf(world, station)?.price ?? 1;
   const gateway = gatewayOf(world);
-  if (!gateway || !station.row.model) return { rate: version, via: null, cached: false };
+  const advice = billed(world, station);
+  if (!gateway || !station.row.model) return { rate: version, via: null, cached: false, advice };
   const via = reroute(world, station);
   const cached = template !== null && station.template === template;
-  return { rate: version * (via ? gateway.premium : 1) * (cached ? 1 - gateway.cache : 1), via, cached };
+  return { rate: version * (via ? gateway.premium : 1) * (cached ? 1 - gateway.cache : 1), via, cached, advice };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { ADVICE } from '../advice';
 import { partRow } from '../part';
 import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
@@ -18,6 +19,7 @@ export const workerMid = partRow({
     { name: 'done', dir: 'out', carries: 'change' },
     { name: 'gave up', dir: 'out', carries: 'change' },
     HOLD,
+    ADVICE,
   ],
   capacity: 1,
   time: 45,
