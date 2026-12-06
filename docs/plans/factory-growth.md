@@ -161,7 +161,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Distribution and world events
 
-- [ ] **V1 — Awareness fades; marketing is a budget**
+- [x] **V1 — Awareness fades; marketing is a budget**
   *Change:* awareness decays each day. The player sets a marketing budget (an input, like the price) and the tier that writes it (cheap, mid, top): spend buys awareness with falling returns, and a cheaper tier has a seeded chance each month of work that lowers reputation. Bot `marketer`. Summary lines: `marketing spend:`, `awareness by month:`.
   *Done when:* with no spend awareness peaks and falls; spend holds it up; the cheap tier sometimes costs reputation.
   *Proof:* `bun run play --layout ship-fit --bot marketer --days 360 --seed 1` → `marketing spend:` above 0 and a larger last `awareness by month:` than the idle bot.
