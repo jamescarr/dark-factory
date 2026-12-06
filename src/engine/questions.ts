@@ -59,7 +59,6 @@ export type Asked = 'player' | 'requester';
 export interface Open {
   /** The worker that asked. */
   readonly part: number;
-  readonly day: number;
   /** The field of the item it is unsure of. */
   readonly field: QualityField;
   readonly to: Asked;
@@ -121,12 +120,11 @@ export function asks(world: World, station: Station, item: Ticket | Request): bo
 }
 
 /** The question just asked about `item` at minute `t` to `to` that is open until `until`, with the answer the seed holds for it. */
-export function opened(seed: number, item: number, part: number, day: number, to: Asked, t: number, until: number): Open {
+export function opened(seed: number, item: number, part: number, to: Asked, t: number, until: number): Open {
   const never = draw(seed, NEVER, item) < QUESTION.never;
   const delay = Math.round(60 * (QUESTION.minDelay + QUESTION.spanDelay * draw(seed, DELAY, item)));
   return {
     part,
-    day,
     field: fieldOf(seed, item),
     to,
     t,

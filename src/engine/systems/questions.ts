@@ -66,7 +66,7 @@ export const questions: System<Questions> = {
       case 'question': {
         const id = data.id as number;
         if (data.op === 'asked') {
-          state.open.set(id, opened(world.seed, id, data.part as number, data.day as number, data.to as 'player' | 'requester', event.t, data.until as number));
+          state.open.set(id, opened(world.seed, id, data.part as number, data.to as 'player' | 'requester', event.t, data.until as number));
           state.asked.add(id);
           state.total += 1;
           return;
