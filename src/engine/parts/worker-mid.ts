@@ -4,7 +4,7 @@ import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
 import { TANK } from '../tank';
 import { ASK_BELOW, WAIT } from '../questions';
-import { ORDER, TAKES, TOOLS } from '../tracker';
+import { MIX, ORDER, TAKES, TOOLS } from '../tracker';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { VERSION } from '../versions';
 
@@ -29,5 +29,5 @@ export const workerMid = partRow({
   time: 45,
   cost: 4,
   model: { tier: 'mid', reach: 0.6, provider: 'south', context: 200 },
-  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TAKES, ORDER, ASK_BELOW, WAIT, TANK],
+  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TAKES, ORDER, MIX, ASK_BELOW, WAIT, TANK],
 });

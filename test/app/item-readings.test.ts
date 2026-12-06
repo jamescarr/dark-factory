@@ -52,12 +52,12 @@ describe('lines of items', () => {
 });
 
 describe('what a player may know of an item', () => {
-  test('a held change reads its type, number, place and attempt, and never a hidden field', () => {
+  test('a held change reads its type, number, place, attempt and kind, and never a hidden field', () => {
     const run = started('unwired', 1440);
     const id = lineReadings(run.world, 1).find(l => l.part === 2)!.items[0]!.id;
     const read = itemReadings(run.world, id);
-    expect(read.map(r => r.key)).toEqual(['type', 'number', 'place', 'part', 'port', 'attempt', 'merged']);
-    expect(read.map(r => r.value)).toEqual(['change', id, 'held', 2, 'changes', 1, 'no']);
+    expect(read.map(r => r.key)).toEqual(['type', 'number', 'place', 'part', 'port', 'attempt', 'merged', 'kind']);
+    expect(read.map(r => r.value)).toEqual(['change', id, 'held', 2, 'changes', 1, 'no', 'feature']);
     const keys = new Set(read.map(r => r.key));
     for (const hidden of ['correctness', 'fit', 'operability', 'maintainability', 'difficulty', 'need', 'report']) expect(keys.has(hidden)).toBe(false);
   });

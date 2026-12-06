@@ -19,7 +19,7 @@ import { DEPTH, EFFORT } from './roll';
 import { VERSION } from './versions';
 import { FLOOR } from './tank';
 import { ASK_BELOW, WAIT } from './questions';
-import { BACKLOG_ACCESS, ORDER, TAKES, TOOLS } from './tracker';
+import { BACKLOG_ACCESS, MIX, ORDER, TAKES, TOOLS } from './tracker';
 import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
@@ -392,7 +392,7 @@ export function checkRow(row: PartRow): void {
     if (!(row.perCheck.time >= 0 && row.perCheck.cost >= 0)) bad('a permanent check adds time and cost of at least 0');
   }
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'kind', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of SCRIPTED_TYPES) {
@@ -616,7 +616,7 @@ export function checkRow(row: PartRow): void {
   if (tools && !['ticket', 'request'].every(type => row.ports.some(p => p.dir === 'in' && p.carries === type))) {
     bad(`a part with a ${TOOLS.name} input takes tickets and requests`);
   }
-  for (const wanted of [TAKES, ORDER, ASK_BELOW, WAIT]) {
+  for (const wanted of [TAKES, ORDER, MIX, ASK_BELOW, WAIT]) {
     const own = settings.get(wanted.name);
     if (!tools && own) bad(`only a part with a ${TOOLS.name} input has a ${wanted.name} setting`);
     if (tools && (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step || own.options?.join() !== wanted.options?.join())) {

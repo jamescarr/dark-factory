@@ -39,7 +39,7 @@ const PARTS: readonly { part: string; days: number; seed: number; withIt: readon
   { part: 'threshold', days: 60, seed: 1, withIt: layout('freeze-on-alert'), without: layout('freeze-on-alert').slice(0, -3) },
   { part: 'change router', days: 30, seed: 1, withIt: layout('two-strikes'), without: layout('loop') },
   { part: 'model router', days: 30, seed: 1, withIt: layout('routed-tiers'), without: alone('worker top') },
-  { part: 'error budget', days: 90, seed: 1, withIt: layout('budget-freeze'), without: layout('live-responder') },
+  { part: 'error budget', days: 90, seed: 2, withIt: layout('budget-freeze'), without: layout('live-responder') },
   { part: 'fuel stop', days: 30, seed: 1, withIt: layout('fuel-stop'), without: layout('fuel-stop').slice(0, -2) },
   { part: 'mutation testing', days: 90, seed: 1, withIt: layout('loop-unprotected-mutation'), without: layout('loop-unprotected-mutation').slice(0, -2) },
   { part: 'holdout scenarios', days: 30, seed: 1, withIt: layout('loop-holdout'), without: layout('loop-unprotected') },

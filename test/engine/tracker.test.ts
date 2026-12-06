@@ -8,7 +8,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { checkRow, partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { Run } from '../../src/engine/run';
-import { ORDER, TAKES, TOOLS } from '../../src/engine/tracker';
+import { MIX, ORDER, TAKES, TOOLS } from '../../src/engine/tracker';
 import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
@@ -43,12 +43,12 @@ describe('the rows', () => {
     expect(tooled.sort()).toEqual(['worker cheap', 'worker mid', 'worker top']);
     for (const r of RULES.parts.values()) {
       const has = (name: string) => r.settings.some(s => s.name === name);
-      expect([has(TAKES.name), has(ORDER.name)]).toEqual([tooled.includes(r.kind), tooled.includes(r.kind)]);
+      expect([has(TAKES.name), has(ORDER.name), has(MIX.name)]).toEqual([tooled.includes(r.kind), tooled.includes(r.kind), tooled.includes(r.kind)]);
     }
   });
 
   test('a worker starts taking tickets only, oldest first', () => {
-    expect([TAKES, ORDER].map(s => s.options![s.value])).toEqual(['tickets', 'oldest first']);
+    expect([TAKES, ORDER, MIX].map(s => s.options![s.value])).toEqual(['tickets', 'oldest first', 'as it comes']);
   });
 
   test('only the tracker connector connects, and it is a controller with rent, a tools output and an access setting', () => {
@@ -63,6 +63,7 @@ describe('the rows', () => {
     const bad = (spec: Partial<typeof worker>) => () => checkRow(partRow({ ...worker, ...spec }));
     expect(bad({ settings: worker.settings.filter(s => s.name !== TAKES.name) })).toThrow('has a takes setting');
     expect(bad({ settings: worker.settings.filter(s => s.name !== ORDER.name) })).toThrow('input has a order setting');
+    expect(bad({ settings: worker.settings.filter(s => s.name !== MIX.name) })).toThrow('input has a mix setting');
     expect(bad({ ports: worker.ports.filter(p => p.name !== TOOLS.name) })).toThrow('only a part with a tools input has a takes setting');
     expect(bad({ ports: worker.ports.map(p => (p.name === TOOLS.name ? { ...p, carries: 'ticket' as const } : p)) })).toThrow('signal input');
     expect(bad({ role: 'gate', settings: worker.settings.filter(s => s.name !== 'version') })).toThrow('only a worker that rolls changes');

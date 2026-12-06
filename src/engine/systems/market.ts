@@ -1,5 +1,5 @@
 /**
- * The market. The product is the set of features shipped so far; a change ships when the release
+ * The market. The product is the set of features shipped so far (a bug, debt or reliability change is not one); a change ships when the release
  * that carries it goes live, never when it merges. Each segment is a funnel of people: unaware,
  * aware, signed up, active and paying. Nobody signs up until the product covers every minimum
  * need of the segment, and the people of a segment only move between stages, so paying never
@@ -45,6 +45,7 @@ import { writerOf } from '../marketing';
 import { draw, drawKey } from '../draw';
 import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
 import { outage } from '../incident';
+import { FEATURE } from '../item';
 import { cost, revenue } from '../money';
 import { SEGMENTS } from '../segments';
 import { sensing } from '../sight';
@@ -286,7 +287,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           const release = world.items.get(event.data.id as number);
           if (release?.type !== 'release') return;
           for (const change of release.changes) {
-            if (state.shipped.has(change.id)) continue;
+            // Only a feature enters the product; a bug, debt or reliability change ships and answers no need.
+            if (change.kind !== FEATURE || state.shipped.has(change.id)) continue;
             state.shipped.add(change.id);
             // A change keeps the number of the request it was built from, so the request's worth is found by it.
             const asked = state.worth.asked.get(change.id);

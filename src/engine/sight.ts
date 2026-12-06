@@ -191,6 +191,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'value of requests built': 'never',
   'values revealed': 'market',
   'visits': 'market',
+  'work by kind': 'delivery',
   'work in progress': 'delivery',
 };
 

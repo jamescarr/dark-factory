@@ -146,6 +146,7 @@ describe('looks', () => {
     difficulty: 0.5,
     size: 'small',
     clarity: 1,
+    kind: 'feature',
     attempt,
     report: null,
     merged: false,
