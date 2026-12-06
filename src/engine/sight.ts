@@ -13,8 +13,8 @@
  */
 import type { World } from './world';
 
-/** What a sensor can report. `health` is production's state, `delivery` the flow of work, `market` the users, `spend` the money going out. */
-export const GROUPS = ['health', 'delivery', 'market', 'spend'] as const;
+/** What a sensor can report. `health` is production's state, `delivery` the flow of work, `market` the users, `spend` the money going out, `suite` what the gates really catch. */
+export const GROUPS = ['health', 'delivery', 'market', 'spend', 'suite'] as const;
 export type Group = (typeof GROUPS)[number];
 
 export type Sight = Group | 'always' | 'never';
@@ -42,6 +42,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'ci credits': 'spend',
   'cloud credits': 'spend',
   'cost': 'spend',
+  'coverage': 'delivery',
   'dark days in a row': 'always',
   'day': 'always',
   'defects past a permanent check': 'never',
@@ -51,6 +52,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'deploys failed': 'health',
   'ended': 'always',
   'effects in force': 'health',
+  'escaped by month': 'never',
   'evaluator rounds': 'delivery',
   'false positives': 'never',
   'features': 'market',
@@ -93,6 +95,14 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'planted defects caught': 'delivery',
   'prepaid tokens': 'spend',
   'price': 'always',
+  'real catch rate, evaluator': 'suite',
+  'real catch rate, holdout': 'suite',
+  'real catch rate, integration suite': 'suite',
+  'real catch rate, lint': 'suite',
+  'real catch rate, model': 'suite',
+  'real catch rate, staging': 'suite',
+  'real catch rate, twin': 'suite',
+  'real catch rate, unit tests': 'suite',
   'received': 'delivery',
   'removals blocked': 'never',
   'rent': 'spend',
