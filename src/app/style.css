@@ -739,6 +739,10 @@ button[aria-pressed='true'] {
   color: var(--bright);
 }
 
+.queue .mark-request {
+  color: var(--green);
+}
+
 .queue .mark-incident {
   color: var(--red);
 }

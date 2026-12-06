@@ -69,6 +69,7 @@ export function handwork(world: World, how: Handwork): Command | null {
     const item = world.items.get(id)!;
     if (item.type === 'ticket') ticket ??= id;
     else if (item.type === 'release') release ??= id;
+    else if (item.type === 'request') continue;
     else if (item.merged) shipped ??= id;
     else if (hand.read.get(id) !== item.attempt) unread ??= id;
     else if (item.report?.attempt === item.attempt) failed ??= id;

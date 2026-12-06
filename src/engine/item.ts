@@ -1,11 +1,24 @@
 /**
- * Items: what moves on a work wire. Tickets, changes and releases. A change carries four hidden
- * quality fields; they are state of the item, never a reading. A ticket and a change carry how
- * hard the work is, in [0, 1]: a run's result depends on it, and a player may not read it.
+ * Items: what moves on a work wire. Requests, tickets, changes and releases. A change carries four
+ * hidden quality fields; they are state of the item, never a reading. A ticket and a change carry
+ * how hard the work is, in [0, 1]: a run's result depends on it, and a player may not read it. A
+ * request carries what a player may see of it and what stays hidden (see `Request`).
  */
 
-export const ITEM_TYPES = ['ticket', 'change', 'release'] as const;
+export const ITEM_TYPES = ['ticket', 'change', 'release', 'request'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
+
+/** The item types a scripted part can make. A request is made by a collector or by the player's own act, never scripted. */
+export const SCRIPTED_TYPES = ['ticket', 'change', 'release'] as const;
+export type ScriptedType = (typeof SCRIPTED_TYPES)[number];
+
+/** The kinds of work a request, and the ticket made from it, can be. */
+export const KINDS = ['feature', 'bug', 'debt', 'reliability'] as const;
+export type Kind = (typeof KINDS)[number];
+
+export function isKind(value: unknown): value is Kind {
+  return (KINDS as readonly unknown[]).includes(value);
+}
 
 /** What a port carries: an item type, or a signal. A wire joins two ports that carry the same thing. */
 export type Carries = ItemType | 'signal';
@@ -68,7 +81,29 @@ export interface Release {
   readonly strategy?: number;
 }
 
-export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | Release;
+/**
+ * Something a user or the player asked for, waiting in the backlog. What a player may see: `kind`,
+ * `source` (`hand` for the player's own idea, else the kind of part that collected it), `wanted`
+ * (how much users seem to want it, in [0, 1]) and `arrived` (the day). What stays hidden, like the
+ * quality fields of a change: its true `value` in [0, 1], whether it repeats another request
+ * (`repeats` names that request), whether it is really a bug, whether it is injected, and the
+ * `need` it answers, absent when it answers none.
+ */
+export interface Request {
+  readonly id: number;
+  readonly type: 'request';
+  readonly kind: Kind;
+  readonly source: string;
+  readonly wanted: number;
+  readonly arrived: number;
+  readonly value: number;
+  readonly repeats?: number;
+  readonly bug: boolean;
+  readonly injected: boolean;
+  readonly need?: number;
+}
+
+export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | Release | Request;
 
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =

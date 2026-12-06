@@ -11,6 +11,7 @@ import { drop } from './drop';
 import { errorBudget } from './error-budget';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
+import { feedbackCollector } from './feedback-collector';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gateway } from './gateway';
@@ -48,6 +49,7 @@ export const PARTS: readonly PartRow[] = [
   errorBudget,
   evaluator,
   featureFlags,
+  feedbackCollector,
   fixture,
   fuelStop,
   gateway,

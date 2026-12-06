@@ -38,6 +38,7 @@ const MARKS: Record<Waiting, (el: SVGElement) => void> = {
   ticket: el => el.append(shape('rect', { x: '1.5', y: '1.5', width: '7', height: '7' })),
   change: el => el.append(shape('path', { d: 'M5 0.5 L9.5 5 L5 9.5 L0.5 5 Z' })),
   release: el => el.append(shape('path', { d: 'M5 0.5 L9.5 9 L0.5 9 Z' })),
+  request: el => el.append(shape('circle', { cx: '5', cy: '5', r: '4' }), shape('circle', { cx: '5', cy: '5', r: '1', class: 'dot' })),
   incident: el => el.append(shape('circle', { cx: '5', cy: '5', r: '4' })),
 };
 

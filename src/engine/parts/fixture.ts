@@ -1,4 +1,4 @@
-import { ITEM_TYPES } from '../item';
+import { SCRIPTED_TYPES } from '../item';
 import { NEEDS } from '../market';
 import { partRow, type SettingRow } from '../part';
 
@@ -28,7 +28,7 @@ export const fixture = partRow({
     { name: 'done', dir: 'out', carries: 'ticket' },
   ],
   settings: [
-    { name: 'item', min: 0, max: ITEM_TYPES.length - 1, step: 1, value: 0, options: ITEM_TYPES },
+    { name: 'item', min: 0, max: SCRIPTED_TYPES.length - 1, step: 1, value: 0, options: SCRIPTED_TYPES },
     { name: 'every', min: 1, max: 1440, step: 1, value: 60 },
     { name: 'count', min: 0, max: 10000, step: 1, value: 12 },
     quality('correctness'),

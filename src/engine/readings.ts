@@ -11,6 +11,7 @@ import { load } from './factory';
 import { halted } from './gateway';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
+import { backlog } from './request';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
@@ -278,9 +279,30 @@ export function itemReadings(world: World, id: number): Reading[] {
     if (item.report?.attempt === item.attempt) out.push({ key: 'failed at', value: item.report.gates?.[0] ?? 0 });
   }
   if (item.type === 'release') out.push({ key: 'changes', value: item.changes.length });
+  if (item.type === 'request') out.push({ key: 'kind', value: item.kind }, { key: 'source', value: item.source }, { key: 'wanted', value: item.wanted }, { key: 'arrived', value: item.arrived });
   const tank = itemTankReading(world, id);
   if (tank) out.push({ key: 'tank', value: tank.level }, { key: 'tank size', value: tank.size });
   return out;
+}
+
+/** A request in the backlog: only what a player may see of it. Never its true value, whether it repeats another, whether it is really a bug or whether it is injected. */
+export interface BacklogReading {
+  readonly id: number;
+  readonly kind: string;
+  /** `hand` for the player's own idea, else the kind of part that collected it. */
+  readonly source: string;
+  /** How much users seem to want it, in [0, 1]. */
+  readonly wanted: number;
+  /** The day it arrived. */
+  readonly arrived: number;
+  /** Days it has waited. */
+  readonly waited: number;
+}
+
+/** The requests waiting for the player, oldest first: on the desk, then at each output nothing is wired to. */
+export function backlogReadings(world: World): BacklogReading[] {
+  const today = dayOf(world.t);
+  return backlog(world).map(r => ({ id: r.id, kind: r.kind, source: r.source, wanted: r.wanted, arrived: r.arrived, waited: today - r.arrived }));
 }
 
 /** Tokens in a tank, and what it holds when full. */
