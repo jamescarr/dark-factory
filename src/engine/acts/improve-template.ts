@@ -1,5 +1,6 @@
 import type { Act } from '../act';
-import { canRaise, raiseSetting } from '../factory';
+import { raiseRefusal, raiseSetting } from '../factory';
+import { REASONS } from '../reasons';
 import { TEMPLATE } from '../trigger';
 
 const TUNING = { minutes: 120 };
@@ -13,7 +14,8 @@ const part = (args: { readonly part?: unknown }): number => (typeof args.part ==
 export const improveTemplate: Act = {
   name: 'improve template',
   tuning: TUNING,
-  accepts: (world, args) => canRaise(world, part(args), TEMPLATE.name),
+  refuses: (world, args) => raiseRefusal(world, part(args), TEMPLATE.name),
+  blocked: world => ([...world.stations.values()].some(station => station.row.settings.some(s => s.name === TEMPLATE.name)) ? REASONS.templatesAtTop : REASONS.noTemplate),
   minutes: () => TUNING.minutes,
   apply: (world, args) => void raiseSetting(world, part(args), TEMPLATE.name),
 };

@@ -71,12 +71,13 @@ export function enqueue(world: World, act: string, args: ActArgs): void {
   note(world, 'act', data);
 }
 
-/** The next queued act the world still accepts, taken in hand. A refused one is dropped and costs no time. */
+/** The next queued act the world does not refuse, taken in hand. A refused one is dropped, with its reason, and costs no time. */
 function pickUp(world: World, hand: Hand): NonNullable<Hand['current']> | null {
   for (let job = hand.queue.shift(); job; job = hand.queue.shift()) {
     const act = world.rules.acts.get(job.act)!;
-    if (!act.accepts(world, job.args)) {
-      note(world, 'act dropped', { id: job.id, act: job.act });
+    const why = act.refuses(world, job.args);
+    if (why !== null) {
+      note(world, 'act dropped', { id: job.id, act: job.act, reason: why });
       continue;
     }
     const minutes = act.minutes(world, job.args);
@@ -108,8 +109,9 @@ export function work(world: World): void {
 
   hand.current = null;
   const act = world.rules.acts.get(job.act)!;
-  if (!act.accepts(world, job.args)) {
-    note(world, 'act dropped', { id: job.id, act: job.act });
+  const why = act.refuses(world, job.args);
+  if (why !== null) {
+    note(world, 'act dropped', { id: job.id, act: job.act, reason: why });
     return;
   }
   hand.done += 1;

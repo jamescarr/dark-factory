@@ -1,7 +1,8 @@
 import type { Act } from '../act';
-import { heldItem } from '../held';
+import { held, heldItem, heldRefusal } from '../held';
 import { look, noted } from '../lens';
-import { QUALITY, type Change, type Quality } from '../item';
+import { QUALITY, type Change, type Item, type Quality } from '../item';
+import { REASONS, type Reason } from '../reasons';
 import { emit } from '../world';
 
 /** The player's lens is a name of its own: no gate shares its draws. */
@@ -22,9 +23,11 @@ const TUNING = {
 
 const RATES: Quality = TUNING;
 
-/** A held change the player has not yet read at its current attempt. */
-function unread(change: Change | null, read: ReadonlyMap<number, number>): change is Change {
-  return change !== null && !change.merged && read.get(change.id) !== change.attempt;
+/** Why the player cannot read this item: a change not yet merged and not yet read at its current attempt. */
+function unread(item: Item, read: ReadonlyMap<number, number>): Reason | null {
+  if (item.type !== 'change') return REASONS.notAChange;
+  if (item.merged) return REASONS.changeMerged;
+  return read.get(item.id) === item.attempt ? REASONS.alreadyRead : null;
 }
 
 /**
@@ -36,9 +39,12 @@ function unread(change: Change | null, read: ReadonlyMap<number, number>): chang
 export const readResult: Act = {
   name: 'read result',
   tuning: TUNING,
-  accepts(world, args) {
-    const item = heldItem(world, args);
-    return unread(item?.type === 'change' ? item : null, world.hand.read);
+  refuses(world, args) {
+    return heldRefusal(world, args) ?? unread(heldItem(world, args)!, world.hand.read);
+  },
+  blocked(world) {
+    for (const id of held(world)) if (world.items.get(id)?.type === 'change') return REASONS.changesDone;
+    return REASONS.noChangeHeld;
   },
   minutes: () => TUNING.minutes,
   apply(world, args) {

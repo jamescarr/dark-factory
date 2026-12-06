@@ -7,6 +7,7 @@ import { cost } from '../../src/engine/money';
 import { partRow } from '../../src/engine/part';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
+import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { ledgerSystem, LEDGER, type LedgerTuning } from '../../src/engine/systems/ledger';
@@ -27,7 +28,7 @@ const small: LedgerTuning = {
 const shed = partRow({ kind: 'shed', role: 'worker', rent: 300 });
 const spend: Act = {
   name: 'spend',
-  accepts: (_world, args) => typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0,
+  refuses: (_world, args) => (typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0 ? null : REASONS.notGivenWhatItNeeds),
   minutes: () => 1,
   apply: (world, args) => cost(world, args.account as string, args.amount as number, 'spend'),
 };

@@ -7,6 +7,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { cost } from '../../src/engine/money';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
+import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
 import { scores } from '../../src/engine/scores';
@@ -21,7 +22,7 @@ const quiet: LedgerTuning = { ...LEDGER, cash: 100000, overheadPerMonth: 0, toke
 /** Bills `amount` on `account`, as a part's work does. Numbers only. */
 const spend: Act = {
   name: 'spend',
-  accepts: (_world, args) => typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0,
+  refuses: (_world, args) => (typeof args.account === 'string' && typeof args.amount === 'number' && args.amount > 0 ? null : REASONS.notGivenWhatItNeeds),
   minutes: () => 1,
   apply: (world, args) => cost(world, args.account as string, args.amount as number, 'spend'),
 };

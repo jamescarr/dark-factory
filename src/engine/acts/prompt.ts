@@ -1,5 +1,6 @@
 import type { Act } from '../act';
-import { freeWorker, heldItem, launch } from '../held';
+import { heldItem, heldRefusal, launch, noWorkerReason, workerRefusal } from '../held';
+import { REASONS } from '../reasons';
 import { makeTicket, writeTicket } from './write-ticket';
 
 const TUNING = { minutes: 20, clarity: 1 };
@@ -16,10 +17,13 @@ export const prompt: Act = {
   name: 'prompt',
   tuning: TUNING,
   prefersWaiting: true,
-  accepts(world, args) {
-    if (freeWorker(world, args, 'ticket') === null) return false;
-    return args.item === undefined ? writeTicket.accepts(world, args) : heldItem(world, args)?.type === 'ticket';
+  refuses(world, args) {
+    const why = workerRefusal(world, args, 'ticket');
+    if (why !== null) return why;
+    if (args.item === undefined) return writeTicket.refuses(world, args);
+    return heldRefusal(world, args) ?? (heldItem(world, args)!.type === 'ticket' ? null : REASONS.notATicket);
   },
+  blocked: world => noWorkerReason(world, 'ticket'),
   minutes: (world, args) => TUNING.minutes + (args.item === undefined ? writeTicket.minutes(world, args) : 0),
   apply: (world, args) => launch(world, args.item === undefined ? { ...args, item: makeTicket(world, args) } : args, TUNING.clarity),
 };

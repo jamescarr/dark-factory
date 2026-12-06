@@ -7,6 +7,7 @@ import type { Command } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
+import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { emit } from '../../src/engine/world';
@@ -24,11 +25,11 @@ const events = (run: Run, kind: string) => run.world.log.events.filter(e => e.ki
 let open = true;
 const chore: Act = {
   name: 'chore',
-  accepts: () => true,
+  refuses: () => null,
   minutes: (_world, args) => args.minutes as number,
   apply: world => emit(world, 'chore done', {}),
 };
-const gated: Act = { ...chore, name: 'gated', accepts: () => open };
+const gated: Act = { ...chore, name: 'gated', refuses: () => (open ? null : REASONS.notGivenWhatItNeeds) };
 const rules = makeRules({ parts: [], systems: [], acts: [chore, gated] });
 const doing = (act: string, ...minutes: number[]): Command[] => minutes.map(m => ({ type: 'act', act, args: { minutes: m } }));
 const chores = (...minutes: number[]) => doing('chore', ...minutes);
