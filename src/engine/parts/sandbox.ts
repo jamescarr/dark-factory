@@ -11,6 +11,6 @@ export const sandbox = partRow({
   icon: 'sandbox',
   says: 'Contains what an agent breaks.',
   unlock: 'hundred subscribers',
-  rent: 60,
+  rent: 150,
   contains: true,
 });

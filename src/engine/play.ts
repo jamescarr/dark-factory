@@ -83,8 +83,8 @@ export interface PlaySeedsOptions extends Omit<PlayOptions, 'seed'> {
 
 /**
  * The same layout and bot on every seed of a range. One line per seed says how the run ended, on
- * what day, the first month revenue covered burn and the longest run of dark days; with `seen`, the
- * first month shows only while a sensor reports spend. The digest folds the seeds' digests, and the
+ * what day, the first month revenue covered burn, the longest run of dark days and the parts
+ * unlocked; with `seen`, the first month shows only while a sensor reports spend. The digest folds the seeds' digests, and the
  * replay matches only when every seed's save does.
  */
 export function playSeeds(rules: Rules, options: PlaySeedsOptions): { lines: string[]; replayMatches: boolean } {
@@ -98,7 +98,8 @@ export function playSeeds(rules: Rules, options: PlaySeedsOptions): { lines: str
     const first = (options.seen === true ? seenReadings(world) : readings(world)).find(reading => reading.key === 'first month in profit');
     const ended = world.ended === null ? 'alive' : world.ended;
     const profit = first === undefined && options.seen === true ? '' : `, first month in profit: ${first?.value ?? 'none'}`;
-    lines.push(`seed ${seed}: ${ended} on day ${dayOf(world.t)}${profit}, longest run of dark days: ${longestDarkRun(world)}`);
+    const open = readings(world).find(reading => reading.key === 'parts unlocked')?.value;
+    lines.push(`seed ${seed}: ${ended} on day ${dayOf(world.t)}${profit}, longest run of dark days: ${longestDarkRun(world)}, parts unlocked: ${open}`);
     digest = fingerprint(formatDigest(one.run.digest), digest);
     replayMatches &&= one.replayMatches;
   }

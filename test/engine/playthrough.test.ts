@@ -129,7 +129,7 @@ describe('--seeds', () => {
       const one = summary(play(RULES, { layout: empty, bot: bot('never-ships'), days: 720, seed }).lines);
       const line = lines.find(l => l.startsWith(`seed ${seed}:`))!;
       expect(line).toBe(
-        `seed ${seed}: ${one.ended} on day ${one.day}, first month in profit: ${one['first month in profit']}, longest run of dark days: ${one['dark days in a row']}`,
+        `seed ${seed}: ${one.ended} on day ${one.day}, first month in profit: ${one['first month in profit']}, longest run of dark days: ${one['dark days in a row']}, parts unlocked: ${one['parts unlocked']}`,
       );
     }
   });
@@ -167,8 +167,30 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     const lines = seedLines('ships-fit', 360, 1, 5);
     expect(lines).toHaveLength(5);
     for (const line of lines) {
-      expect(line).toMatch(/: alive on day 360, first month in profit: \d+, longest run of dark days: [1-9]\d*$/);
+      expect(line).toMatch(/: alive on day 360, first month in profit: \d+, longest run of dark days: [1-9]\d*, parts unlocked: \d+ of \d+$/);
+      expect(Number(/parts unlocked: (\d+) of/.exec(line)![1])).toBeGreaterThan(4);
     }
+  }, 60000);
+
+  test('ships-fit adds the parts that pay once they unlock: monitoring through a threshold to hold deploy, a fuel stop on the worker, and holdout scenarios before merge', () => {
+    const run = new Run(RULES, 1);
+    const policy = bot('ships-fit').start();
+    while (run.world.t < 360 * DAY && run.world.ended === null) {
+      for (const command of policy(run.world)) run.submit(command);
+      run.step();
+    }
+    const { world } = run;
+    const kinds = new Map([...world.parts.values()].map(part => [part.kind, part.id]));
+    const wired = (from: string, fromPort: string, to: string, toPort: string) =>
+      [...world.wires.values()].some(w => w.from === kinds.get(from) && w.fromPort === fromPort && w.to === kinds.get(to) && w.toPort === toPort);
+    expect(wired('monitoring', 'alert', 'threshold', 'in')).toBe(true);
+    expect(wired('threshold', 'out', 'deploy', 'hold')).toBe(true);
+    expect(wired('fuel stop', 'stop', 'worker cheap', 'hold')).toBe(true);
+    expect(wired('review', 'done', 'holdout scenarios', 'in')).toBe(true);
+    expect(wired('holdout scenarios', 'done', 'merge', 'in')).toBe(true);
+    expect(wired('holdout scenarios', 'failed', 'worker cheap', 'rework')).toBe(true);
+    expect(wired('review', 'done', 'merge', 'in')).toBe(false);
+    expect(Number(read(run)['minutes held'])).toBeGreaterThan(0);
   }, 60000);
 
   test('ships-fit gets there by deploying, and by incidents closing with a responder, and its save replays', () => {
