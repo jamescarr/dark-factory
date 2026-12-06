@@ -8,10 +8,12 @@
  * features already live, its size and the hidden defects it carries, whoever is signed up. It still
  * ships; the crash opens an incident and takes production down (see `incident.ts`). Any release that
  * goes live first puts right the incidents of the releases before it that were detected and left open.
+ * A release going live also marks the day for the hand: a day with a release and no act is dark.
  */
 import { TRIGGERS, EVERY, FIRES, STRATEGY_TUNING } from '../deploy';
 import { draw, drawKey } from '../draw';
 import { canDeploy, startDeploy, type Station } from '../factory';
+import { released } from '../hand';
 import { crashChance, crashDefects, openCrash, redeployed } from '../incident';
 import type { System } from '../system';
 import { emit, type World } from '../world';
@@ -36,6 +38,7 @@ function goLive(world: World, id: number, station: Station, state: Deployed): vo
       // The features already live: read before the `live` event adds this release's own.
       const chance = crashChance(world.production.features, size, crashDefects(release.changes));
       emit(world, 'deploy', { op: 'live', id: release.id, part: id, changes: size });
+      released(world);
       redeployed(world);
       if (draw(world.seed, CRASH, release.id) < chance) {
         state.failed += 1;

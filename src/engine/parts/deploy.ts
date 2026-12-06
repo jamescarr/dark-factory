@@ -11,6 +11,8 @@ import { partRow } from '../part';
 export const deploy = partRow({
   kind: 'deploy',
   role: 'controller',
+  icon: 'deploy',
+  says: 'Ships the merged changes that wait as one release.',
   ports: [
     { name: 'in', dir: 'in', carries: 'change', queue: 20 },
     { name: 'done', dir: 'out', carries: 'release' },

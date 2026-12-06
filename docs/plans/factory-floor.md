@@ -105,7 +105,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Engine
 
-- [ ] **E0 — A row says what it is: `icon`, `says`, `unlock`** [lite]
+- [x] **E0 — A row says what it is: `icon`, `says`, `unlock`** [lite]
   *Change:* `src/engine/part.ts`: three string fields on `PartRow`, default `''`: `icon` (the name of its icon; empty means its role's), `says` (one sentence of at most 70 characters, in the third person, saying what the part does for the factory; it describes and never instructs) and `unlock` (the milestone that puts it on the shelf; empty means from the start). `checkRow` fails a `says` over 70 characters. Set `icon` (the kind with hyphens for spaces; the three workers share `worker` plus their tier, as `worker-cheap`) and `says` on the 21 existing rows; leave `unlock` empty. Add `bun run parts` (`src/cli/parts.ts`, and its line in `AGENTS.md` Commands): one line per row, `kind | role | icon | unlock | says`, then `parts: N, without says: N`.
   *Done when:* every row prints with an icon name and a sentence, and `bun run play --layout live --days 60 --seed 1` prints the lines it printed before, `digest:` aside.
   *Proof:* `bun run parts | tail -1` → `parts: 21, without says: 0`.
@@ -113,7 +113,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/engine/systems/ledger.ts`. Overhead bills each day, a thirtieth of the month's, as rent does. `burn` is cash out less cash in over the last 30 days, scaled to a 30-day rate while the run is younger than that; `runway` is cash over that burn. The tuning numbers stay.
   *Done when:* for the idle bot on the empty layout `burn` is within 5% of 4000 on every day from 1 to 90 and `runway` never prints `Infinity`.
   *Proof:* `for d in 29 30 31 60; do bun run play --days $d --seed 1 | grep -E '^(burn|runway):'; done` → four `burn:` lines between 3800 and 4200 and no `Infinity`.
-- [ ] **K2 — A dark day is a day the factory shipped without you**
+- [x] **K2 — A dark day is a day the factory shipped without you**
   *Change:* `src/engine/hand.ts`, `src/engine/scores.ts`. A day is dark when the player issued and worked no act and at least one release went live. A day with an act ends the run of dark days. A day with neither leaves the run as it was. `dark days in a row` and the score `longest run of dark days` follow this rule and stay always visible.
   *Done when:* an idle run on an empty board scores no dark days, and a factory that ships every night with no acts counts each of those days.
   *Proof:* `bun run play --days 30 --seed 1` → `dark days in a row: 0`; `bun run play --layout deploy-nightly --days 10 --seed 1` → `dark days in a row:` above 0.

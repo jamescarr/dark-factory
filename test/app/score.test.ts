@@ -13,7 +13,7 @@ describe('the score panel', () => {
     for (let i = 0; i < 1500; i++) run.step();
     const shown = scores(run.world).map(s => [s.key, written(s)]);
     expect(shown).toEqual([
-      ['longest run of dark days', '1 day'],
+      ['longest run of dark days', '0 days'],
       ['months of runway', '9 months'],
       ['margin', 'none'],
       ['token spend per revenue dollar', 'none'],
