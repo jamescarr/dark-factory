@@ -132,7 +132,7 @@ describe('costs that arrive with scale', () => {
     const startCi = (run: Run, part: number, minutes: number) => {
       const item = run.world.nextItemId++;
       const { world } = run;
-      world.stations.get(part)!.work.push({ item, start: world.t, until: world.t + minutes, effort: 1, clarity: 1, round: 1, reach: 1 });
+      world.stations.get(part)!.work.push({ item, start: world.t, until: world.t + minutes, effort: 1, clarity: 1, round: 1, reach: 1, context: 0 });
       emit(world, 'item', { op: 'started', id: item, part, tokens: 0 });
     };
     const place = (run: Run, kind: string) => run.submit({ type: 'place', kind, x: 0, y: 0 });
