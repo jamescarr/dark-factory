@@ -5,6 +5,7 @@ import { backlog } from './backlog';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
 import { competitors } from './competitors';
+import { conflicts } from './conflicts';
 import { deck } from './deck';
 import { debt } from './debt';
 import { deploy } from './deploy';
@@ -15,6 +16,7 @@ import { funding } from './funding';
 import { headroom } from './headroom';
 import { incidents } from './incidents';
 import { injections } from './injections';
+import { knowledge } from './knowledge';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
@@ -46,6 +48,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   chaos,
   codebase,
   competitors,
+  conflicts,
   deck,
   debt,
   deploy,
@@ -56,6 +59,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   headroom,
   incidents,
   injections,
+  knowledge,
   lead,
   ledger,
   market,

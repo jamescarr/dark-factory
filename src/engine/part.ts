@@ -241,6 +241,8 @@ export interface PartRow {
    * the player, the questions they post; see `questions.ts`.
    */
   readonly chats: boolean;
+  /** Is sure to catch a conflict between changes, as a correctness defect, in every change it looks at; see `conflict.ts`. */
+  readonly seesConflicts: boolean;
   /**
    * Answers the support requests waiting for an answer, for tokens drawn from the root tank and time,
    * and files the real bugs among them at its `done` output as bug requests; see `support.ts`.
@@ -252,6 +254,12 @@ export interface PartRow {
    * merged pays debt down; see `debt.ts`, `systems/debt.ts` and `systems/flow.ts`.
    */
   readonly gardens: boolean;
+  /**
+   * While placed, every run on a part with a model starts with more context and rolls its fit around
+   * a better mean while the knowledge is fresher than `stale`, and a worse one below it: `lift` is
+   * what a fresh knowledge adds to the mean, `harm` what an empty one takes off; see `knowledge.ts`.
+   */
+  readonly knows: { readonly stale: number; readonly lift: number; readonly harm: number } | null;
 }
 
 /** True when a part's runs are dice rolls that make a change for a model tier of the market: it has a model and neither refines, plans nor gardens. */
@@ -321,7 +329,9 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     connects: false,
     chats: false,
     answers: null,
+    seesConflicts: false,
     gardens: false,
+    knows: null,
     ...spec,
   };
 }
@@ -412,7 +422,7 @@ export function checkRow(row: PartRow): void {
     if (!(row.perCheck.time >= 0 && row.perCheck.cost >= 0)) bad('a permanent check adds time and cost of at least 0');
   }
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'kind', 'need', 'merged']) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'kind', 'modules', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of SCRIPTED_TYPES) {
@@ -452,6 +462,7 @@ export function checkRow(row: PartRow): void {
   if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
   if (!(row.perGate >= 0) || !Number.isFinite(row.perGate)) bad('perGate is a number of dollars of at least 0');
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
+  if (row.seesConflicts && (row.role !== 'gate' || row.lens === null)) bad('a part that sees conflicts is a gate with a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
   if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);
@@ -670,6 +681,12 @@ export function checkRow(row: PartRow): void {
     if (!every || every.min !== GARDEN_EVERY.min || every.max !== GARDEN_EVERY.max || every.step !== GARDEN_EVERY.step) {
       bad(`a part that gardens has an ${GARDEN_EVERY.name} setting from ${GARDEN_EVERY.min} to ${GARDEN_EVERY.max} in steps of ${GARDEN_EVERY.step}`);
     }
+  }
+  if (row.knows) {
+    const { stale, lift, harm } = row.knows;
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that knows is a controller with no ports');
+    if (!(stale > 0 && stale < 1)) bad('the level under which knowledge is stale is above 0 and below 1');
+    if (!(lift > 0 && harm > 0)) bad('knowledge lifts and harms by more than 0');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {

@@ -80,6 +80,8 @@ export const REASONS = {
   noQuestionAbout: 'no question about that item waits for the player',
   requestsClear: 'every held request is already clear',
   noSuchWorkKind: 'that kind of work does not exist',
+  noSuchModules: 'that number of modules does not exist',
+  modulesNeedDebt: 'only debt work adds modules',
   changeMerged: 'the change is already merged',
   changeNotFailed: 'the change has not failed on its current attempt',
   noChangeFailed: 'no held change has failed',
@@ -104,6 +106,8 @@ export const REASONS = {
   noFeatureNamed: 'no feature was named',
   notAFeature: 'that feature is not in the product',
   noFeatures: 'no feature is in the product',
+  noKnowledgeBase: 'no knowledge base is placed',
+  knowledgeFresh: 'the knowledge is already fresh',
   incidentsBusy: 'every open incident is unfound or worked by a part',
   // Used by acts that name no more than they need to.
   notGivenWhatItNeeds: 'the act was not given what it needs',

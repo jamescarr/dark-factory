@@ -46,6 +46,7 @@ const HIDDEN = [
   'bugs filed as requests',
   'checks removed',
   'closed wrongly',
+  'conflicts merged',
   'cost per good merge',
   'defects past a permanent check',
   'duplicates',

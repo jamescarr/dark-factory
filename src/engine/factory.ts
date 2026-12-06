@@ -7,6 +7,7 @@ import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
 import { contextFor } from './codebase';
 import { burdenFor } from './debt';
+import { aidFor } from './knowledge';
 import { STRATEGY, strategyOf } from './deploy';
 import { gatewayOf, priceOf } from './gateway';
 import type { Carries, Change, NewItem } from './item';
@@ -80,8 +81,9 @@ export interface Station {
    * `advice` is the reach the advisor wired to the worker sent when the run started: 0 with none.
    * `context` is what the run carries of the codebase when it began; 0 for a part without a model.
    * `burden` is what debt adds to the price of the run, as a multiple of the price with none; 1 for a part without a model.
+   * `aid` is what the knowledge the run began with adds to the mean of its fit, or takes off it; 0 with no knowledge base placed.
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number; readonly burden: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number; readonly burden: number; readonly aid: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -367,12 +369,15 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
     data.size = spec.size;
     data.clarity = spec.clarity;
     data.kind = spec.kind;
+    if (spec.modules !== undefined) data.modules = spec.modules;
     if (spec.need !== undefined) data.need = spec.need;
     if (spec.type === 'ticket' && spec.plan) data.plan = spec.plan.id;
     if (spec.type === 'ticket' && spec.gardened) data.gardened = true;
   }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need));
+    const change = newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need);
+    if (spec.modules !== undefined) change.modules = spec.modules;
+    world.items.set(id, change);
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else if (spec.type === 'release') {
     world.items.set(id, { id, type: 'release', changes: [] });
@@ -401,7 +406,7 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const price = priceOf(world, station, own ? clarity : null);
   const tokens = base * price.rate;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context, burden });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context, burden, aid: aidFor(world) });
   emit(world, 'item', { op: 'started', id: item, part: id, tokens });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
   for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);

@@ -118,7 +118,7 @@ describe('what the player sees of the suite', () => {
   });
 
   test('every lens a gate looks with has a place in the sight table, in the suite group', () => {
-    const lenses = new Set(PARTS.flatMap(p => (p.role === 'gate' && p.lens !== null && p.screens === null ? [p.lens] : [])));
+    const lenses = new Set(PARTS.flatMap(p => (p.role === 'gate' && p.lens !== null && p.screens === null && !p.seesConflicts ? [p.lens] : [])));
     for (const lens of lenses) expect(SIGHT[`real catch rate, ${lens}`]).toBe('suite');
     expect(Object.keys(SIGHT).filter(key => key.startsWith('real catch rate, ')).length).toBe(lenses.size);
   });

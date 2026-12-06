@@ -40,6 +40,8 @@ import { loop } from './loop';
 import { loopEvaluator } from './loop-evaluator';
 import { loopGardened } from './loop-gardened';
 import { loopHoldout } from './loop-holdout';
+import { loopKnowledge } from './loop-knowledge';
+import { loopKnowledgeGardened } from './loop-knowledge-gardened';
 import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
@@ -66,6 +68,8 @@ import { unplanned } from './unplanned';
 import { unwired } from './unwired';
 import { vagueTop } from './vague-top';
 import { wideFrontNarrowGate } from './wide-front-narrow-gate';
+import { wideLoop } from './wide-loop';
+import { wideLoopQueued } from './wide-loop-queued';
 
 export const LAYOUTS: readonly Layout[] = [
   advisedCheap,
@@ -108,6 +112,8 @@ export const LAYOUTS: readonly Layout[] = [
   loopEvaluator,
   loopGardened,
   loopHoldout,
+  loopKnowledge,
+  loopKnowledgeGardened,
   loopProtected,
   loopStrictLargeTanks,
   loopStrictSmallTanks,
@@ -134,4 +140,6 @@ export const LAYOUTS: readonly Layout[] = [
   unwired,
   vagueTop,
   wideFrontNarrowGate,
+  wideLoop,
+  wideLoopQueued,
 ];

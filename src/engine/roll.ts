@@ -5,7 +5,8 @@
  *   mean   = best, less `fall` for every point of difficulty above the model's reach, and less
  *            the codebase's `fall` for every whole ceiling of context past the model's `context`,
  *            and less the debt's `fall` for every whole price the debt adds to the run;
- *            a field's mean also takes the `shift` of the model version the run is on, when it has one
+ *            a field's mean also takes the `shift` of the model version the run is on, when it has one,
+ *            and the fit's mean also takes the `aid` of the knowledge the run began with (see `knowledge.ts`)
  *   spread = spread, scaled by the effort level
  *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the lower of the run's
  *            prompt clarity and the ticket's clarity
@@ -129,6 +130,8 @@ export interface RunOf {
   readonly context?: number;
   /** The run's burden of debt, as a multiple of the price with none; 1 or absent for none. */
   readonly burden?: number;
+  /** What the knowledge adds to the mean of the fit, or takes off it when it has gone stale; 0 or absent for none. */
+  readonly aid?: number;
   /** The failure report on the item's previous attempt, if a gate failed it. */
   readonly report?: FailureReport | null;
   /** What the model version the run is on adds to each field's mean; absent for none. */
@@ -155,7 +158,7 @@ export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
   for (const field of QUALITY) {
     const lift = report?.fields.includes(field) ? ROLL.reportLift * report.precision : 0;
     const u = draw(seed, KEYS[field], run.item, run.attempt);
-    out[field] = Math.min(cap, Math.max(0, mean + (run.shift?.[field] ?? 0) + lift + (2 * u - 1) * spread));
+    out[field] = Math.min(cap, Math.max(0, mean + (run.shift?.[field] ?? 0) + (field === 'fit' ? (run.aid ?? 0) : 0) + lift + (2 * u - 1) * spread));
   }
   return out;
 }

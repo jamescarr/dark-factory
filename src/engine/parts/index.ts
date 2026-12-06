@@ -23,8 +23,10 @@ import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { join } from './join';
+import { knowledgeBase } from './knowledge-base';
 import { lint } from './lint';
 import { merge } from './merge';
+import { mergeQueue } from './merge-queue';
 import { metrics } from './metrics';
 import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
@@ -71,8 +73,10 @@ export const PARTS: readonly PartRow[] = [
   holdoutScenarios,
   integrationSuite,
   join,
+  knowledgeBase,
   lint,
   merge,
+  mergeQueue,
   metrics,
   modelRouter,
   monitoring,
