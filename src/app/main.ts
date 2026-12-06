@@ -8,9 +8,11 @@
  * way the engine says it could be issued now. The page is one viewport and never scrolls: a top bar
  * holds the clock, the speed controls and what is always shown (balance, hours left, dark days and
  * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
- * behind tabs: Queue, Production, Readings, Money and Score. Readings has a block for each group a
- * placed sensor reports, headed by the sensor's name, so a number shows only while a sensor reads
- * it. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
+ * behind tabs: Queue, Production, Readings, Money and Score. Readings draws each placed sensor as an
+ * instrument: its icon and name, its readings with how old each is, how rough it reads and what it
+ * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. A
+ * signal wire shows the number it carries at its midpoint, and the inspector lists a sensor's signal
+ * ports and what each carries. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
  * A price is an input to the run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
  * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
@@ -40,7 +42,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, conditionReadings, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { Board, type Grip, type Pointed, type Selection } from './board';
@@ -50,7 +52,7 @@ import { FundControl } from './fund';
 import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
-import { barReadings, ending, priceOf, stripReadings } from './money';
+import { barReadings, ending, priceOf, written } from './money';
 import { writeNote } from './note';
 import { Palette } from './palette';
 import { PriceControl } from './price';
@@ -59,7 +61,7 @@ import { QueuePanel } from './queue-panel';
 import { refusedSentence } from './refusal';
 import { Drawers } from './rails';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
-import { sensorGroups } from './sensors';
+import { carried, instruments } from './sensors';
 import { Readout, Strip } from './strip';
 import { Tabs } from './tabs';
 import { ROOT } from './tank';
@@ -137,6 +139,8 @@ function edit(command: Command): boolean {
   syncHint();
   persist();
   board.invalidate();
+  // An edit may remove a sensor: its instrument goes in this frame, not at the next paint.
+  paint();
   // A moved part, a changed setting or a changed condition leaves the inspector as it is; anything else may change what it lists.
   if (command.type !== 'move' && command.type !== 'set' && command.type !== 'condition' && command.type !== 'act' && command.type !== 'price' && command.type !== 'fund') inspector.refresh();
   return true;
@@ -293,6 +297,10 @@ const inspector = new Inspector(inspectorRoot, {
   setCondition: (id: number, condition: Condition | null) => submit({ type: 'condition', id, condition }),
   aim: port => board.aim(port),
   tank: id => partTankReading(run.world, id),
+  carried: (kind, port) => {
+    const row = RULES.parts.get(kind);
+    return row ? carried(row, port) : '';
+  },
 });
 
 const board: Board = new Board(canvas, {
@@ -318,6 +326,11 @@ const board: Board = new Board(canvas, {
   lines: limit => lineReadings(run.world, limit),
   tank: id => partTankReading(run.world, id),
   state: id => partStateReading(run.world, id),
+  signal: id => {
+    const wire = run.world.wires.get(id);
+    const value = signalValueReading(run.world, id);
+    return wire && value !== null ? written({ key: wire.fromPort, value }) : null;
+  },
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
   place: (kind, x, y, link) => void placeAt(kind, x, y, link),
@@ -394,16 +407,6 @@ function restart(): void {
 
 const endPanel = new EndPanel($('end'), $('end-title'), $('end-detail'), $<HTMLButtonElement>('restart'), restart, lock);
 
-/** The sensors placed now, in the order they were placed: the rows of the parts that report a group. */
-function sensors() {
-  const rows = [];
-  for (const part of run.world.parts.values()) {
-    const row = RULES.parts.get(part.kind);
-    if (row && row.reports.length > 0) rows.push(row);
-  }
-  return rows;
-}
-
 /**
  * Every number on screen is read from what the player may see: the clock, the bank line, the queue,
  * the funding control and the end of the run from the always-visible readings; the strip and the
@@ -413,7 +416,7 @@ function sensors() {
 function paint(): void {
   const seen = seenReadings(run.world);
   bar.render(barReadings(seen, waitingReadings(run.world).reduce((sum, row) => sum + row.ids.length, 0)));
-  strip.render(seen, sensorGroups(sensors(), stripReadings(seen)));
+  strip.render(seen, instruments(instrumentReadings(run.world), kind => RULES.parts.get(kind)));
   score.render(seenScores(run.world));
   price.render();
   fund.render(seen);

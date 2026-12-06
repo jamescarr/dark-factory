@@ -3,7 +3,7 @@
  * A setting that names its values is a select, a short grid is a slider and the rest is a number
  * field; a setting only an act raises is shown as its value and the act that raises it. A part
  * that holds a token tank says what is in it. After the settings come the part's ports, from its
- * row: the wires at each, the rule an output picks its wire by, and a way to wire by keyboard. A
+ * row: what a signal output carries, the wires at each, the rule an output picks its wire by, and a way to wire by keyboard. A
  * selected wire shows its two ends and what it takes. It reads rows and readings and names no
  * part, so a row added to the catalog gets its controls with no change here.
  */
@@ -41,6 +41,8 @@ export interface InspectorHost {
   aim(port: PortRef | null): void;
   /** What the part's tank holds, or null when it has none. */
   tank(part: number): TankReading | null;
+  /** What a signal output of a part of this kind carries, in one line; empty when it carries no sensor's number or alert. */
+  carried(kind: string, port: string): string;
 }
 
 /** A part (with its row) or a wire. */
@@ -87,7 +89,7 @@ export class Inspector {
     row.settings.forEach((setting, i) => this.root.append(this.field(id, setting, `setting-${i}`)));
     if (this.host.tank(id)) this.root.append(this.holds(id));
     const wires = [...this.host.wires()];
-    row.ports.forEach((port, i) => this.root.append(this.port(id, port, i, wires)));
+    row.ports.forEach((port, i) => this.root.append(this.port(id, row.kind, port, i, wires)));
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Delete';
@@ -196,10 +198,12 @@ export class Inspector {
     return typeof value === 'string' ? value : undefined;
   }
 
-  private port(id: number, port: PortRow, i: number, wires: readonly WireInfo[]): HTMLElement {
+  private port(id: number, kind: string, port: PortRow, i: number, wires: readonly WireInfo[]): HTMLElement {
     const section = this.element('section', undefined, 'port');
     const out = port.dir === 'out';
     section.append(this.element('h3', port.name), this.element('p', `${port.carries} ${out ? 'output' : 'input'}`, 'role'));
+    const carries = out && port.carries === 'signal' ? this.host.carried(kind, port.name) : '';
+    if (carries) section.append(this.element('p', carries, 'note'));
     const mine = wires.filter(w => (out ? w.from === id && w.fromPort === port.name : w.to === id && w.toPort === port.name));
     const picks = out && port.carries !== 'signal' ? this.host.rules(id).find(r => r.key === port.name)?.value : undefined;
     if (typeof picks === 'string') section.append(this.ruleField(id, port.name, i, picks));

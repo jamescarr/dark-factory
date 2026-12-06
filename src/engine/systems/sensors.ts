@@ -25,7 +25,7 @@ import { trafficOf } from '../incident';
 import { cost } from '../money';
 import { readings, said, sensed } from '../readings';
 import { passes } from '../signal';
-import { sensing, sightOf, signalReading, type Group, type Sample, type SensorState } from '../sight';
+import { billedGates, sensing, sightOf, signalReading, type Group, type Sample, type SensorState } from '../sight';
 import type { System } from '../system';
 import type { World } from '../world';
 
@@ -94,8 +94,7 @@ export function sensorsOf(tuning: typeof SENSORS = SENSORS): System<SensorState>
     tick(world, state) {
       if (minuteOfDay(world.t) === 0) {
         const users = trafficOf(world);
-        let gates = 0;
-        for (const station of world.stations.values()) if (station.row.role === 'gate' && station.row.lens !== null) gates += 1;
+        const gates = billedGates(world);
         for (const station of world.stations.values()) {
           if (world.ended !== null) return;
           if (station.row.perUser > 0 && users > 0) {
