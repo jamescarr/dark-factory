@@ -8,7 +8,7 @@
  *
  * A feature built from a request carries the request's true value: it sets how much of its need the
  * feature answers (see `Feature.value`). The system hears each request arrive and keeps what it is
- * worth. The value of a feature that shipped becomes a reading in the `market` group once a sensor
+ * worth, and hears when a competitor takes most of it. The value of a feature that shipped becomes a reading in the `market` group once a sensor
  * that reports the market has been placed for `revealDays` days in a row since it shipped (see `worth.ts`).
  * Awareness fades. The aware forget at a set share a day, and the news of a product is loudest the
  * day it first ships and halves every `buzzHalfLifeDays` after: with nobody paying for marketing,
@@ -227,7 +227,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           state.heard.push({ day: dayOf(event.t), value: event.data.value as number });
           return;
         case 'request':
-          if (event.data.op === 'arrived') state.worth.asked.set(event.data.id as number, event.data.value as number);
+          // A competitor shipping what a request asked for lowers what it is truly worth; a feature built from it afterwards carries the lowered value.
+          if (event.data.op === 'arrived' || event.data.op === 'devalued') state.worth.asked.set(event.data.id as number, event.data.value as number);
           return;
         case 'deploy': {
           if (event.data.op !== 'live') return;

@@ -6,7 +6,7 @@ import { CLOCK } from '../../src/engine/clock';
 import { DECK } from '../../src/engine/deck';
 import { parseCommand, type Command } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
-import { checkOutside, effectRow, type EffectRow, type OutsideRow } from '../../src/engine/outside';
+import { checkOutside, effectRow, opensIncident, type EffectRow, type OutsideRow } from '../../src/engine/outside';
 import { PARTS } from '../../src/engine/parts';
 import { play } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
@@ -109,9 +109,9 @@ describe('the deck lands as incidents', () => {
     expect(bumped(effectRow({ down: true }))).not.toBe(rulesOf(effectRow({ down: true })).revision);
   });
 
-  test('every row of the deck has an effect that passes its check, or is a market event that has none', () => {
+  test('every row of the deck has an effect that passes its check, or is a market event or a competitor shipping that has none', () => {
     for (const row of DECK) {
-      expect(row.market === undefined).toBe(row.effect !== undefined);
+      expect(opensIncident(row)).toBe(row.effect !== undefined);
       expect(() => checkOutside(row)).not.toThrow();
     }
   });
@@ -308,10 +308,10 @@ describe('every kind of the deck moves a summary line', () => {
   };
 
   test('the six kinds are all here', () => {
-    expect(Object.keys(kinds).sort()).toEqual(DECK.filter(r => !r.market).map(r => r.kind));
+    expect(Object.keys(kinds).sort()).toEqual(DECK.filter(opensIncident).map(r => r.kind));
   });
 
-  for (const row of DECK.filter(r => !r.market)) {
+  for (const row of DECK.filter(opensIncident)) {
     test(`${row.kind}`, () => {
       const { board, line } = kinds[row.kind]!;
       const only = (dealt: boolean) => {

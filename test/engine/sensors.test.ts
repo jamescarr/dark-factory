@@ -64,6 +64,7 @@ const HIDDEN = [
   'removals blocked',
   'rotted while waiting',
   'tokens burned by false positives',
+  'value lost to competitors',
   'value of requests built',
 ];
 

@@ -170,6 +170,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'tokens per run by month': 'spend',
   'upkeep': 'spend',
   'users': 'market',
+  'value lost to competitors': 'never',
   'value of requests built': 'never',
   'values revealed': 'market',
   'visits': 'market',

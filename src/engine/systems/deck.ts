@@ -3,7 +3,8 @@
  * lands, are draws keyed by the row's kind and the day, so the same seed deals the same events on
  * the same days and minutes whatever the player built and whichever other systems are registered.
  * The system only emits events and changes nothing else: an `outside` event for a row that opens an
- * incident, and a `model` event for a row of the model market (see `versions.ts`), which opens none.
+ * incident, a `model` event for a row of the model market (see `versions.ts`), and a `competitor` event
+ * for a row in which a competitor ships (see `systems/competitors.ts`); the last two open none.
  */
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { DECK } from '../deck';
@@ -35,6 +36,7 @@ export function deckOf(rows: readonly OutsideRow[]): System<DeckState> {
     minute: drawKey(`deck.minute.${row.kind}`),
   }));
   const market = new Set(rows.filter(row => row.market).map(row => row.kind));
+  const competitor = new Set(rows.filter(row => row.competitor).map(row => row.kind));
   const dealt = (seed: number, day: number): Landing[] => {
     const list: Landing[] = [];
     for (const { row, lands, minute } of keys) {
@@ -63,6 +65,10 @@ export function deckOf(rows: readonly OutsideRow[]): System<DeckState> {
         if (!world.outside.dealt) continue;
         if (market.has(landing.kind)) {
           emit(world, 'model', { event: landing.kind });
+          continue;
+        }
+        if (competitor.has(landing.kind)) {
+          emit(world, 'competitor', { event: landing.kind });
           continue;
         }
         state.landed.push(landing);
