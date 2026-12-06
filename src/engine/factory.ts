@@ -9,7 +9,7 @@ import { contextFor } from './codebase';
 import { STRATEGY, strategyOf } from './deploy';
 import { gatewayOf, priceOf } from './gateway';
 import type { Carries, Change, NewItem } from './item';
-import { KINDS, newChange, QUALITY } from './item';
+import { KINDS, newChange, QUALITY, sizeOf } from './item';
 import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
 import { REASONS, type Reason } from './reasons';
@@ -94,6 +94,8 @@ export interface Station {
   readonly pulled: number[];
   /** The clarity of the last run it started on its own while a gateway was placed, for the gateway's cache; -1 before one. */
   template: number;
+  /** The changes a part that joins holds for plans still waiting for a piece, by plan id, in the order they came. */
+  readonly pieces: Map<number, number[]>;
 }
 
 export function newStation(row: PartRow, t: number): Station {
@@ -116,6 +118,7 @@ export function newStation(row: PartRow, t: number): Station {
     rounds: new Map(),
     pulled: KINDS.map(() => 0),
     template: -1,
+    pieces: new Map(),
   };
 }
 
@@ -259,6 +262,7 @@ export function removeStation(world: World, id: number): void {
   const gone = [
     ...[...station.queues.values()].flatMap(q => q.items),
     ...station.work.map(w => w.item),
+    ...[...station.pieces.values()].flat(),
     ...[...station.outlets.values()].flatMap(o => o.items),
   ];
   for (const item of gone) discard(world, id, item);
@@ -342,6 +346,7 @@ export function removeTap(world: World, id: number): void {
 /** The items a part holds: queued, in work and waiting at its outputs. */
 export function load(station: Station): number {
   let held = station.work.length;
+  for (const group of station.pieces.values()) held += group.length;
   for (const queue of station.queues.values()) held += queue.items.length;
   for (const outlet of station.outlets.values()) held += outlet.items.length;
   return held;
@@ -360,6 +365,7 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
     data.clarity = spec.clarity;
     data.kind = spec.kind;
     if (spec.need !== undefined) data.need = spec.need;
+    if (spec.type === 'ticket' && spec.plan) data.plan = spec.plan.id;
   }
   if (spec.type === 'change') {
     world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need));
@@ -386,7 +392,7 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const { row } = station;
   const effort = effortOf(station.settings);
   const context = contextFor(world, row);
-  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context);
+  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context, sizeOf(world.items.get(item)));
   const price = priceOf(world, station, own ? clarity : null);
   const tokens = base * price.rate;
   if (own) station.template = gatewayOf(world) ? clarity : -1;

@@ -16,6 +16,17 @@ export type Size = (typeof SIZES)[number];
 export const ITEM_TYPES = ['ticket', 'change', 'release', 'request'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
+/**
+ * The plan a large ticket was split by: its `id` is the ticket's own number, `pieces` the child
+ * tickets made from it, and `flawed` is hidden truth: the plan itself was wrong, and every child
+ * carries the fault (see `plan.ts`).
+ */
+export interface Plan {
+  readonly id: number;
+  readonly pieces: number;
+  readonly flawed: boolean;
+}
+
 /** The item types a scripted part can make. A request is made by a collector or by the player's own act, never scripted. */
 export const SCRIPTED_TYPES = ['ticket', 'change', 'release'] as const;
 export type ScriptedType = (typeof SCRIPTED_TYPES)[number];
@@ -29,6 +40,11 @@ export const [FEATURE, BUG, DEBT, RELIABILITY] = KINDS;
 
 export function isKind(value: unknown): value is Kind {
   return (KINDS as readonly unknown[]).includes(value);
+}
+
+/** The size of a ticket or a change; any other item counts as small. */
+export function sizeOf(item: Item | undefined): Size {
+  return item?.type === 'ticket' || item?.type === 'change' ? item.size : 'small';
 }
 
 /** What a port carries: an item type, or a signal. A wire joins two ports that carry the same thing. */
@@ -92,6 +108,8 @@ export interface Change {
   injected?: boolean;
   /** Hidden. The part whose run this attempt an injection steered; absent when none did. See `injection.ts`. */
   steered?: number;
+  /** The plan its ticket was a piece of; absent for a change that came from a ticket nobody planned. */
+  plan?: Plan;
 }
 
 /** The changes merged since the last deploy, shipped together. A release holds them until production takes it live. */
@@ -138,6 +156,8 @@ export interface Ticket {
   readonly kind: Kind;
   readonly need?: number;
   readonly injected?: boolean;
+  /** The plan this ticket is a piece of; absent for a ticket nobody split. */
+  readonly plan?: Plan;
 }
 
 export type Item = Ticket | Change | Release | Request;

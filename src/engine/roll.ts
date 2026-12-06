@@ -26,7 +26,7 @@
  */
 import { CODEBASE, loadOf, overrun } from './codebase';
 import { draw, drawKey, type DrawKey } from './draw';
-import { QUALITY, type FailureReport, type Quality, type QualityField } from './item';
+import { QUALITY, type FailureReport, type Quality, type QualityField, type Size } from './item';
 import type { ModelRow, PartRow, SettingRow } from './part';
 
 /** Every number is a placeholder until a balance bullet tunes it. */
@@ -47,9 +47,23 @@ export const ROLL = {
   wiredClarity: 0.8,
   /** What a failure report that names a field, at precision 1, adds to that field's mean on the rework. */
   reportLift: 0.3,
+  /** How many times the minutes and tokens of a small ticket's run a medium one's and a large one's take. A planner is not scaled: it plans, it does not do the work. */
+  mediumWork: 2,
+  largeWork: 6,
+  /** What a medium and a large ticket add to the difficulty a run is rolled at, to at most 1. */
+  mediumHarder: 0.1,
+  largeHarder: 0.3,
   /** Chance that a rework run removes the checks that failed its change, instead of fixing what they found. */
   removes: 0.2,
 } as const;
+
+const WORK: Readonly<Record<Size, number>> = { small: 1, medium: ROLL.mediumWork, large: ROLL.largeWork };
+const HARDER: Readonly<Record<Size, number>> = { small: 0, medium: ROLL.mediumHarder, large: ROLL.largeHarder };
+
+/** The difficulty a run on a ticket of this size is rolled at: the ticket's own, and harder the bigger the work. */
+export function harder(difficulty: number, size: Size): number {
+  return Math.min(1, difficulty + HARDER[size]);
+}
 
 /** The setting every part with a model has: low, medium or high. */
 export const EFFORT: SettingRow = { name: 'effort', min: 0, max: 2, step: 1, value: 1, options: ['low', 'medium', 'high'] };
@@ -77,15 +91,16 @@ const LEVELS = [
  * Minutes in work and tokens billed for one item on this row at this effort. A row without a model
  * has one price, and a row that runs permanent checks adds its per-check price for each of the
  * `checks` the factory has. A row with a model bills and takes time in proportion to the `context`
- * of the run, which is that of an empty codebase unless given (see `codebase.ts`).
+ * of the run, which is that of an empty codebase unless given (see `codebase.ts`), and, unless it plans,
+ * in proportion to the `size` of the item, small unless given: a large ticket is one long run.
  */
-export function terms(row: PartRow, effort: number, checks = 0, context: number = CODEBASE.base): { minutes: number; tokens: number } {
+export function terms(row: PartRow, effort: number, checks = 0, context: number = CODEBASE.base, size: Size = 'small'): { minutes: number; tokens: number } {
   if (!row.model) {
     const each = row.perCheck ?? { time: 0, cost: 0 };
     return { minutes: row.time + each.time * checks, tokens: row.cost + each.cost * checks };
   }
   const level = LEVELS[effort]!;
-  const load = loadOf(context);
+  const load = loadOf(context) * (row.plans ? 1 : WORK[size]);
   return { minutes: Math.max(1, Math.round(row.time * level.time * load)), tokens: row.cost * level.tokens * load };
 }
 
