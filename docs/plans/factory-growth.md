@@ -76,9 +76,9 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Done when:* every row on the shelf has its own icon and the gallery shows no two alike at 16 px.
   *Proof:* `bun run icons` → `parts on a role icon: none` and `bad paths: 0`; PR body has the gallery.
 - [ ] **UR — Refinement pass** (after: 6)
-  *Change:* a pass over the whole app against the taste file: keyboard-only play through the new tabs, focus order, contrast, reduced motion, 390 px, empty states and copy. Fix what the pass finds. Update the README's how-to-play section.
-  *Done when:* at 390 px a player turns a request into a refined ticket and ships it with the keyboard alone.
-  *Proof:* PR body shows that path in four screenshots and lists what the pass fixed.
+  *Change:* a pass over the whole app against the taste file: keyboard-only play through the new tabs, focus order, contrast, reduced motion, 390 px, empty states and copy. Fix what the pass finds. Update the README's how-to-play section. Also: a part placed within reach of a neighbour it wires itself to snaps to the nearest free spot that leaves at least 160 px between the two tiles side by side (72 px stacked), and auto-wire reaches that far, so both tiles' port labels, queue counts and the belt between them can be read; placing it anywhere farther away is unchanged.
+  *Done when:* at 390 px a player turns a request into a refined ticket and ships it with the keyboard alone; and on an empty board at 1440 px, `worker cheap`, `deploy` and `production` placed each next to the last, by pointer and by keyboard, wire themselves with no two tiles, labels or counts touching.
+  *Proof:* PR body shows that path in four screenshots, one more of the three parts placed next to each other and wired, and lists what the pass fixed.
 
 ### Demand, refinement and planning
 
