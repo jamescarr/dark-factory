@@ -11,10 +11,9 @@ import type { PartRow, SettingRow, PortRow } from '../engine/part';
 import type { ControlReading, Reading, TankReading } from '../engine/readings';
 import { FACTS, ROUTE_RULES, TESTS, isRule, isTest, type Condition, type RouteRule } from '../engine/route';
 import { inspectorLines, portMeaning } from './control';
-import { text } from './format';
+import { sentence, text } from './format';
 import { writeNote } from './note';
 import { refusedSentence } from './refusal';
-import { verb } from './queue';
 import { onGrid } from './setting';
 import type { PortEnd, PortRef, WireInfo } from './wiring';
 
@@ -162,7 +161,7 @@ export class Inspector {
     };
     write();
     this.live.push(write);
-    wrap.append(label, out, this.element('p', `Raised by ${verb(setting.act!)}.`, 'note'));
+    wrap.append(label, out, this.element('p', `Raised by ${sentence(setting.act!)}.`, 'note'));
     return wrap;
   }
 

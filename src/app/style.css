@@ -357,7 +357,7 @@ button[aria-pressed='true'] {
 .work {
   display: grid;
   flex: 1;
-  grid-template-columns: 168px minmax(0, 1fr) 296px;
+  grid-template-columns: 168px minmax(0, 1fr) 308px;
   grid-template-rows: minmax(0, 1fr);
   gap: 6px;
   min-height: 0;
@@ -528,6 +528,11 @@ button[aria-pressed='true'] {
   align-items: center;
 }
 
+/* A wire button spans the select above it, not just the leftover column. */
+.inspector div > button {
+  grid-column: 1 / -1;
+}
+
 .inspector label {
   font-size: 12px;
   color: var(--muted);
@@ -665,7 +670,7 @@ button[aria-pressed='true'] {
 
 .queue .verbs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 6px;
 }
 
@@ -820,6 +825,11 @@ button[aria-pressed='true'] {
   .drawers button {
     flex: 1;
   }
+
+  /* A drawer covers the foot of the board, where the inspector sits: only one of them shows. */
+  .work:has(> .rail.open) .inspector {
+    display: none;
+  }
 }
 
 .sr-only {
@@ -885,6 +895,11 @@ button[aria-pressed='true'] {
   color: var(--text);
   pointer-events: none;
   user-select: none;
+}
+
+/* A part held over the board shows its ghost: the hint steps aside so it never sits under it. */
+#board.placing ~ .hint {
+  display: none;
 }
 
 /* A refusal on the board: the reason, in one clause, near the foot of the board. */
@@ -1142,15 +1157,22 @@ button[aria-pressed='true'] {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
   padding: 6px;
   border-bottom: 1px solid var(--border);
 }
 
 .tabs button {
   flex: 1 1 auto;
-  padding: 3px 6px;
+  padding: 3px;
   font-size: 12px;
+}
+
+/* The open tab is a shape and a color, not a color alone: the same filled button as a pressed toggle. */
+.tabs button[aria-selected='true'] {
+  color: var(--bg);
+  background: var(--cyan);
+  border-color: var(--cyan);
 }
 
 .panel {
