@@ -17,6 +17,7 @@ import { emit, type World } from '../world';
 interface Counted {
   deploys: number;
   incidents: number;
+  injections: number;
   merges: number;
   /** Subscribers by segment, as the market last counted them. */
   readonly subscribers: Map<string, number>;
@@ -33,6 +34,7 @@ function fold(state: Counted, { kind, data }: GameEvent): void {
       return;
     case 'incident':
       if (data.op === 'opened') state.incidents += 1;
+      if (data.op === 'opened' && data.injection === true) state.injections += 1;
       return;
     case 'item':
       if (data.op === 'merged') state.merges += 1;
@@ -60,6 +62,8 @@ function countOf(state: Counted, row: MilestoneRow): number {
       return state.deploys;
     case 'incidents':
       return state.incidents;
+    case 'injections':
+      return state.injections;
     case 'merges':
       return state.merges;
     case 'subscribers':
@@ -76,7 +80,7 @@ export function milestonesOf(rows: readonly MilestoneRow[]): System<Counted> {
   return {
     name: 'milestones',
     tuning: Object.fromEntries(rows.map(row => [`${row.name}: ${row.count}${row.of === undefined ? '' : ` ${row.of}`}`, row.level])),
-    init: () => ({ deploys: 0, incidents: 0, merges: 0, subscribers: new Map(), outside: new Map(), models: 0 }),
+    init: () => ({ deploys: 0, incidents: 0, injections: 0, merges: 0, subscribers: new Map(), outside: new Map(), models: 0 }),
     on: (_world: World, state, event) => fold(state, event),
     tick(world, state) {
       for (const row of rows) {

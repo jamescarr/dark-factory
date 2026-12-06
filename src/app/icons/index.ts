@@ -18,6 +18,7 @@ import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gate } from './gate';
 import { gateway } from './gateway';
+import { guardrail } from './guardrail';
 import { holdoutScenarios } from './holdout-scenarios';
 import type { Icon } from './icon';
 import { integrationSuite } from './integration-suite';
@@ -65,6 +66,7 @@ export const ICONS: readonly Icon[] = [
   fuelStop,
   gate,
   gateway,
+  guardrail,
   holdoutScenarios,
   integrationSuite,
   lint,

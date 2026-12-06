@@ -32,6 +32,7 @@ const VALUE = drawKey('request.value');
 const WANTED = drawKey('request.wanted');
 const NEED = drawKey('request.need');
 const LOUD_WANTED = drawKey('request.loud wanted');
+const DIFFICULTY = drawKey('ticket.difficulty');
 
 /** The two decimals a request's numbers keep. */
 const hundredths = (n: number): number => Math.round(n * 100) / 100;
@@ -51,6 +52,11 @@ export function wantedOf(seed: number, id: number, value: number): number {
 /** What users seem to want of a loud request: well above what it is worth. */
 export function loudWantedOf(seed: number, id: number): number {
   return hundredths(REQUEST.loudFloor + (1 - REQUEST.loudFloor) * draw(seed, LOUD_WANTED, id));
+}
+
+/** How hard the work is that a ticket, or a request worked as one, asks for, in [0, 1]: drawn from the seed and the item's number, and never shown. */
+export function difficultyOf(seed: number, id: number): number {
+  return hundredths(draw(seed, DIFFICULTY, id));
 }
 
 /** The need a request answers, drawn from the seed and the request. */

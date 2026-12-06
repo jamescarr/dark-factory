@@ -11,6 +11,7 @@ import { flow } from './flow';
 import { funding } from './funding';
 import { headroom } from './headroom';
 import { incidents } from './incidents';
+import { injections } from './injections';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
@@ -43,6 +44,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   funding,
   headroom,
   incidents,
+  injections,
   lead,
   ledger,
   market,

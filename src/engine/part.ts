@@ -86,6 +86,14 @@ export interface CollectsRow {
   readonly loud: number;
   /** The share that are really bugs, filed as requests. */
   readonly bugs: number;
+  /** The share that carry a hidden instruction: injected; see `injection.ts`. */
+  readonly injected: number;
+}
+
+/** What a gate that screens requests does; see `lens.ts`. Its `falsePositiveRate` is the share of good requests it bounces. */
+export interface ScreensRow {
+  /** The chance that it catches an injected request, from 0 to 1. */
+  readonly catches: number;
 }
 
 export interface PartRow {
@@ -199,6 +207,8 @@ export interface PartRow {
    * version measured; its `models` group reports what that measures; see `versions.ts`.
    */
   readonly measures: { readonly tokens: number; readonly every: number } | null;
+  /** Looks at each request it finishes with its lens and bounces out of `failed` an injected one it catches, and a good one at its false positive rate; see `lens.ts`. */
+  readonly screens: ScreensRow | null;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -256,6 +266,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     advises: false,
     collects: null,
     measures: null,
+    screens: null,
     ...spec,
   };
 }
@@ -512,12 +523,12 @@ export function checkRow(row: PartRow): void {
   const advice = row.ports.find(p => p.dir === 'in' && p.name === ADVICE.name);
   if (advice && (advice.carries !== 'signal' || row.model === null)) bad(`only a part with a model has an ${ADVICE.name} input, and it is a signal input`);
   if (row.collects) {
-    const { perUserPerDay, duplicates, loud, bugs } = row.collects;
+    const { perUserPerDay, duplicates, loud, bugs, injected } = row.collects;
     if (row.role !== 'source' || row.ports.length !== 1 || row.ports[0]!.dir !== 'out' || row.ports[0]!.carries !== 'request') {
       bad('a part that collects is a source with one output that carries request');
     }
     if (!(perUserPerDay >= 0) || !Number.isFinite(perUserPerDay)) bad('a part that collects files at least 0 requests for each user each day');
-    for (const [name, share] of [['duplicates', duplicates], ['loud', loud], ['bugs', bugs]] as const) {
+    for (const [name, share] of [['duplicates', duplicates], ['loud', loud], ['bugs', bugs], ['injected', injected]] as const) {
       if (!(share >= 0 && share <= 1)) bad(`the share of ${name} is between 0 and 1`);
     }
   }
@@ -533,6 +544,13 @@ export function checkRow(row: PartRow): void {
     if (version.min !== VERSION.min || version.max !== VERSION.max || version.step !== VERSION.step) {
       bad(`${VERSION.name} runs from ${VERSION.min} to ${VERSION.max} in steps of ${VERSION.step}`);
     }
+  }
+  if (row.screens) {
+    const into = row.ports.filter(p => p.dir === 'in');
+    if (row.role !== 'gate' || row.lens === null || row.model !== null || into.length !== 1 || into[0]!.name !== 'in' || into[0]!.carries !== 'request' || !OUTCOMES.every(name => outs.get(name)?.carries === 'request')) {
+      bad('a part that screens is a gate with a lens, no model, one input in that carries request and done, failed and gave up outputs that carry request');
+    }
+    if (!(row.screens.catches >= 0 && row.screens.catches <= 1)) bad('the chance of catching an injected request is between 0 and 1');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {
