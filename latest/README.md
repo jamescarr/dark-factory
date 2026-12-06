@@ -1,6 +1,6 @@
 # Latest playtest
 
-Recorded 2026-12-06 after 40 of 42 plan bullets merged, at commit `896ce8ff` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
+Recorded 2026-12-06 after 42 of 42 plan bullets merged, at commit `ec95de1e` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
 
 ## 1440 px wide
 
@@ -8,14 +8,14 @@ Recorded 2026-12-06 after 40 of 42 plan bullets merged, at commit `896ce8ff` of 
 
 ![opening](all/01-opening-1440.png)
 
-### first deploy
+### worker placed
 
-![first deploy](all/02-first-deploy-1440.png)
+![worker placed](all/02-worker-placed-1440.png)
 
-### dark days money
+### production placed
 
-![dark days money](all/03-dark-days-money-1440.png)
+![production placed](all/03-production-placed-1440.png)
 
-### loop wired
+### money incident
 
-![loop wired](all/04-loop-wired-1440.png)
+![money incident](all/04-money-incident-1440.png)
