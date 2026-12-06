@@ -119,6 +119,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'revenue': 'market',
   'reworks': 'delivery',
   'rollbacks by signal': 'health',
+  'rotted while waiting': 'never',
   'root tank': 'spend',
   'round targets': 'spend',
   'rounds': 'spend',
@@ -140,6 +141,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'tokens burned by false positives': 'never',
   'users': 'market',
   'visits': 'market',
+  'work in progress': 'delivery',
 };
 
 /** Who may see the reading with this key. A key nobody decided on is never seen. */

@@ -24,6 +24,7 @@ import { sensors } from './sensors';
 import { signals } from './signals';
 import { suite } from './suite';
 import { tanks } from './tanks';
+import { wip } from './wip';
 
 export const SYSTEMS: readonly AnySystem[] = [
   chaos,
@@ -50,4 +51,5 @@ export const SYSTEMS: readonly AnySystem[] = [
   signals,
   suite,
   tanks,
+  wip,
 ];
