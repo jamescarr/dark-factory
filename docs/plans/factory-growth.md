@@ -60,7 +60,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a Backlog tab in the right rail: each request with the icon of its source, its kind, how much users seem to want it and how long it has waited. Verbs on a request: Write ticket, Refine, Drop. A request on a belt is a circle. The true value shows only where `analytics` has revealed it.
   *Done when:* a player turns a collected request into a ticket and ships it with the UI alone, and no hidden field of a request appears anywhere.
   *Proof:* PR body shows the tab with requests from two sources, and the same request before and after analytics reveals its value.
-- [ ] **UP — Plans as trees** (after: 2, 12)
+- [x] **UP — Plans as trees** (after: 2, 12)
   *Change:* the tickets and changes of one plan share a mark; hover or focus on one lights its siblings; a `join` shows how many pieces have arrived ("3 of 5"); a plan that has gone stale is marked amber with the word stale.
   *Done when:* on `?layout=planned` a player can follow one plan from the planner to the join without opening a panel.
   *Proof:* PR body shows a plan's pieces on the floor and a join mid-count.
