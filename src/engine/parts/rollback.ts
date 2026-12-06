@@ -6,6 +6,7 @@ export const rollback = partRow({
   role: 'controller',
   icon: 'rollback',
   says: 'Puts the last release back, cutting mitigation time.',
+  unlock: 'first incident',
   rent: 30,
   cuts: { mitigate: 0.25 },
 });

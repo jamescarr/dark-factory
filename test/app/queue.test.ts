@@ -17,7 +17,7 @@ describe('the words of the queue', () => {
   });
 
   test('a button carries one verb in sentence case', () => {
-    expect(verbOrder([...RULES.acts.keys()]).map(verb)).toEqual(['Prompt', 'Deploy', 'Improve', 'Merge', 'Move', 'Re-prompt', 'Read', 'Respond', 'Write']);
+    expect(verbOrder([...RULES.acts.keys()]).map(verb)).toEqual(['Prompt', 'Deploy', 'Improve', 'Merge', 'Move', 'Re-prompt', 'Read', 'Respond', 'Write', 'Write']);
   });
 
   test('a row says what waits, in what state, and where', () => {

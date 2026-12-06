@@ -3,9 +3,10 @@ import { RULES } from '../../src/engine/catalog';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { arrivalReadings, itemReadings, lineReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 function started(name: string, minutes: number): Run {
-  const run = new Run(RULES, 1);
+  const run = openRun(new Run(RULES, 1));
   for (const command of LAYOUTS.find(l => l.name === name)!.inputs) run.submit(command);
   for (let i = 0; i < minutes; i++) run.step();
   return run;
@@ -27,7 +28,7 @@ describe('lines of items', () => {
   });
 
   test('a queue that is full reads count equal to size, and the output behind it is leaving, not held', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     run.submit({ type: 'place', kind: 'fixture', x: 0, y: 0 });
     run.submit({ type: 'place', kind: 'unit tests', x: 400, y: 0 });
     run.submit({ type: 'set', id: 1, setting: 'item', value: 1 });
@@ -62,7 +63,7 @@ describe('what a player may know of an item', () => {
   });
 
   test('an item in work reads the minutes it has left, counting down', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     run.submit({ type: 'place', kind: 'fixture', x: 0, y: 0 });
     run.submit({ type: 'place', kind: 'unit tests', x: 400, y: 0 });
     run.submit({ type: 'set', id: 1, setting: 'item', value: 1 });
@@ -87,7 +88,7 @@ describe('what a player may know of an item', () => {
 
 describe('arrivals', () => {
   test('lists the items that went down a wire from a minute on, and none before it', () => {
-    const run = new Run(RULES, 1);
+    const run = openRun(new Run(RULES, 1));
     run.submit({ type: 'place', kind: 'fixture', x: 0, y: 0 });
     run.submit({ type: 'place', kind: 'fixture', x: 400, y: 0 });
     run.submit({ type: 'wire', from: 1, fromPort: 'tickets', to: 2, toPort: 'in' });

@@ -10,6 +10,7 @@ export const REASONS = {
   noSuchNeed: 'that need does not exist',
   // Parts, ports and settings.
   noSuchKind: 'no such kind of part exists',
+  notUnlocked: 'the part is not unlocked yet',
   notAPlace: 'that place is not a point on the board',
   noPartNamed: 'no part was named',
   noSuchPart: 'no such part is placed',
@@ -56,6 +57,8 @@ export const REASONS = {
   nothingMerged: 'nothing is merged',
   noTemplate: 'no part has a prompt template',
   templatesAtTop: 'every prompt template is at its best',
+  noScenarioPart: 'no part takes scenarios',
+  scenariosFull: 'every part that takes scenarios holds all it can',
   noItemNamed: 'no item was named',
   notHeld: 'that item is not held',
   nothingHeld: 'nothing is held',

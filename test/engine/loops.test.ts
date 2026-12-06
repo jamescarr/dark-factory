@@ -9,6 +9,7 @@ import { play } from '../../src/engine/play';
 import { partReadings } from '../../src/engine/readings';
 import { ROLL, roll } from '../../src/engine/roll';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { openRun } from '../open';
 import { DISPATCH, TEMPLATE } from '../../src/engine/trigger';
 
 const DAY = 1440;
@@ -16,7 +17,7 @@ const loopInputs = LAYOUTS.find(l => l.name === 'loop')!.inputs;
 const PROMPTED = 1;
 
 function started(commands: readonly Command[], seed = 1): Run {
-  const run = new Run(RULES, seed);
+  const run = openRun(new Run(RULES, seed));
   for (const c of commands) expect(run.submit(c)).toBe(true);
   return run;
 }

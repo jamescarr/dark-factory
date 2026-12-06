@@ -31,7 +31,7 @@
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
 import { RULES } from '../engine/catalog';
-import type { Command } from '../engine/input';
+import { refusal, type Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
@@ -190,7 +190,12 @@ function pickUp(kind: string, grip: Grip): void {
 
 /** Places a part where the board says, with the wire its ghost showed. The view stays where it is. */
 function placeAt(kind: string, x: number, y: number, link: Hookup | null): boolean {
-  if (!edit({ type: 'place', kind, x, y })) return false;
+  const command: Command = { type: 'place', kind, x, y };
+  if (!edit(command)) {
+    const why = refusal(run.world, command);
+    if (why !== null) say(`Not placed: ${why}.`);
+    return false;
+  }
   const id = run.world.nextPartId - 1;
   const placed = `Placed ${nameOf(id)}`;
   if (!link) {

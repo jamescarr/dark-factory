@@ -8,6 +8,7 @@ import type { Layout } from '../layout';
 export const loop: Layout = {
   name: 'loop',
   inputs: [
+    { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind: 'worker mid', x: 240, y: 0 },
     { type: 'place', kind: 'unit tests', x: 480, y: 0 },
