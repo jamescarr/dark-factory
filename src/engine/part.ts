@@ -7,6 +7,7 @@ import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Qualit
 import { STAGES } from './production';
 import { PROTECTED } from './check';
 import { SCENARIOS } from './holdout';
+import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
@@ -118,6 +119,8 @@ export interface PartRow {
   readonly responds: boolean;
   /** While placed, the groups of readings the player may see; see `sight.ts`. Reporting changes nothing in the run. */
   readonly reports: readonly Group[];
+  /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
+  readonly compares: boolean;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -157,6 +160,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     alerts: false,
     responds: false,
     reports: [],
+    compares: false,
     ...spec,
   };
 }
@@ -275,6 +279,21 @@ export function checkRow(row: PartRow): void {
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
+  const hold = row.ports.find(p => p.name === HOLD.name);
+  if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
+  if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);
+  if (row.compares) {
+    const ins = row.ports.filter(p => p.dir === 'in');
+    if (row.ports.length !== 2 || ins.length !== 1 || ins[0]!.carries !== 'signal' || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that compares has one signal input and one signal output');
+    }
+    for (const wanted of [LEVEL, TEST]) {
+      const own = settings.get(wanted.name);
+      if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
+        bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
+      }
+    }
+  }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'signal')) bad('a part that responds takes signals');

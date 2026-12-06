@@ -7,6 +7,7 @@ import { halted } from './effect';
 import { startWork } from './factory';
 import type { ActArgs } from './input';
 import type { Item, ItemType } from './item';
+import { holding } from './signal';
 import { REASONS, type Reason } from './reasons';
 import type { World } from './world';
 
@@ -48,7 +49,7 @@ export function take(world: World, id: number): void {
   line.splice(line.indexOf(id), 1);
 }
 
-/** Why `args.part` names no part that can start work on `type` now: it needs a model that takes `type`, a free place and a provider that is up. */
+/** Why `args.part` names no part that can start work on `type` now: it needs a model that takes `type`, a free place, a provider that is up and no signal holding it. */
 export function workerRefusal(world: World, args: ActArgs, type: ItemType): Reason | null {
   if (typeof args.part !== 'number') return REASONS.noPartNamed;
   const station = world.stations.get(args.part);
@@ -56,7 +57,8 @@ export function workerRefusal(world: World, args: ActArgs, type: ItemType): Reas
   if (!station.row.model) return REASONS.notAWorker;
   if (!station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noSuchWork;
   if (station.work.length >= station.row.capacity) return REASONS.workerBusy;
-  return halted(world, station) ? REASONS.providerOut : null;
+  if (halted(world, station)) return REASONS.providerOut;
+  return holding(station) ? REASONS.heldBySignal : null;
 }
 
 /** The first part, in the order they were placed, that `workerRefusal` has nothing to say of for `type`; null when none. */

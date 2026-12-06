@@ -19,6 +19,7 @@ import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
 import { staging } from './staging';
+import { threshold } from './threshold';
 import { unitTests } from './unit-tests';
 import { workerCheap } from './worker-cheap';
 import { workerMid } from './worker-mid';
@@ -44,6 +45,7 @@ export const PARTS: readonly PartRow[] = [
   review,
   rollback,
   staging,
+  threshold,
   unitTests,
   workerCheap,
   workerMid,

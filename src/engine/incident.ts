@@ -151,6 +151,13 @@ export function down(world: World, known = false): boolean {
   return outage(world, known) >= 1;
 }
 
+/** The incidents that are found and still open: past detection, not yet closed. This is the number an alert carries. */
+export function found(world: World): number {
+  let count = 0;
+  for (const incident of world.production.incidents.values()) if (incident.stage > 0) count += 1;
+  return count;
+}
+
 /** The incidents the player has an act queued or in hand to respond to, by id. */
 export function handled(world: World): Set<unknown> {
   const { hand } = world;

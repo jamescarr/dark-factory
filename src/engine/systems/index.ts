@@ -16,6 +16,7 @@ import { reputation } from './reputation';
 import { response } from './response';
 import { runs } from './runs';
 import { scale } from './scale';
+import { signals } from './signals';
 import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
@@ -35,5 +36,6 @@ export const SYSTEMS: readonly AnySystem[] = [
   response,
   runs,
   scale,
+  signals,
   tanks,
 ];
