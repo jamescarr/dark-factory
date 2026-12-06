@@ -5,6 +5,7 @@ import { analytics } from './analytics';
 import { autoscaler } from './autoscaler';
 import { changeRouter } from './change-router';
 import { chaos } from './chaos';
+import { chatConnector } from './chat-connector';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
@@ -50,6 +51,7 @@ export const PARTS: readonly PartRow[] = [
   autoscaler,
   changeRouter,
   chaos,
+  chatConnector,
   costMeter,
   deploy,
   digitalTwin,

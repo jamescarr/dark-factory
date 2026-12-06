@@ -12,6 +12,7 @@ import { halted } from './gateway';
 import { retired } from './versions';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
+import { asking } from './questions';
 import { backlog } from './request';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
@@ -538,16 +539,18 @@ export type Waiting = ItemType | 'incident';
 
 /**
  * Things of one kind in one state that wait for the player in one place. `desk` is the player's own
- * desk, `held` an output nothing is wired to, `production` the running product. `arg` is the name of
- * the act argument that takes one of `ids`. `state` is what the player knows of the thing: for a
- * change `unread`, `read`, `failed` or `merged`; for an incident the stage it waits in; empty for
- * the rest. `gate` is the placed part whose gate failed the changes of a `failed` row, 0 when the
+ * desk, `held` an output nothing is wired to, `production` the running product, `asked` the items a
+ * worker has posted a question about for the player to answer (their `state` is `asked`, and they are
+ * in no line of the backlog while the question is open). `arg` is the name of the act argument that
+ * takes one of `ids`. `state` is what the player knows of the thing: for a change `unread`, `read`,
+ * `failed` or `merged`; for an incident the stage it waits in; `asked` for an item with a question
+ * open; empty for the rest. `gate` is the placed part whose gate failed the changes of a `failed` row, 0 when the
  * player's own read did (no gate looked at it) and for every other row. Never a hidden quality, how hard the work is, the need it answers or a report's fields.
  */
 export interface WaitingReading {
   readonly what: Waiting;
   readonly arg: 'item' | 'incident';
-  readonly place: 'desk' | 'held' | 'production';
+  readonly place: 'desk' | 'held' | 'production' | 'asked';
   /** The part an output belongs to; 0 on the desk and in production. */
   readonly part: number;
   readonly port: string;
@@ -593,6 +596,10 @@ export function waitingReadings(world: World): WaitingReading[] {
       const outlet = port.dir === 'out' ? station.outlets.get(port.name) : undefined;
       if (outlet && outlet.wires.length === 0 && outlet.items.length > 0) out.push(...rows(world, outlet.items, 'held', part, port.name));
     }
+  }
+  for (const what of ['ticket', 'request'] as const) {
+    const ids = asking(world).filter(id => world.items.get(id)?.type === what);
+    if (ids.length > 0) out.push({ what, arg: 'item', place: 'asked', part: 0, port: '', state: 'asked', gate: 0, ids });
   }
   for (let stage = 1; stage < STAGES.length; stage++) {
     const ids = [...world.production.incidents.values()].filter(i => i.stage === stage && i.responder === null).map(i => i.id);

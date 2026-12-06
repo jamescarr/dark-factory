@@ -22,6 +22,7 @@ import { models } from './models';
 import { outside } from './outside';
 import { plans } from './plans';
 import { postmortems } from './postmortems';
+import { questions } from './questions';
 import { reputation } from './reputation';
 import { requests } from './requests';
 import { response } from './response';
@@ -59,6 +60,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   outside,
   plans,
   postmortems,
+  questions,
   reputation,
   requests,
   response,

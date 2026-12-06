@@ -3,6 +3,8 @@ import type { Layout } from '../layout';
 import { advisedCheap } from './advised-cheap';
 import { advisedTop } from './advised-top';
 import { allFeatures } from './all-features';
+import { askChat } from './ask-chat';
+import { askTracker } from './ask-tracker';
 import { autoRollback } from './auto-rollback';
 import { backlogPull } from './backlog-pull';
 import { budgetFreeze } from './budget-freeze';
@@ -40,6 +42,7 @@ import { loopStrictSmallTanks } from './loop-strict-small-tanks';
 import { loopUnprotected } from './loop-unprotected';
 import { loopUnprotectedMutation } from './loop-unprotected-mutation';
 import { mixedWork } from './mixed-work';
+import { noQuestions } from './no-questions';
 import { oneWorker } from './one-worker';
 import { planned } from './planned';
 import { promptDeploy } from './prompt-deploy';
@@ -64,6 +67,8 @@ export const LAYOUTS: readonly Layout[] = [
   advisedCheap,
   advisedTop,
   allFeatures,
+  askChat,
+  askTracker,
   autoRollback,
   backlogPull,
   budgetFreeze,
@@ -101,6 +106,7 @@ export const LAYOUTS: readonly Layout[] = [
   loopUnprotected,
   loopUnprotectedMutation,
   mixedWork,
+  noQuestions,
   oneWorker,
   planned,
   promptDeploy,
