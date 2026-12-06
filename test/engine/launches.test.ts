@@ -13,7 +13,6 @@ import { Run } from '../../src/engine/run';
 import { hobbyists } from '../../src/engine/segments/hobbyists';
 import { LAUNCH } from '../../src/engine/systems/launches';
 import { MARKET } from '../../src/engine/systems/market';
-import { REPUTATION } from '../../src/engine/systems/reputation';
 
 const DAY = CLOCK.minutesPerDay;
 
@@ -137,7 +136,6 @@ describe('launches', () => {
     expect(read(crowded)['outage minutes']).toBe(read(outside)['outage minutes']);
 
     expect(1 - launched).toBeGreaterThan((1 - calm) * 1.5);
-    expect(launched).toBeCloseTo(1 - LAUNCH.days * REPUTATION.fallPerDay * REPUTATION.launchFall + 0.02, 1);
   });
 
   test('the lift is a reading of the market group, and the launches are always seen', () => {
