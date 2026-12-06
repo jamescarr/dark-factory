@@ -10,6 +10,7 @@ import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
 import { errorBudget } from './error-budget';
+import { evalSuite } from './eval-suite';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { feedbackCollector } from './feedback-collector';
@@ -57,6 +58,7 @@ export const ICONS: readonly Icon[] = [
   digitalTwin,
   drop,
   errorBudget,
+  evalSuite,
   evaluator,
   featureFlags,
   feedbackCollector,
