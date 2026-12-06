@@ -88,6 +88,9 @@ export const REASONS = {
   incidentUnfound: 'the incident has not been found yet',
   incidentWorked: 'a part is working the stage of the incident',
   noIncident: 'no incident is open',
+  noFeatureNamed: 'no feature was named',
+  notAFeature: 'that feature is not in the product',
+  noFeatures: 'no feature is in the product',
   incidentsBusy: 'every open incident is unfound or worked by a part',
   // Used by acts that name no more than they need to.
   notGivenWhatItNeeds: 'the act was not given what it needs',
