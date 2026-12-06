@@ -55,7 +55,7 @@
  */
 import { lifted } from '../advice';
 import { byMonth, monthOf, stamp } from '../clock';
-import { clashes, CONFLICT, conflictsOf, inFlight } from '../conflict';
+import { clashes, CONFLICT, crowding } from '../conflict';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
 import { move, priceOf, stopped } from '../gateway';
@@ -128,10 +128,10 @@ interface Tally {
  * The run: the item that worked in a part with a model comes out as a change whose quality fields
  * are rolled. A ticket becomes a change with the same id on attempt 1; a change worked again is a
  * reroll on the next attempt, helped by the failure report on the attempt before it. The `run`
- * event carries everything the roll was keyed, capped and lifted by. `flight` is the runs in work at the
- * start of the tick, this one among them: the others may conflict with it.
+ * event carries everything the roll was keyed, capped and lifted by. `crowd` is the chance, fixed at the
+ * start of the tick, that a run conflicts with the others in work (see `conflict.ts`).
  */
-function run(world: World, id: number, model: ModelRow, entry: Station['work'][number], flight: number): void {
+function run(world: World, id: number, model: ModelRow, entry: Station['work'][number], crowd: number): void {
   const item = world.items.get(entry.item);
   if (!item || item.type === 'release') return;
   // A worker that takes a request runs it as a ticket, as clear as the request is.
@@ -154,7 +154,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const { plan } = taken;
   const fitted = plan?.flawed ? { ...mixed, fit: Math.min(mixed.fit, PLAN.misfit) } : mixed;
   // A run that collides with the others in work leaves the change with a correctness defect; a rework that left the change as it was keeps what it had.
-  const clash = removing ? prior.conflict === true : clashes(world.seed, taken.id, attempt, flight - 1, conflictsOf(world)?.modules ?? CONFLICT.modules);
+  const clash = removing ? prior.conflict === true : clashes(world.seed, taken.id, attempt, crowd);
   const quality = clash ? { ...fitted, correctness: Math.min(fitted.correctness, CONFLICT.correctness) } : fitted;
   const change = newChange(taken.id, quality, difficulty, size, spec, kind, attempt, need, removing ? report : undefined);
   const planted = plant ? { field: plant.field, unseenBy: plant.unseenBy } : removing ? prior.planted : undefined;
@@ -446,7 +446,7 @@ function escape(world: World, tally: Tally, t: number, id: number): void {
   if (defects === 0) tally.good += 1;
 }
 
-function finish(world: World, id: number, station: Station, tally: Tally, flight: number): void {
+function finish(world: World, id: number, station: Station, tally: Tally, crowd: number): void {
   const { work, row } = station;
   for (let i = 0; i < work.length; ) {
     const entry = work[i]!;
@@ -464,7 +464,7 @@ function finish(world: World, id: number, station: Station, tally: Tally, flight
     if (row.refines) refine(world, id, station, entry);
     else if (row.plans) {
       if (split(world, id, station, entry)) continue;
-    } else if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry, flight);
+    } else if (row.model && (row.role !== 'gate' || entry.round > 1)) run(world, id, row.model, entry, crowd);
     const item = world.items.get(entry.item);
     if (item?.type === 'release' && row.lens !== null && station.outlets.has('failed')) {
       inspect(world, id, station, item, tally);
@@ -708,12 +708,11 @@ export const flow: System<Tally> = {
   tick(world, tally) {
     refill(world);
     for (const station of world.stations.values()) move(world, station);
-    // Counted before any run finishes, so the order the parts finish in changes nothing.
-    const flight = inFlight(world);
+    const crowd = crowding(world);
     for (const [id, station] of world.stations) {
       // A halted part's work waits where it is: its clock does not run.
       if (stopped(world, station)) for (const entry of station.work) entry.until += 1;
-      else finish(world, id, station, tally, flight);
+      else finish(world, id, station, tally, crowd);
     }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {

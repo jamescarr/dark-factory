@@ -60,10 +60,10 @@ describe('the chance of a conflict', () => {
     let modules = 0;
     for (let id = 1; id <= 400; id++) {
       for (let attempt = 1; attempt <= 3; attempt++) {
-        if (clashes(1, id, attempt, 2, 1)) expect(clashes(1, id, attempt, 6, 1)).toBe(true);
-        if (clashes(1, id, attempt, 6, 4)) expect(clashes(1, id, attempt, 6, 1)).toBe(true);
-        if (clashes(1, id, attempt, 6, 1)) beside += 1;
-        if (clashes(1, id, attempt, 6, 4)) modules += 1;
+        if (clashes(1, id, attempt, conflictChance(2, 1))) expect(clashes(1, id, attempt, conflictChance(6, 1))).toBe(true);
+        if (clashes(1, id, attempt, conflictChance(6, 4))) expect(clashes(1, id, attempt, conflictChance(6, 1))).toBe(true);
+        if (clashes(1, id, attempt, conflictChance(6, 1))) beside += 1;
+        if (clashes(1, id, attempt, conflictChance(6, 4))) modules += 1;
       }
     }
     expect(beside).toBeGreaterThan(modules);

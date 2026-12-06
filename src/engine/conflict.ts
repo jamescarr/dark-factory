@@ -46,11 +46,11 @@ export function conflictChance(others: number, modules: number): number {
 const CLASH = drawKey('conflict');
 
 /**
- * True when attempt `attempt` of change `id` conflicts. The draw is fixed by the seed, the change and
- * the attempt alone, so a chance that falls (more modules, fewer runs in flight) only takes conflicts away.
+ * True when attempt `attempt` of change `id` conflicts, at `chance`. The draw is fixed by the seed, the
+ * change and the attempt alone, so a chance that falls (more modules, fewer runs in flight) only takes conflicts away.
  */
-export function clashes(seed: number, id: number, attempt: number, others: number, modules: number): boolean {
-  return draw(seed, CLASH, id, attempt) < conflictChance(others, modules);
+export function clashes(seed: number, id: number, attempt: number, chance: number): boolean {
+  return draw(seed, CLASH, id, attempt) < chance;
 }
 
 /** True when `modules` is a whole number of modules one piece of work may add, from 1 to `CONFLICT.split`. */
@@ -65,11 +65,20 @@ export function conflictsOf(world: World): Conflicts | undefined {
 }
 
 /** The runs in work now, in every part that rolls changes; a gate's rounds after its first look count, its first look does not. */
-export function inFlight(world: World): number {
+function inFlight(world: World): number {
   let runs = 0;
   for (const { row, work } of world.stations.values()) {
     if (!rolls(row)) continue;
     for (const entry of work) if (row.role !== 'gate' || entry.round > 1) runs += 1;
   }
   return runs;
+}
+
+/**
+ * The chance that a run finishing now conflicts: the other runs in work against the modules the codebase
+ * has. The flow reads it once before any run of the tick finishes, so what merges in the tick and the
+ * order the parts finish in change nothing.
+ */
+export function crowding(world: World): number {
+  return conflictChance(Math.max(0, inFlight(world) - 1), conflictsOf(world)?.modules ?? CONFLICT.modules);
 }
