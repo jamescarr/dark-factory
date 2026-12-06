@@ -42,6 +42,7 @@ import { shipMisfit } from './ship-misfit';
 import { tiers } from './tiers';
 import { twoStrikes } from './two-strikes';
 import { unwired } from './unwired';
+import { wideFrontNarrowGate } from './wide-front-narrow-gate';
 
 export const LAYOUTS: readonly Layout[] = [
   autoRollback,
@@ -86,4 +87,5 @@ export const LAYOUTS: readonly Layout[] = [
   tiers,
   twoStrikes,
   unwired,
+  wideFrontNarrowGate,
 ];
