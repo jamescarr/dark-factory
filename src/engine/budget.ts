@@ -37,6 +37,15 @@ export function drawReserve(world: World, amount: number): boolean {
   return true;
 }
 
+/** Takes `amount` from the root for a part that answers support. Nothing is taken when the root holds less. */
+export function drawRoot(world: World, amount: number): boolean {
+  const { tanks } = world;
+  if (!(amount > 0) || tanks.root < amount) return false;
+  tanks.root -= amount;
+  tanks.spent += amount;
+  return true;
+}
+
 function setPart(world: World, id: number, level: number): void {
   if (level > 0) world.tanks.parts.set(id, level);
   else world.tanks.parts.delete(id);

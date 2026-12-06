@@ -150,7 +150,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the segment rows `hobbyists` and `enterprise` exist already in `src/engine/segments/`: hobbyists are many, pay little and are patient with defects; enterprise is few, pays well and signs up only once its minimum needs are met. `enterprise` gains an SLA: outage minutes past it in a month bill a penalty to cash. Layout `ship-enterprise`. Summary lines: `subscribers by segment:`, `penalties:`.
   *Done when:* `ship-enterprise` signs up both segments, and one long outage costs a penalty.
   *Proof:* `bun run play --layout ship-enterprise --days 360 --seed 1` → `subscribers by segment:` with both above 0 and `penalties:` above 0.
-- [ ] **T10 — Support load and the support desk** (after: 14)
+- [x] **T10 — Support load and the support desk** (after: 14)
   *Change:* support requests arrive at a rate of users times escaped defects. Each waits for the act `answer`, and costs reputation while it waits. New row `support desk` (worker with a model): it answers them for tokens and files the real bugs in the backlog as bug requests, with a seeded misfile rate. Layout `live-supported`. Summary lines: `support waiting:`, `support answered by desk:`.
   *Done when:* at 5,000 users support eats the player's day; with a desk it does not.
   *Proof:* `bun run play --layout live --users 5000 --days 60 --seed 1` → `support waiting:` above 0; `--layout live-supported --users 5000` → `support answered by desk:` above 0 and `acts: 0`.

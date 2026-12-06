@@ -34,6 +34,7 @@ import { livePostmortem } from './live-postmortem';
 import { liveResponder } from './live-responder';
 import { liveResponderSandboxed } from './live-responder-sandboxed';
 import { liveResponderWrite } from './live-responder-write';
+import { liveSupported } from './live-supported';
 import { liveTwin } from './live-twin';
 import { loop } from './loop';
 import { loopEvaluator } from './loop-evaluator';
@@ -105,6 +106,7 @@ export const LAYOUTS: readonly Layout[] = [
   liveResponder,
   liveResponderSandboxed,
   liveResponderWrite,
+  liveSupported,
   liveTwin,
   loop,
   loopEvaluator,
