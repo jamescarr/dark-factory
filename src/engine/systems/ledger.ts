@@ -2,9 +2,10 @@
  * The company ledger. The run starts with cash and credits for models, cloud and CI that expire.
  * Every cost event is billed as it happens, credits first, the rest from cash. Funding a token tank
  * pays for its tokens when the player funds it: the cash leaves then, and later token costs draw on
- * what was paid before they touch cash. Rent bills daily for
- * each placed part and fixed overhead bills every month, whatever the player does. Revenue lands in
- * cash. A funding round's cash lands in cash too, but it is not revenue. The run ends when cash goes below zero. Runway is cash over net monthly burn.
+ * what was paid before they touch cash. Rent and fixed overhead bill every day, a thirtieth of the
+ * month's each, whatever the player does. Revenue lands in cash. A funding round's cash lands in
+ * cash too, but it is not revenue. The run ends when cash goes below zero. Burn is cash out less
+ * cash in over the last 30 days, scaled to a 30-day rate while the run is younger than that; runway is cash over burn.
  * Cash out also adds up for each calendar month, shown as `burn by month`: bills paid and tank
  * funding, which is cash out when it is funded. Revenue adds up the same way, and `first month in
  * profit` names the first whole month whose revenue was above nothing and covered that month's cash out.
@@ -37,13 +38,15 @@ const isCreditAccount = (account: unknown): account is CreditAccount =>
   typeof account === 'string' && Object.hasOwn(CREDIT_ACCOUNTS, account);
 
 const WINDOW = CLOCK.daysPerMonth;
+/** One slot more than the window: a bill landing on the day after the last one billed must not reuse a day still in the window. */
+const SLOTS = WINDOW + 1;
 
 interface Ledger {
   cash: number;
   credits: Record<CreditAccount, number>;
   /** Tokens paid for by funding a tank, not yet spent. They pay for token costs once the credits are gone. */
   prepaid: number;
-  /** Cash out and in by day, one slot per day of the trailing month. */
+  /** Cash out and in by day, one slot per day of the trailing month and one spare. */
   out: number[];
   inn: number[];
   stamp: number[];
@@ -54,7 +57,7 @@ interface Ledger {
 }
 
 function slot(state: Ledger, day: number): number {
-  const i = day % WINDOW;
+  const i = day % SLOTS;
   if (state.stamp[i] !== day) {
     state.stamp[i] = day;
     state.out[i] = 0;
@@ -63,17 +66,23 @@ function slot(state: Ledger, day: number): number {
   return i;
 }
 
-/** Cash out and in over the trailing 30 days, today included. */
-function month(state: Ledger, day: number): { out: number; inn: number } {
+/** Cash out and in over the 30 days ending `last`, a day already billed. */
+function month(state: Ledger, last: number): { out: number; inn: number } {
   let out = 0;
   let inn = 0;
-  for (let i = 0; i < WINDOW; i++) {
-    if (state.stamp[i]! > day - WINDOW) {
+  for (let i = 0; i < SLOTS; i++) {
+    if (state.stamp[i]! > last - WINDOW && state.stamp[i]! <= last) {
       out += state.out[i]!;
       inn += state.inn[i]!;
     }
   }
   return { out, inn };
+}
+
+/** A day's share of a month's overhead, in whole dollars: any 30 days in a row add up to the month's. */
+function overheadOn(day: number, perMonth: number): number {
+  const k = day % WINDOW;
+  return Math.floor((perMonth * (k + 1)) / WINDOW) - Math.floor((perMonth * k) / WINDOW);
 }
 
 /** The first whole month, counted from 1, whose revenue covered its cash out; `none` before there is one. */
@@ -113,18 +122,17 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       cash: tuning.cash,
       credits: { tokens: tuning.tokenCredit, cloud: tuning.cloudCredit, ci: tuning.ciCredit },
       prepaid: 0,
-      out: new Array<number>(WINDOW).fill(0),
-      inn: new Array<number>(WINDOW).fill(0),
-      stamp: new Array<number>(WINDOW).fill(-WINDOW),
+      out: new Array<number>(SLOTS).fill(0),
+      inn: new Array<number>(SLOTS).fill(0),
+      stamp: new Array<number>(SLOTS).fill(-SLOTS),
       months: [],
       earned: [],
     }),
     tick(world, state) {
       if (minuteOfDay(world.t) !== 0) return;
       const day = dayOf(world.t);
-      if (day % CLOCK.daysPerMonth === 0 && tuning.overheadPerMonth > 0) {
-        cost(world, 'overhead', tuning.overheadPerMonth, 'ledger');
-      }
+      const overhead = overheadOn(day, tuning.overheadPerMonth);
+      if (overhead > 0) cost(world, 'overhead', overhead, 'ledger');
       if (world.ended !== null) return;
       const rent = monthlyRent(world);
       if (rent > 0) cost(world, 'rent', rent / CLOCK.daysPerMonth, 'ledger');
@@ -177,14 +185,16 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       }
     },
     readings(world, state) {
-      const { out, inn } = month(state, dayOf(world.t));
-      const net = out - inn;
+      // Bills land at the start of a day, so the last day billed is the one before `t`.
+      const last = world.t === 0 ? -1 : dayOf(world.t - 1);
+      const { out, inn } = month(state, last);
+      const net = Math.max(0, ((out - inn) * WINDOW) / Math.min(WINDOW, Math.max(last + 1, 1)));
       const credit = (account: CreditAccount) => (world.t < creditsEnd ? state.credits[account] : 0);
       return [
         { key: 'balance', value: state.cash },
-        { key: 'burn', value: out },
+        { key: 'burn', value: Math.round(net) },
         { key: 'rent', value: monthlyRent(world) },
-        { key: 'runway', value: state.cash < 0 ? 0 : net <= 0 ? Infinity : Math.round((state.cash / net) * 10) / 10 },
+        { key: 'runway', value: state.cash < 0 ? 0 : net === 0 ? Infinity : Math.round((state.cash / net) * 10) / 10 },
         { key: 'model credits', value: credit('tokens') },
         { key: 'cloud credits', value: credit('cloud') },
         { key: 'ci credits', value: credit('ci') },
