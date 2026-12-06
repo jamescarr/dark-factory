@@ -1,5 +1,6 @@
 /** Systems in tick order, one line per entry, sorted by name. */
 import type { AnySystem } from '../system';
+import { chaos } from './chaos';
 import { deck } from './deck';
 import { deploy } from './deploy';
 import { dora } from './dora';
@@ -23,6 +24,7 @@ import { suite } from './suite';
 import { tanks } from './tanks';
 
 export const SYSTEMS: readonly AnySystem[] = [
+  chaos,
   deck,
   deploy,
   dora,

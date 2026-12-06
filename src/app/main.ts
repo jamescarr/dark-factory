@@ -35,7 +35,7 @@ import { refusal, type Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
+import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { Board, type Grip, type Pointed, type Selection } from './board';
@@ -272,6 +272,7 @@ const board: Board = new Board(canvas, {
   cover,
   lines: limit => lineReadings(run.world, limit),
   tank: id => partTankReading(run.world, id),
+  state: id => partStateReading(run.world, id),
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
   place: placeAt,

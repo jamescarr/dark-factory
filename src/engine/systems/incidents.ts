@@ -86,7 +86,11 @@ export const incidents: System<Dealt> = {
       state.next = 0;
     }
     const minute = minuteOfDay(world.t);
-    while (state.next < state.due.length && state.due[state.next]!.minute <= minute) open(world, state.due[state.next++]!.defect);
+    while (state.next < state.due.length && state.due[state.next]!.minute <= minute) {
+      const { defect } = state.due[state.next++]!;
+      // A part that fires defects on purpose may have fired this one already today.
+      if (world.production.latent.has(defectKey(defect.change, defect.field))) open(world, defect);
+    }
     // Detecting only moves an incident to its next stage; none leaves the map here.
     for (const incident of world.production.incidents.values()) {
       if (incident.stage === 0 && world.t - incident.since >= stageMinutes(world, incident)) {
