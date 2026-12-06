@@ -226,7 +226,7 @@ describe('--seen', () => {
     expect(some.lines.length).toBeLessThan(all.lines.length);
     const tail = (lines: readonly string[]) => lines.filter(line => line.startsWith('digest: ') || line.startsWith('replay: '));
     expect(tail(some.lines)).toEqual(tail(all.lines));
-    expect(some.lines.find(line => line.startsWith('score: '))).toBe('score: longest run of dark days 30');
+    expect(some.lines.find(line => line.startsWith('score: '))).toBe('score: longest run of dark days 0');
   });
 });
 

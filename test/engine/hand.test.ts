@@ -10,6 +10,7 @@ import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { emit } from '../../src/engine/world';
+import { shipper } from './fixture';
 
 const DAY = CLOCK.minutesPerDay;
 const write: Command = { type: 'act', act: 'write ticket', args: {} };
@@ -30,6 +31,7 @@ const chore: Act = {
 };
 const gated: Act = { ...chore, name: 'gated', accepts: () => open };
 const rules = makeRules({ parts: [], systems: [], acts: [chore, gated] });
+const shipping = () => makeRules({ parts: [], systems: [shipper()], acts: [chore, gated] });
 const doing = (act: string, ...minutes: number[]): Command[] => minutes.map(m => ({ type: 'act', act, args: { minutes: m } }));
 const chores = (...minutes: number[]) => doing('chore', ...minutes);
 
@@ -84,9 +86,9 @@ describe('the hand', () => {
     expect(read(quiet)['hours left']).toBe(8);
   });
 
-  test('a day with no act is dark, and the streak counts whole days since an act', () => {
+  test('a day with a release and no act is dark, and an act ends the run', () => {
     open = true;
-    const run = new Run(rules, 1);
+    const run = new Run(shipping(), 1);
     runTo(run, 3 * DAY);
     expect(read(run)['dark days in a row']).toBe(3);
     run.submit(chores(10)[0]!);
@@ -95,9 +97,40 @@ describe('the hand', () => {
     expect(read(run)['dark days in a row']).toBe(2);
   });
 
-  test('work carried into a day keeps that day lit', () => {
+  test('a day with no release is not dark, act or no act', () => {
     open = true;
     const run = new Run(rules, 1);
+    runTo(run, 5 * DAY);
+    expect(read(run)['dark days in a row']).toBe(0);
+  });
+
+  test('a day with neither a release nor an act leaves the run as it was', () => {
+    open = true;
+    const run = new Run(makeRules({ parts: [], systems: [shipper(new Set([0, 3]))], acts: [chore] }), 1);
+    runTo(run, 2 * DAY);
+    expect(read(run)['dark days in a row']).toBe(1);
+    runTo(run, 4 * DAY + 1);
+    expect(read(run)['dark days in a row']).toBe(2);
+    runTo(run, 9 * DAY);
+    expect(read(run)['dark days in a row']).toBe(2);
+  });
+
+  test('a day with an act and a release is lit, whichever came first', () => {
+    open = true;
+    const run = new Run(makeRules({ parts: [], systems: [shipper(new Set([0, 1, 2]))], acts: [chore] }), 1);
+    runTo(run, 500);
+    run.submit(chores(10)[0]!);
+    runTo(run, DAY + 700);
+    run.submit(chores(10)[0]!);
+    runTo(run, DAY + 800);
+    expect(read(run)['dark days in a row']).toBe(0);
+    runTo(run, 3 * DAY);
+    expect(read(run)['dark days in a row']).toBe(1);
+  });
+
+  test('work carried into a day keeps that day lit', () => {
+    open = true;
+    const run = new Run(shipping(), 1);
     run.submit(chores(700)[0]!);
     runTo(run, 3 * DAY);
     expect(read(run)['dark days in a row']).toBe(1);
@@ -166,12 +199,23 @@ describe('the hand', () => {
 
 describe('play: dark days', () => {
   const layout = LAYOUTS.find(l => l.name === 'empty')!;
-  const lines = (bot: string, days: number) => play(RULES, { layout, bot: BOTS.find(b => b.name === bot)!, days, seed: 1 });
+  const lines = (bot: string, days: number, from = layout) => play(RULES, { layout: from, bot: BOTS.find(b => b.name === bot)!, days, seed: 1 });
 
-  test('a run with no acts counts every day dark', () => {
+  test('an idle run on an empty board has no dark day: nothing shipped', () => {
     const { lines: out, replayMatches } = lines('idle', 5);
-    expect(out).toContain('dark days in a row: 5');
+    expect(out).toContain('dark days in a row: 0');
     expect(out).toContain('acts: 0');
+    expect(replayMatches).toBe(true);
+  });
+
+  test('a factory that ships every night with no acts counts those days dark', () => {
+    const { lines: out, replayMatches } = lines('idle', 10, LAYOUTS.find(l => l.name === 'deploy-nightly')!);
+    const days = Number(out.find(line => line.startsWith('dark days in a row: '))!.slice('dark days in a row: '.length));
+    const releases = Number(out.find(line => line.startsWith('deploys: '))!.slice('deploys: '.length));
+    expect(out).toContain('acts: 0');
+    expect(releases).toBeGreaterThan(0);
+    expect(days).toBeGreaterThan(0);
+    expect(days).toBeLessThanOrEqual(releases);
     expect(replayMatches).toBe(true);
   });
 
