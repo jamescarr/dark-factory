@@ -392,9 +392,10 @@ button[aria-pressed='true'] {
 .stage {
   position: relative;
   flex: 1;
-  min-height: 320px;
+  min-height: max(480px, 62dvh);
 }
 
+/* The parts list scrolls inside the height the board sets; it never makes the board taller than the window. */
 .palette {
   flex: none;
   width: 168px;
@@ -402,6 +403,7 @@ button[aria-pressed='true'] {
   background: var(--panel);
   border: 1px solid var(--border);
   overflow-y: auto;
+  contain: size;
 }
 
 .palette h2,
@@ -720,6 +722,7 @@ button[aria-pressed='true'] {
     gap: 16px;
     align-items: flex-start;
     overflow: auto hidden;
+    contain: none;
   }
 
   .palette h2 {
@@ -860,11 +863,14 @@ button[aria-pressed='true'] {
   color: var(--muted);
 }
 
+/* However many incidents wait, the band takes a share of the window and scrolls, so the board stays in view. */
 .production {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-height: max(240px, 38dvh);
   padding: 10px;
+  overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--border);
   font-size: 12px;
@@ -894,10 +900,8 @@ button[aria-pressed='true'] {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 260px;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 

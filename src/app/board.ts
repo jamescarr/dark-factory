@@ -144,8 +144,8 @@ export class Board {
   view: View = homeView(0, 0);
   private readonly ctx: CanvasRenderingContext2D;
   private readonly pointers = new Map<number, Point>();
-  private readonly gridColor: string;
-  private readonly theme: Theme;
+  private gridColor: string;
+  private theme: Theme;
   private selection: Selection | null = null;
   private drag: Drag | null = null;
   private pull: Pull | null = null;
@@ -178,7 +178,9 @@ export class Board {
     this.theme = readTheme(canvas);
     this.gridColor = this.theme.focus;
     new ResizeObserver(() => this.resize()).observe(canvas);
-    void document.fonts?.ready.then(() => this.schedule());
+    // The stylesheet may not have applied yet when this runs: read the colors and type face again once the page and its fonts are in.
+    window.addEventListener('load', () => this.retheme(), { once: true });
+    void document.fonts?.ready.then(() => this.retheme());
     canvas.addEventListener('pointerdown', e => this.down(e));
     canvas.addEventListener('pointermove', e => this.move(e));
     canvas.addEventListener('pointerup', e => this.up(e));
@@ -190,6 +192,12 @@ export class Board {
     canvas.addEventListener('wheel', e => this.wheel(e), { passive: false });
     canvas.addEventListener('keydown', e => this.key(e));
     this.resize();
+  }
+
+  private retheme(): void {
+    this.theme = readTheme(this.canvas);
+    this.gridColor = this.theme.focus;
+    this.schedule();
   }
 
   private screen(e: PointerEvent | WheelEvent): Point {
