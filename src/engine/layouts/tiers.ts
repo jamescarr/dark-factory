@@ -23,5 +23,5 @@ function lane(kind: string, first: number, y: number): Command[] {
 /** Three workers, one per model tier, each fed the same mix of hard and easy tickets. Every change is held. */
 export const tiers: Layout = {
   name: 'tiers',
-  inputs: TIERS.flatMap((kind, i) => lane(kind, 3 * i + 1, 200 * i)),
+  inputs: [{ type: 'open' }, ...TIERS.flatMap((kind, i) => lane(kind, 3 * i + 1, 200 * i))],
 };

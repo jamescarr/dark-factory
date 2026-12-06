@@ -27,6 +27,7 @@ function bench(level: number, test: number, tapped = true): Run {
   const run = new Run(RULES, 1);
   send(
     run,
+    { type: 'open' },
     { type: 'deck', dealt: false },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },
     { type: 'place', kind: 'fixture', x: 0, y: 160 },
@@ -105,6 +106,7 @@ describe('hold', () => {
     const run = new Run(RULES, 1);
     send(
       run,
+      { type: 'open' },
       { type: 'place', kind: 'worker cheap', x: 0, y: 0 },
       { type: 'place', kind: 'threshold', x: 240, y: 0 },
       { type: 'place', kind: 'fixture', x: 0, y: 160 },

@@ -7,6 +7,7 @@ import { addTap, addWire, conditionRefusal, newStation, removeStation, removeTap
 import { enqueue } from './hand';
 import type { Datum } from './log';
 import { PRICE } from './market';
+import { unlocked } from './milestone';
 import { fits } from './part';
 import { REASONS, type Reason } from './reasons';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
@@ -71,7 +72,12 @@ export interface DeckSwitch {
   readonly dealt: boolean;
 }
 
-export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch;
+/** Unlocks every part, whatever the milestones. Once open, a run stays open; an `open` on an open run is accepted and changes nothing. */
+export interface Open {
+  readonly type: 'open';
+}
+
+export type Command = LayoutEdit | PriceChange | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch | Open;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -85,7 +91,8 @@ export function refusal(world: World, command: Command): Reason | null {
   switch (command.type) {
     case 'place':
       if (!world.rules.parts.has(command.kind)) return REASONS.noSuchKind;
-      return Number.isFinite(command.x) && Number.isFinite(command.y) ? null : REASONS.notAPlace;
+      if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) return REASONS.notAPlace;
+      return unlocked(world, command.kind) ? null : REASONS.notUnlocked;
     case 'move':
       if (!world.parts.has(command.id)) return REASONS.noSuchPart;
       return Number.isFinite(command.x) && Number.isFinite(command.y) ? null : REASONS.notAPlace;
@@ -127,6 +134,8 @@ export function refusal(world: World, command: Command): Reason | null {
       return raiseRefusal(world);
     case 'deck':
       return world.outside.dealt === command.dealt ? REASONS.deckAlreadySo : null;
+    case 'open':
+      return null;
   }
 }
 
@@ -195,6 +204,12 @@ export function apply(world: World, command: Command): boolean {
       break;
     case 'raise':
       raiseRound(world);
+      break;
+    case 'open':
+      if (!world.unlocks.open) {
+        world.unlocks.open = true;
+        emit(world, 'open', {});
+      }
       break;
     case 'deck':
       world.outside.dealt = command.dealt;
@@ -277,6 +292,8 @@ export function parseCommand(value: unknown): Command | null {
       return { type: 'raise' };
     case 'deck':
       return typeof value.dealt === 'boolean' ? { type: 'deck', dealt: value.dealt } : null;
+    case 'open':
+      return { type: 'open' };
     default:
       return null;
   }

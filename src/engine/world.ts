@@ -6,6 +6,7 @@ import type { Station, Tap, Wire } from './factory';
 import type { Item, QualityField } from './item';
 import { work, newHand, type Hand } from './hand';
 import { EventLog, type EventData } from './log';
+import { newUnlocks, type Unlocks } from './milestone';
 import { PRICE } from './market';
 import { newOutside, type Outside } from './outside';
 import { newProduction, type Production } from './production';
@@ -43,6 +44,8 @@ export interface World {
   readonly production: Production;
   /** What the outside events do: the effects in force and the totals the readings show. */
   readonly outside: Outside;
+  /** Which parts may be placed: what the milestones reached unlock, or everything once the run is open. */
+  readonly unlocks: Unlocks;
   /** Defect classes that have a permanent check, in the order the checks were written. */
   readonly permanent: Set<QualityField>;
   /** Running totals of the cost and revenue events. `tokens` is the cost on the tokens account, paid by a credit or cash. */
@@ -76,6 +79,7 @@ export function newWorld(rules: Rules, seed: number): World {
     log: new EventLog(),
     production: newProduction(),
     outside: newOutside(),
+    unlocks: newUnlocks(),
     permanent: new Set(),
     money: { cost: 0, revenue: 0, tokens: 0 },
     tanks: newTanks(),
