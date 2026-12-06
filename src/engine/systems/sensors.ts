@@ -61,11 +61,12 @@ function sample(world: World, state: SensorState, tuning: typeof SENSORS): void 
 function forward(world: World, state: SensorState, fresh: boolean): void {
   for (const [id, station] of world.stations) {
     const { row } = station;
+    if (row.reports.length === 0) continue;
     for (const port of row.ports) {
       if (port.dir !== 'out' || port.carries !== 'signal') continue;
-      const group = signalReading(row, port.name);
-      const wires = station.outlets.get(port.name)?.wires;
-      if (group === null || !wires || wires.length === 0) continue;
+      const wires = station.outlets.get(port.name)?.wires ?? [];
+      const group = wires.length > 0 ? signalReading(row, port.name) : null;
+      if (group === null) continue;
       const samples = state.samples.get(group);
       const newest = samples?.[samples.length - 1];
       const truth = newest?.values.get(port.name);
