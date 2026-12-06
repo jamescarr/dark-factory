@@ -32,6 +32,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'burn': 'spend',
   'burn by month': 'spend',
   'caught': 'delivery',
+  'caught by holdout': 'delivery',
   'change failure rate': 'delivery',
   'change lead time': 'delivery',
   'changes deployed': 'delivery',

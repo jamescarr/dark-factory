@@ -6,6 +6,7 @@ import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { PROTECTED } from './check';
+import { SCENARIOS } from './holdout';
 import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
@@ -80,6 +81,8 @@ export interface PartRow {
   readonly lens: string | null;
   /** Chance of catching a defect, per quality field. */
   readonly catchRates: Quality;
+  /** What each catch rate gains for every scenario written into the part's `scenarios` setting; see `holdout.ts`. */
+  readonly perScenario: Quality;
   /** Chance of failing a change on this lens when it caught nothing. */
   readonly falsePositiveRate: number;
   /** How well a failure report from this part names the fault, 0 to 1. */
@@ -137,6 +140,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     rent: 0,
     lens: null,
     catchRates: NONE,
+    perScenario: NONE,
     falsePositiveRate: 0,
     precision: 0,
     merges: false,
@@ -197,7 +201,7 @@ export function checkRow(row: PartRow): void {
     bad('a part that takes work has a done port');
   }
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
-  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const)] as const) {
+  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const), ...QUALITY.map(f => [`${f} gain per scenario`, row.perScenario[f]] as const)] as const) {
     if (!(value >= 0 && value <= 1)) bad(`${name} is between 0 and 1`);
   }
   for (const [stage, share] of Object.entries(row.cuts)) {
@@ -218,6 +222,19 @@ export function checkRow(row: PartRow): void {
     if (protectedPaths.min !== PROTECTED.min || protectedPaths.max !== PROTECTED.max || protectedPaths.step !== PROTECTED.step) {
       bad(`${PROTECTED.name} runs from ${PROTECTED.min} to ${PROTECTED.max} in steps of ${PROTECTED.step}`);
     }
+  }
+  const scenarios = settings.get(SCENARIOS.name);
+  if (scenarios) {
+    if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${SCENARIOS.name} setting`);
+    if (protectedPaths) bad(`a gate with ${SCENARIOS.name} keeps its checks from the run and has no ${PROTECTED.name} setting`);
+    for (const key of ['min', 'max', 'step', 'value', 'act'] as const) {
+      if (scenarios[key] !== SCENARIOS[key]) bad(`${SCENARIOS.name} runs from ${SCENARIOS.min} to ${SCENARIOS.max} in steps of ${SCENARIOS.step}, raised by ${SCENARIOS.act}`);
+    }
+    for (const field of QUALITY) {
+      if (row.catchRates[field] + row.perScenario[field] * scenarios.max > 1) bad(`${field} catch rate stays at most 1 with every scenario written`);
+    }
+  } else if (QUALITY.some(field => row.perScenario[field] > 0)) {
+    bad(`a gain per scenario needs a ${SCENARIOS.name} setting`);
   }
   if (row.perCheck) {
     if (row.lens === null) bad('a part that runs permanent checks has a lens');
