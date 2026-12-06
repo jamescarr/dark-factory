@@ -104,7 +104,7 @@ describe('a run', () => {
   test('turns a ticket into a change with the same id and difficulty, and bills its tokens as a cost', () => {
     const run = lane('worker cheap', HARD, 1);
     const item = [...run.world.items.values()][0]!;
-    expect(item).toEqual({ id: 1, type: 'change', difficulty: HARD, attempt: 1, report: null, merged: false, quality: expect.any(Object) });
+    expect(item).toEqual({ id: 1, type: 'change', difficulty: HARD, size: 'small', attempt: 1, report: null, merged: false, quality: expect.any(Object) });
     const bills = tokenBills(run);
     expect(bills.map(b => b.data)).toEqual([{ account: 'tokens', amount: 1, source: 'worker cheap' }]);
   });
@@ -176,14 +176,15 @@ describe('rows with a model', () => {
     { name: 'tickets', dir: 'in' as const, carries: 'ticket' as const, queue: 1 },
     { name: 'done', dir: 'out' as const, carries: 'change' as const },
   ];
-  const model = { tier: 'x', reach: 0.5, provider: 'p' };
+  const model = { tier: 'x', reach: 0.5, provider: 'p', context: 100 };
 
   test('a row that cannot be rolled says why', () => {
     const base = { kind: 'x', role: 'worker' as const, ports, model, settings: [EFFORT] };
     expect(() => checkRow(partRow(base))).not.toThrow();
     expect(() => checkRow(partRow({ ...base, settings: [] }))).toThrow('effort setting');
     expect(() => checkRow(partRow({ ...base, settings: [{ ...EFFORT, max: 3 }] }))).toThrow('effort setting');
-    expect(() => checkRow(partRow({ ...base, model: { tier: 'x', reach: 1.5, provider: 'p' } }))).toThrow('reaches between 0 and 1');
+    expect(() => checkRow(partRow({ ...base, model: { ...model, reach: 1.5 } }))).toThrow('reaches between 0 and 1');
+    expect(() => checkRow(partRow({ ...base, model: { ...model, context: 0 } }))).toThrow('context ceiling');
     expect(() => checkRow(partRow({ ...base, ports: [{ ...ports[0]!, carries: 'release' }, ports[1]!] }))).toThrow('tickets and changes');
     expect(() => checkRow(partRow({ ...base, ports: [ports[0]!, { ...ports[1]!, carries: 'ticket' }] }))).toThrow('changes out of done');
   });

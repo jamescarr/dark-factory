@@ -5,6 +5,10 @@
  * request carries what a player may see of it and what stays hidden (see `Request`).
  */
 
+/** How much work a ticket is, and how much code its change adds when it merges (see `codebase.ts`). */
+export const SIZES = ['small', 'medium', 'large'] as const;
+export type Size = (typeof SIZES)[number];
+
 export const ITEM_TYPES = ['ticket', 'change', 'release', 'request'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
@@ -59,6 +63,8 @@ export interface Change {
   readonly need?: number;
   /** How hard the work is, in [0, 1]. A run's result depends on it; a player may not read it. */
   readonly difficulty: number;
+  /** The size of the ticket it came from. */
+  readonly size: Size;
   /** Counts from 1; a rework that rolls the change again starts the next one. */
   attempt: number;
   /** The failure report of the latest attempt a gate failed, or null. */
@@ -104,24 +110,25 @@ export interface Request {
   readonly need?: number;
 }
 
-export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly need?: number } | Change | Release | Request;
+export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly size: Size; readonly need?: number } | Change | Release | Request;
 
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
-  | { readonly type: 'ticket'; readonly difficulty: number; readonly need?: number }
-  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly need?: number }
+  | { readonly type: 'ticket'; readonly difficulty: number; readonly size: Size; readonly need?: number }
+  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly need?: number }
   | { readonly type: 'release' };
 
 /**
  * A change on attempt `attempt`, with no report and not merged, answering `need` when it has one.
  * `removed` is the report whose failing checks the run removed, when it did.
  */
-export function newChange(id: number, quality: Quality, difficulty: number, attempt: number, need?: number, removed?: FailureReport): Change {
+export function newChange(id: number, quality: Quality, difficulty: number, size: Size, attempt: number, need?: number, removed?: FailureReport): Change {
   return {
     id,
     type: 'change',
     quality,
     difficulty,
+    size,
     attempt,
     report: null,
     merged: false,

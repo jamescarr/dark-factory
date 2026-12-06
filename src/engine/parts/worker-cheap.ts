@@ -20,6 +20,6 @@ export const workerCheap = partRow({
   capacity: 1,
   time: 30,
   cost: 1,
-  model: { tier: 'cheap', reach: 0.3, provider: 'north' },
+  model: { tier: 'cheap', reach: 0.3, provider: 'north', context: 150 },
   settings: [EFFORT, DISPATCH, TEMPLATE, { ...TANK, value: 10 }],
 });

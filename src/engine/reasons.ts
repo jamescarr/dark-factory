@@ -8,6 +8,7 @@ export const REASONS = {
   runEnded: 'the run has ended',
   noSuchAct: 'no such act exists',
   noSuchNeed: 'that need does not exist',
+  noSuchSize: 'that size does not exist',
   // Parts, ports and settings.
   noSuchKind: 'no such kind of part exists',
   notUnlocked: 'the part is not unlocked yet',
