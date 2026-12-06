@@ -21,6 +21,12 @@
  * reads production as a player may know it: an outage nobody has found yet shows as up. A score
  * panel reads the scores the placed sensors let the player see; each block of the strip keeps a few
  * readings in its line and folds the rest.
+ * A part is placed where the player points: choosing it in the rail picks it up, a ghost follows the
+ * pointer over the board on the grid, a click places it and Escape puts it back, and a drag from the
+ * rail does the same in one gesture. With the keyboard, Enter on a rail entry picks it up at the
+ * centre of the view, the arrow keys move it a cell and Enter places it. A ghost beside a part it
+ * has exactly one pair of free ports with shows that wire, and placing it draws the wire too.
+ * Placing never moves the view.
  * P, Q and B take the focus to the parts, the queue and the board, opening a drawer when the rails are drawers. When cash goes below zero the
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
@@ -32,11 +38,11 @@ import type { Condition, RouteRule } from '../engine/route';
 import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
-import { Board, type Pointed, type Selection } from './board';
+import { Board, type Grip, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
 import { FundControl } from './fund';
-import { freeSpot, type Inset } from './geometry';
+import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
 import { barReadings, ending, priceOf, stripReadings } from './money';
@@ -52,7 +58,7 @@ import { Tabs } from './tabs';
 import { ROOT } from './tank';
 import { ItemTip } from './tip';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
-import { partName, reachable, type PortRef } from './wiring';
+import { partName, reachable, type Hookup, type PortRef } from './wiring';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -174,17 +180,32 @@ function remove(id: number): void {
   canvas.focus();
 }
 
-function place(kind: string): void {
-  const spot = freeSpot(run.world.parts.values(), board.centre());
-  const command: Command = { type: 'place', kind, x: spot.x, y: spot.y };
+/** Picks a part up from the rail. A drawer covers the board, so it closes: the ghost shows. */
+function pickUp(kind: string, grip: Grip): void {
+  drawers.close();
+  board.pickUp(kind, grip);
+  if (grip === 'key') say(`Holding ${kind}. Arrow keys move it, Enter places it, Escape puts it back.`);
+  else if (grip === 'click') say(`Holding ${kind}. Click the board to place it, Escape puts it back.`);
+}
+
+/** Places a part where the board says, with the wire its ghost showed. The view stays where it is. */
+function placeAt(kind: string, x: number, y: number, link: Hookup | null): boolean {
+  const command: Command = { type: 'place', kind, x, y };
   if (!edit(command)) {
     const why = refusal(run.world, command);
     if (why !== null) say(`Not placed: ${why}.`);
-    return;
+    return false;
   }
-  // A drawer covers the board: close it so the part placed shows.
-  drawers.close();
-  board.select(run.world.nextPartId - 1, true);
+  const id = run.world.nextPartId - 1;
+  const placed = `Placed ${nameOf(id)}`;
+  if (!link) {
+    say(`${placed}.`);
+    return true;
+  }
+  const [from, to] = link.ghostDir === 'out' ? [{ part: id, port: link.ghostPort }, link] : [link, { part: id, port: link.ghostPort }];
+  const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
+  say(edit(wire) ? `${placed}, wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.` : `${placed}.`);
+  return true;
 }
 
 /** How much of the canvas the inspector covers, as screen pixels at one edge. */
@@ -253,6 +274,8 @@ const board: Board = new Board(canvas, {
   tank: id => partTankReading(run.world, id),
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
+  place: placeAt,
+  putBack: kind => say(`Put ${kind} back.`),
 });
 
 const queue = new QueuePanel($('queue'), {
@@ -298,6 +321,7 @@ const fund = new FundControl($<HTMLFormElement>('fund-row'), $('root-level'), $<
 function lock(): void {
   hint.hidden = true;
   canvas.removeAttribute('aria-describedby');
+  board.putBack();
   board.select(null);
   pointed = null;
   showTip();
@@ -342,7 +366,7 @@ function paint(): void {
   endPanel.render(ending(seen));
 }
 
-buildPalette($('palette'), RULES.parts.values(), place);
+buildPalette($('palette'), RULES.parts.values(), pickUp);
 
 /** The parts, the queue and the board each have a key that takes the focus there, so a keyboard player does not tab past the rest. */
 const tabs = new Tabs($('side-tabs'));
@@ -411,6 +435,11 @@ document.addEventListener('keydown', e => {
   const target = e.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape' && board.carrying !== null) {
+    e.preventDefault();
+    board.putBack();
+    return;
+  }
   // On a focused button Space already presses it; the speed keys still work there.
   if (e.key === ' ' && !(target instanceof HTMLButtonElement)) {
     e.preventDefault();

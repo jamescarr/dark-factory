@@ -7,6 +7,8 @@ import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Qualit
 import { STAGES } from './production';
 import { PROTECTED } from './check';
 import { ROUNDS } from './rework';
+import { SCENARIOS } from './holdout';
+import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
 import { TEMPLATE } from './trigger';
@@ -80,6 +82,8 @@ export interface PartRow {
   readonly lens: string | null;
   /** Chance of catching a defect, per quality field. */
   readonly catchRates: Quality;
+  /** What each catch rate gains for every scenario written into the part's `scenarios` setting; see `holdout.ts`. */
+  readonly perScenario: Quality;
   /** Chance of failing a change on this lens when it caught nothing. */
   readonly falsePositiveRate: number;
   /** How well a failure report from this part names the fault, 0 to 1. */
@@ -114,6 +118,8 @@ export interface PartRow {
   readonly responds: boolean;
   /** While placed, the groups of readings the player may see; see `sight.ts`. Reporting changes nothing in the run. */
   readonly reports: readonly Group[];
+  /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
+  readonly compares: boolean;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -135,6 +141,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     rent: 0,
     lens: null,
     catchRates: NONE,
+    perScenario: NONE,
     falsePositiveRate: 0,
     precision: 0,
     merges: false,
@@ -151,6 +158,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     alerts: false,
     responds: false,
     reports: [],
+    compares: false,
     ...spec,
   };
 }
@@ -194,7 +202,7 @@ export function checkRow(row: PartRow): void {
     bad('a part that takes work has a done port');
   }
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
-  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const)] as const) {
+  for (const [name, value] of [['false positive rate', row.falsePositiveRate], ['precision', row.precision], ...QUALITY.map(f => [`${f} catch rate`, row.catchRates[f]] as const), ...QUALITY.map(f => [`${f} gain per scenario`, row.perScenario[f]] as const)] as const) {
     if (!(value >= 0 && value <= 1)) bad(`${name} is between 0 and 1`);
   }
   for (const [stage, share] of Object.entries(row.cuts)) {
@@ -222,6 +230,19 @@ export function checkRow(row: PartRow): void {
     if (rounds.min !== ROUNDS.min || rounds.max !== ROUNDS.max || rounds.step !== ROUNDS.step) {
       bad(`${ROUNDS.name} runs from ${ROUNDS.min} to ${ROUNDS.max} in steps of ${ROUNDS.step}`);
     }
+  }
+  const scenarios = settings.get(SCENARIOS.name);
+  if (scenarios) {
+    if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${SCENARIOS.name} setting`);
+    if (protectedPaths) bad(`a gate with ${SCENARIOS.name} keeps its checks from the run and has no ${PROTECTED.name} setting`);
+    for (const key of ['min', 'max', 'step', 'value', 'act'] as const) {
+      if (scenarios[key] !== SCENARIOS[key]) bad(`${SCENARIOS.name} runs from ${SCENARIOS.min} to ${SCENARIOS.max} in steps of ${SCENARIOS.step}, raised by ${SCENARIOS.act}`);
+    }
+    for (const field of QUALITY) {
+      if (row.catchRates[field] + row.perScenario[field] * scenarios.max > 1) bad(`${field} catch rate stays at most 1 with every scenario written`);
+    }
+  } else if (QUALITY.some(field => row.perScenario[field] > 0)) {
+    bad(`a gain per scenario needs a ${SCENARIOS.name} setting`);
   }
   if (row.perCheck) {
     if (row.lens === null) bad('a part that runs permanent checks has a lens');
@@ -261,6 +282,21 @@ export function checkRow(row: PartRow): void {
     if (row.role !== 'sensor') bad('only a sensor reports a group');
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
+  }
+  const hold = row.ports.find(p => p.name === HOLD.name);
+  if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
+  if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);
+  if (row.compares) {
+    const ins = row.ports.filter(p => p.dir === 'in');
+    if (row.ports.length !== 2 || ins.length !== 1 || ins[0]!.carries !== 'signal' || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
+      bad('a part that compares has one signal input and one signal output');
+    }
+    for (const wanted of [LEVEL, TEST]) {
+      const own = settings.get(wanted.name);
+      if (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step) {
+        bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
+      }
+    }
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {

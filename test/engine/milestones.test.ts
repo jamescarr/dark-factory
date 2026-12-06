@@ -109,12 +109,13 @@ describe('a run on the empty layout', () => {
 describe('open', () => {
   test('unlocks every part at once, and says so once', () => {
     const run = new Run(RULES, 1);
-    expect(read(run)['parts unlocked']).toBe('4 of 21');
+    const shelf = [...RULES.parts.values()].filter(row => !row.scripted).length;
+    expect(read(run)['parts unlocked']).toBe(`4 of ${shelf}`);
     expect(read(run).milestones).toBe('none');
     expect(run.submit({ type: 'open' })).toBe(true);
     expect(run.submit({ type: 'open' })).toBe(true);
     expect(events(run, 'open')).toHaveLength(1);
-    expect(read(run)['parts unlocked']).toBe('21 of 21');
+    expect(read(run)['parts unlocked']).toBe(`${shelf} of ${shelf}`);
     expect(read(run).milestones).toBe('none');
     for (const row of RULES.parts.values()) if (!row.scripted) expect(run.submit(place(row.kind))).toBe(true);
   });

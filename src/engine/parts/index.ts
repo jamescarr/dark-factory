@@ -7,6 +7,7 @@ import { drop } from './drop';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
+import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
 import { merge } from './merge';
@@ -18,6 +19,7 @@ import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
 import { staging } from './staging';
+import { threshold } from './threshold';
 import { unitTests } from './unit-tests';
 import { workerCheap } from './worker-cheap';
 import { workerMid } from './worker-mid';
@@ -31,6 +33,7 @@ export const PARTS: readonly PartRow[] = [
   evaluator,
   featureFlags,
   fixture,
+  holdoutScenarios,
   integrationSuite,
   lint,
   merge,
@@ -42,6 +45,7 @@ export const PARTS: readonly PartRow[] = [
   review,
   rollback,
   staging,
+  threshold,
   unitTests,
   workerCheap,
   workerMid,

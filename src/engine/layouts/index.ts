@@ -4,6 +4,7 @@ import { deployEvery2Days } from './deploy-every-2-days';
 import { deployNightly } from './deploy-nightly';
 import { empty } from './empty';
 import { fanInTurn } from './fan-in-turn';
+import { freezeOnAlert } from './freeze-on-alert';
 import { gateOnce } from './gate-once';
 import { gateTwice } from './gate-twice';
 import { gateTwoLenses } from './gate-two-lenses';
@@ -13,6 +14,7 @@ import { livePostmortem } from './live-postmortem';
 import { liveResponder } from './live-responder';
 import { loop } from './loop';
 import { loopEvaluator } from './loop-evaluator';
+import { loopHoldout } from './loop-holdout';
 import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
 import { loopStrictSmallTanks } from './loop-strict-small-tanks';
@@ -32,6 +34,7 @@ export const LAYOUTS: readonly Layout[] = [
   deployNightly,
   empty,
   fanInTurn,
+  freezeOnAlert,
   gateOnce,
   gateTwice,
   gateTwoLenses,
@@ -41,6 +44,7 @@ export const LAYOUTS: readonly Layout[] = [
   liveResponder,
   loop,
   loopEvaluator,
+  loopHoldout,
   loopProtected,
   loopStrictLargeTanks,
   loopStrictSmallTanks,

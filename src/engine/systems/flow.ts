@@ -28,18 +28,21 @@
  *
  * Each tick runs in three passes over the stations in id order, so no item moves twice in a tick:
  * work finishes into the outputs, outputs push onto their wires by the output's rule, then parts
- * start new work. Taps read last and only report; they never touch an item.
+ * start new work. Taps read last and only report; they never touch an item. A part whose `hold`
+ * input reads 1 or more starts no new work (see `signal.ts`); what it has in work finishes.
  */
 import { flake, halted, takePlant } from '../effect';
-import { arrive, discard, copyItem, heldForPlayer, load, makeItem, startWork, type Outlet, type Station, type Wire } from '../factory';
+import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { ITEM_TYPES, QUALITY, defective, newChange, type Change, type ItemType, type NewItem, type Quality, type Release } from '../item';
+import { ratesOf, SCENARIOS } from '../holdout';
 import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
 import { ROUNDS } from '../rework';
 import { meets } from '../route';
+import { holding } from '../signal';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { emit, type World } from '../world';
@@ -59,6 +62,8 @@ interface Tally {
   gateCost: number;
   /** Changes merged, by a part or by hand. */
   merged: number;
+  /** Changes a gate that takes scenarios failed for a defect it caught, counted once per attempt. */
+  holdout: number;
   /** Times an unprotected gate let a change through because its run removed the check. */
   removed: number;
   /** Times a protected gate failed a change again because its run tried to remove the check. */
@@ -69,6 +74,8 @@ interface Tally {
   past: number;
   /** Looks made by gates that rework: one for each round of each change. */
   rounds: number;
+  /** Minutes parts were held by their `hold` input, summed over parts. */
+  held: number;
 }
 
 /**
@@ -127,12 +134,13 @@ function fail(world: World, id: number, station: Station, change: Change, tally:
   if (removing) tally.blocked += 1;
   const seen: Look = removing
     ? { fields: removing.fields, falsePositive: false }
-    : look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate + flaky, change, row.perCheck ? world.permanent : undefined);
+    : look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change, row.perCheck ? world.permanent : undefined);
   if (seen.fields.length === 0 && !seen.falsePositive) return false;
   if (seen.falsePositive && flaky > 0) world.outside.bounced += 1;
   const before = change.report?.attempt === change.attempt ? change.report : null;
   const named = noted(change, row.precision, seen, guard === undefined ? undefined : row.lens!);
   if (seen.fields.length > 0 && !before?.fields.length) tally.caught += 1;
+  if (seen.fields.length > 0 && row.settings.some(s => s.name === SCENARIOS.name)) tally.holdout += 1;
   if (seen.falsePositive && !before) tally.falsePositives += 1;
   const data: Record<string, number | string | boolean> = {
     op: 'caught',
@@ -160,7 +168,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
   const kept: Change[] = [];
   const failed = station.outlets.get('failed')!;
   for (const change of shipped.changes) {
-    const seen = look(world.seed, row.lens!, row.catchRates, row.falsePositiveRate + flaky, change);
+    const seen = look(world.seed, row.lens!, ratesOf(row, station.settings), row.falsePositiveRate + flaky, change);
     if (seen.fields.length === 0 && !seen.falsePositive) {
       kept.push(change);
       continue;
@@ -169,6 +177,7 @@ function inspect(world: World, id: number, station: Station, shipped: Release, t
     const named = noted(change, row.precision, seen);
     if (seen.fields.length > 0) tally.caught += 1;
     else tally.falsePositives += 1;
+    if (seen.fields.length > 0 && row.settings.some(s => s.name === SCENARIOS.name)) tally.holdout += 1;
     change.merged = false;
     world.items.set(change.id, change);
     failed.items.push(change.id);
@@ -332,7 +341,7 @@ function listen(world: World): void {
     const value = tap.on === 'part' ? load(world.stations.get(tap.target)!) : world.wires.get(tap.target)!.carried;
     if (value === tap.sent) continue;
     tap.sent = value;
-    world.stations.get(tap.to)!.signals.set(tap.toPort, value);
+    settle(world, tap.to, tap.toPort);
     emit(world, 'signal', { tap: tap.id, part: tap.to, port: tap.toPort, value });
   }
 }
@@ -409,7 +418,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0, rounds: 0 }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0 }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
@@ -426,7 +435,9 @@ export const flow: System<Tally> = {
     }
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
-      if (backedUp(station) || halted(world, station)) continue;
+      const held = holding(station);
+      if (held) tally.held += 1;
+      if (held || backedUp(station) || halted(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
     }
@@ -444,5 +455,7 @@ export const flow: System<Tally> = {
     { key: 'tokens burned by false positives', value: tally.burned },
     { key: 'defects past a permanent check', value: tally.past },
     { key: 'evaluator rounds', value: tally.rounds },
+    { key: 'caught by holdout', value: tally.holdout },
+    { key: 'minutes held', value: tally.held },
   ],
 };

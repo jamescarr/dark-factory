@@ -748,6 +748,14 @@ button[aria-pressed='true'] {
   cursor: move;
 }
 
+#board.placing,
+#board.placing.over-part,
+#board.placing.over-port,
+#board.placing.over-wire,
+#board.placing:active {
+  cursor: cell;
+}
+
 #board.over-port {
   cursor: crosshair;
 }

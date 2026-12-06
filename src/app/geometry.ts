@@ -73,35 +73,11 @@ export function partAt(parts: Iterable<{ id: number; x: number; y: number }>, p:
   return hit;
 }
 
-/** Room kept between parts placed one after another: wires and port names need it. */
-export const GAP = { x: 6 * CELL, y: CELL } as const;
-
-/** Rings of slots searched around the middle before placing on top of another part. */
-const RINGS = 8;
-
-/** 0, 1, -1, 2, -2 ... n: the nearest offsets first, right before left. */
-function offsets(n: number): number[] {
-  const out = [0];
-  for (let i = 1; i <= n; i++) out.push(i, -i);
-  return out;
-}
-
-/** The free grid slot nearest a world point, so parts placed one after another never stack. */
-export function freeSpot(parts: Iterable<{ x: number; y: number }>, centre: Point): Point {
-  const taken = [...parts];
-  const base = { x: snap(centre.x - PART.w / 2), y: snap(centre.y - PART.h / 2) };
-  const free = (p: Point) => taken.every(t => Math.abs(t.x - p.x) >= PART.w || Math.abs(t.y - p.y) >= PART.h);
-  for (let ring = 0; ring <= RINGS; ring++) {
-    const steps = offsets(ring);
-    for (const dy of steps) {
-      for (const dx of steps) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-        const spot = { x: base.x + dx * (PART.w + GAP.x), y: base.y + dy * (PART.h + GAP.y) };
-        if (free(spot)) return spot;
-      }
-    }
-  }
-  return base;
+/** The distance between two parts' bodies at `a` and `b`, in world pixels: zero when they touch or overlap. */
+export function bodyGap(a: Point, b: Point): number {
+  const dx = Math.max(0, a.x - (b.x + PART.w), b.x - (a.x + PART.w));
+  const dy = Math.max(0, a.y - (b.y + PART.h), b.y - (a.y + PART.h));
+  return Math.hypot(dx, dy);
 }
 
 /** The view moved by the least amount that brings `rect` inside the canvas, clear of `cover` and `margin` screen pixels from every edge. */
