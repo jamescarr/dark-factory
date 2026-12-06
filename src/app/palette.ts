@@ -6,7 +6,9 @@
  * with one line saying what unlocks it and cannot be picked up; once unlocked it is marked new
  * until it is first picked up. A sensor's entry has one more line saying what the sensor reveals.
  * A button picks its part up: a click or Enter holds it for the board to place, and a mouse drag
- * off the button carries it to the board in one gesture.
+ * off the button carries it to the board in one gesture. With the keyboard the entries are one
+ * stop in the Tab order: the arrow keys, Home and End move between them (Up from the first goes
+ * back to the filter), and Enter in the filter picks up the first part it keeps that is unlocked.
  */
 import type { PartRow, Role } from '../engine/part';
 import type { Grip } from './board';
@@ -77,6 +79,8 @@ export class Palette {
   private readonly taken: Set<string>;
   /** A drag that ends back on its button still ends in a click on it: that click is not a pick up. */
   private dragged = false;
+  /** The entry button that is the shelf's one stop in the Tab order: the one last focused while it is shown, else the first shown. */
+  private active: HTMLButtonElement | null = null;
   private shown = '';
 
   /** `rows` are the parts on offer; a scripted row is for headless layouts and is never listed. `taken` are the kinds already picked up. */
@@ -98,6 +102,18 @@ export class Palette {
     this.filter.setAttribute('aria-keyshortcuts', '/');
     this.filter.addEventListener('input', () => this.render());
     this.filter.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && this.query() !== '') {
+        e.preventDefault();
+        const first = this.groups.flatMap(group => group.entries).find(entry => !entry.item.hidden && entry.standing !== 'locked');
+        if (first) this.choose(first, 'key');
+        else this.host.say('No part that matches can be picked up.');
+        return;
+      }
+      if (e.key === 'ArrowDown' && !e.shiftKey) {
+        e.preventDefault();
+        this.buttons()[0]?.focus();
+        return;
+      }
       if (e.key !== 'Escape' || this.filter.value === '') return;
       // The first Escape clears the filter; one more goes on to close a drawer.
       e.preventDefault();
@@ -124,6 +140,7 @@ export class Palette {
         if (section.open) this.folded.delete(role);
         else this.folded.add(role);
       });
+      section.addEventListener('toggle', () => this.roving());
       const group: Group = { role, section, entries: rowsOf.map(row => this.entry(row)) };
       for (const entry of group.entries) list.append(entry.item);
       this.groups.push(group);
@@ -160,12 +177,31 @@ export class Palette {
       group.section.open = query !== '' || !this.folded.has(group.role);
       found += here;
     }
+    this.roving();
     this.count.hidden = query === '';
     this.count.textContent = found === 0 ? 'No part matches.' : `${found} ${found === 1 ? 'part matches' : 'parts match'}.`;
   }
 
   private query(): string {
     return this.filter.value.trim();
+  }
+
+  /** The entry buttons a player can reach now: not filtered out and not in a folded group. */
+  private buttons(): HTMLButtonElement[] {
+    return this.groups.filter(group => group.section.open && !group.section.hidden).flatMap(group => group.entries.filter(entry => !entry.item.hidden).map(entry => entry.button));
+  }
+
+  /** Makes one shown entry the shelf's stop in the Tab order: the one last focused while it is shown, else the first. */
+  private roving(): void {
+    const shown = this.buttons();
+    this.active = this.active && shown.includes(this.active) ? this.active : (shown[0] ?? null);
+    for (const group of this.groups) for (const entry of group.entries) entry.button.tabIndex = entry.button === this.active ? 0 : -1;
+  }
+
+  /** The button that takes the focus when the shelf is entered by its key, or null with nothing to pick. */
+  stop(): HTMLButtonElement | null {
+    this.roving();
+    return this.active;
   }
 
   private paint(entry: Entry, now: Standing): void {
@@ -205,7 +241,20 @@ export class Palette {
     }
     button.setAttribute('aria-describedby', described.join(' '));
     const entry: Entry = { row, item, button, mark, line, meta, standing: 'ready' };
-    button.addEventListener('keydown', () => (this.dragged = false));
+    button.addEventListener('focus', () => {
+      this.active = button;
+      this.roving();
+    });
+    button.addEventListener('keydown', e => {
+      this.dragged = false;
+      if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+      const list = this.buttons();
+      const at = list.indexOf(button);
+      const to = e.key === 'ArrowDown' ? list[at + 1] : e.key === 'ArrowUp' ? (at === 0 ? this.filter : list[at - 1]) : e.key === 'Home' ? list[0] : e.key === 'End' ? list[list.length - 1] : undefined;
+      if (!to) return;
+      e.preventDefault();
+      to.focus();
+    });
     button.addEventListener('click', e => {
       if (this.dragged) this.dragged = false;
       else this.choose(entry, e.detail === 0 ? 'key' : 'click');

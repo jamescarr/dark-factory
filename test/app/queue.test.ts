@@ -16,8 +16,10 @@ describe('the words of the queue', () => {
     expect(verbOrder(['merge', 'deploy'])).toEqual(['merge', 'deploy']);
   });
 
-  test('a button carries one verb in sentence case', () => {
-    expect(verbOrder([...RULES.acts.keys()]).map(verb)).toEqual(['Prompt', 'Deploy', 'Improve', 'Merge', 'Move', 'Re-prompt', 'Read', 'Respond', 'Write', 'Write']);
+  test('a button carries one verb in sentence case, and the whole act name when two acts share their first word', () => {
+    const names = verbOrder([...RULES.acts.keys()]);
+    expect(names.map(act => verb(act, names))).toEqual(['Prompt', 'Deploy', 'Improve', 'Merge', 'Move', 'Re-prompt', 'Read', 'Respond', 'Write scenario', 'Write ticket']);
+    expect(new Set(names.map(act => verb(act, names))).size).toBe(names.length);
   });
 
   test('a row says what waits, in what state, and where', () => {

@@ -124,8 +124,9 @@ export class QueuePanel {
     const buttons = element('div', undefined, 'verbs');
     buttons.setAttribute('role', 'group');
     buttons.setAttribute('aria-label', 'Acts');
-    for (const act of verbOrder(host.names())) {
-      const button = element('button', verb(act));
+    const names = verbOrder(host.names());
+    for (const act of names) {
+      const button = element('button', verb(act, names));
       button.type = 'button';
       button.id = `${root.id}-act-${act.replace(/ /g, '-')}`;
       button.setAttribute('aria-disabled', 'true');
