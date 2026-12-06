@@ -66,7 +66,8 @@ export interface Station {
   readonly row: PartRow;
   readonly settings: Record<string, number>;
   readonly queues: Map<string, Queue>;
-  readonly work: { readonly item: number; until: number; readonly effort: number; readonly clarity: number }[];
+  /** `round` counts from 1: the look a gate that reworks is on for the item. */
+  readonly work: { readonly item: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -75,6 +76,8 @@ export interface Station {
   received: number;
   /** The last reading a tap sent to each signal input port. */
   readonly signals: Map<string, number>;
+  /** The round a gate that reworks starts next for an item it failed and has rounds left for, by item id. */
+  readonly rounds: Map<number, number>;
 }
 
 export function newStation(row: PartRow, t: number): Station {
@@ -94,6 +97,7 @@ export function newStation(row: PartRow, t: number): Station {
     last: t,
     received: 0,
     signals: new Map(),
+    rounds: new Map(),
   };
 }
 
@@ -315,7 +319,7 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
   const { minutes, tokens } = terms(row, effort, world.permanent.size);
-  station.work.push({ item, until: world.t + minutes, effort, clarity });
+  station.work.push({ item, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1 });
   emit(world, 'item', { op: 'started', id: item, part: id });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
   return tokens;

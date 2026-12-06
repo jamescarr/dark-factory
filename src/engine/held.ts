@@ -1,7 +1,7 @@
 /**
  * What the player holds, and what a hand can do with it. An item is held when it is on the desk or
  * at an output port nothing is wired to; only a held item can be the subject of an act. Nothing
- * here knows a part's kind: a worker is any part whose row has a model.
+ * here knows a part's kind: a worker is any part whose row says it is one.
  */
 import { halted } from './effect';
 import { startWork } from './factory';
@@ -48,12 +48,12 @@ export function take(world: World, id: number): void {
   line.splice(line.indexOf(id), 1);
 }
 
-/** Why `args.part` names no part that can start work on `type` now: it needs a model that takes `type`, a free place and a provider that is up. */
+/** Why `args.part` names no part that can start work on `type` now: it needs to be a worker that takes `type`, a free place and a provider that is up. */
 export function workerRefusal(world: World, args: ActArgs, type: ItemType): Reason | null {
   if (typeof args.part !== 'number') return REASONS.noPartNamed;
   const station = world.stations.get(args.part);
   if (!station) return REASONS.noSuchPart;
-  if (!station.row.model) return REASONS.notAWorker;
+  if (station.row.role !== 'worker') return REASONS.notAWorker;
   if (!station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noSuchWork;
   if (station.work.length >= station.row.capacity) return REASONS.workerBusy;
   return halted(world, station) ? REASONS.providerOut : null;
@@ -67,7 +67,7 @@ export function findWorker(world: World, type: ItemType): number | null {
 
 /** Why no part at all can start work on `type` now. Only asked when `findWorker` finds none. */
 export function noWorkerReason(world: World, type: ItemType): Reason {
-  for (const station of world.stations.values()) if (station.row.model && station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noFreeWorker;
+  for (const station of world.stations.values()) if (station.row.role === 'worker' && station.row.ports.some(p => p.dir === 'in' && p.carries === type)) return REASONS.noFreeWorker;
   return REASONS.noWorkerPlaced;
 }
 

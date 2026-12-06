@@ -4,6 +4,7 @@ import { analytics } from './analytics';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { drop } from './drop';
+import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
 import { integrationSuite } from './integration-suite';
@@ -27,6 +28,7 @@ export const PARTS: readonly PartRow[] = [
   costMeter,
   deploy,
   drop,
+  evaluator,
   featureFlags,
   fixture,
   integrationSuite,
