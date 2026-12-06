@@ -118,7 +118,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a ticket carries `size`: small, medium or large, set when it is written (small unless the act names another). `codebase size` grows with every merged change, by its ticket's size. A run's context is a function of codebase size; its tokens and minutes grow with context, and its quality falls once context passes the worker row's `context` ceiling. Reading `codebase size` in the `delivery` group. Summary line: `tokens per run by month:`.
   *Done when:* the same loop costs more for each run in its second month than in its first.
   *Proof:* `bun run play --layout loop --days 60 --seed 1` → `tokens per run by month:` with two numbers, the second larger.
-- [ ] **T2 — Debt, and the doc gardener** (after: 14, 15)
+- [x] **T2 — Debt, and the doc gardener** (after: 14, 15)
   *Change:* each merged maintainability defect adds `debt`; debt multiplies the hidden-defect rate and the tokens of every run. A shipped debt ticket pays some down. New row `doc gardener` (worker with a model, fires on its `every` setting, takes no ticket): each pass emits one small change that, once merged, pays a little debt down; the change goes through the gates like any other. Layout `loop-gardened`. Reading `debt` in the `delivery` group.
   *Done when:* over 90 days `loop-gardened` ends with less debt and cheaper runs than `loop`.
   *Proof:* `bun run play --layout loop-gardened --days 90 --seed 1` prints a smaller `debt:` than `--layout loop`.
