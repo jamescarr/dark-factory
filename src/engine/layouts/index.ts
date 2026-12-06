@@ -13,6 +13,7 @@ import { liveOutage } from './live-outage';
 import { livePostmortem } from './live-postmortem';
 import { liveResponder } from './live-responder';
 import { loop } from './loop';
+import { loopEvaluator } from './loop-evaluator';
 import { loopHoldout } from './loop-holdout';
 import { loopProtected } from './loop-protected';
 import { loopStrictLargeTanks } from './loop-strict-large-tanks';
@@ -42,6 +43,7 @@ export const LAYOUTS: readonly Layout[] = [
   livePostmortem,
   liveResponder,
   loop,
+  loopEvaluator,
   loopHoldout,
   loopProtected,
   loopStrictLargeTanks,
