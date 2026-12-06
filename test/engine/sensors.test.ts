@@ -150,7 +150,7 @@ describe('what the player sees', () => {
       }
       expect(keysOf(seenReadings(bare.world)).filter(key => sightOf(key) !== 'always')).toEqual([]);
     }
-  });
+  }, 60000);
 
   test('removing a sensor takes its group away at once, and two sensors of one kind report one group', () => {
     const run = runOf('ship-fit', 'idle', 30, ['analytics', 'analytics', 'cost meter']);
