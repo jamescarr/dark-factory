@@ -2,6 +2,7 @@
 import type { Act } from '../act';
 import { addIdea } from './add-idea';
 import { deploy } from './deploy';
+import { dropRequest } from './drop-request';
 import { improveTemplate } from './improve-template';
 import { merge } from './merge';
 import { moveItem } from './move-item';
@@ -16,6 +17,7 @@ import { writeTicket } from './write-ticket';
 export const ACTS: readonly Act[] = [
   addIdea,
   deploy,
+  dropRequest,
   improveTemplate,
   merge,
   moveItem,

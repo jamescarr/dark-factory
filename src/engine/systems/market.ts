@@ -227,7 +227,10 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
           state.heard.push({ day: dayOf(event.t), value: event.data.value as number });
           return;
         case 'request':
-          if (event.data.op === 'arrived') state.worth.asked.set(event.data.id as number, event.data.value as number);
+          if (event.data.op === 'arrived') {
+            const { id, value, kind, source, wanted, day } = event.data;
+            state.worth.asked.set(id as number, { value: value as number, kind: kind as string, source: source as string, wanted: wanted as number, arrived: day as number });
+          }
           return;
         case 'deploy': {
           if (event.data.op !== 'live') return;
@@ -238,8 +241,9 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
             if (state.shipped.has(change.id)) continue;
             state.shipped.add(change.id);
             // A change keeps the number of the request it was built from, so the request's worth is found by it.
-            const value = state.worth.asked.get(change.id);
-            if (value !== undefined) state.worth.built.push({ id: change.id, value, sensed: 0, revealed: null });
+            const asked = state.worth.asked.get(change.id);
+            const value = asked?.value;
+            if (asked) state.worth.built.push({ id: change.id, value: asked.value, of: asked, sensed: 0, revealed: null });
             state.liveSince.set(change.id, dayOf(event.t));
             state.features.push({
               id: change.id,

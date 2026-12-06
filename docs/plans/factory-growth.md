@@ -56,7 +56,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `src/app/`: one line in the top bar tells what the outside world did, newest first, in the third person and plain ("A provider is down.", "Traffic tripled."), with a News tab in the right rail that keeps the last thirty. An event that opens an incident links to it. Nothing here needs a sensor: outside events are announced when they land.
   *Done when:* on `?layout=live&seed=1` every event the `outside events:` summary line names appears in the News tab on its day.
   *Proof:* PR body shows the line and the tab at 1440 px and 390 px and lists every string.
-- [ ] **UB — The backlog** (after: 1, 8, 9)
+- [x] **UB — The backlog** (after: 1, 8, 9)
   *Change:* a Backlog tab in the right rail: each request with the icon of its source, its kind, how much users seem to want it and how long it has waited. Verbs on a request: Write ticket, Refine, Drop. A request on a belt is a circle. The true value shows only where `analytics` has revealed it.
   *Done when:* a player turns a collected request into a ticket and ships it with the UI alone, and no hidden field of a request appears anywhere.
   *Proof:* PR body shows the tab with requests from two sources, and the same request before and after analytics reveals its value.

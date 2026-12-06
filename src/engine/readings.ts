@@ -335,6 +335,29 @@ export function revealedValues(world: World): RevealedValue[] {
   return out;
 }
 
+/** A feature the player shipped from a request: what the request looked like when it arrived, and what it was truly worth only where a sensor has revealed that. */
+export interface BuiltRequest {
+  /** The request, and the ticket and change made from it, share this number. */
+  readonly id: number;
+  readonly kind: string;
+  /** `hand` for the player's own idea, else the kind of part that collected it. */
+  readonly source: string;
+  /** How much users seemed to want it when it arrived, in [0, 1]. */
+  readonly wanted: number;
+  /** The day it arrived. */
+  readonly arrived: number;
+  /** The true value as `revealedValues` gives it; null while it is not revealed, and while no sensor that reports the market is placed. */
+  readonly value: number | null;
+}
+
+/** The features built from requests, in the order they shipped, each with its value when a sensor has revealed it and none otherwise. */
+export function builtRequests(world: World): BuiltRequest[] {
+  const worth = worthState(world);
+  if (!worth) return [];
+  const values = new Map(revealedValues(world).map(r => [r.id, r.value]));
+  return worth.built.map(({ id, of }) => ({ id, kind: of.kind, source: of.source, wanted: of.wanted, arrived: of.arrived, value: values.get(id) ?? null }));
+}
+
 /** Tokens in a tank, and what it holds when full. */
 export interface TankReading {
   readonly level: number;
