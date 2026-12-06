@@ -1,5 +1,6 @@
 /** Part rows, one line per entry, sorted by kind. */
 import type { PartRow } from '../part';
+import { advisor } from './advisor';
 import { analytics } from './analytics';
 import { autoscaler } from './autoscaler';
 import { changeRouter } from './change-router';
@@ -38,6 +39,7 @@ import { workerMid } from './worker-mid';
 import { workerTop } from './worker-top';
 
 export const PARTS: readonly PartRow[] = [
+  advisor,
   analytics,
   autoscaler,
   changeRouter,
