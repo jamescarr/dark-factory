@@ -11,10 +11,15 @@
  * grows with what that value lacks. So an outage costs nothing on the day and a great deal weeks
  * later, and the subscribers are slow to return because reputation is.
  *
+ * A segment with an SLA is promised uptime. The market sums the outage minutes of each month, as
+ * `outage` reads them from the truth, and when the month's bill goes out a minute past the SLA
+ * refunds a share of one month's bill to each of the segment's subscribers, as a `penalty` cost.
+ *
  * Placeholder numbers until the balance bullet. Money is in dollars.
  */
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { defectsOf, fitOf, checkSegment, type Feature, type SegmentRow } from '../market';
+import { outage } from '../incident';
 import { cost, revenue } from '../money';
 import { SEGMENTS } from '../segments';
 import type { System } from '../system';
@@ -84,6 +89,10 @@ interface Market {
   felt: number;
   /** Subscribers at the end of each whole month so far. */
   readonly months: number[];
+  /** Outage minutes so far this month. */
+  down: number;
+  /** Dollars paid out in SLA penalties. */
+  penalties: number;
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -100,6 +109,10 @@ function tuningOf(rows: readonly SegmentRow[], numbers: MarketTuning): Record<st
     for (const n of row.needs) {
       flat[`${row.name}.need.${n.need}.value`] = n.value;
       flat[`${row.name}.need.${n.need}.minimum`] = n.minimum ? 1 : 0;
+    }
+    if (row.sla) {
+      flat[`${row.name}.sla.minutes`] = row.sla.minutes;
+      flat[`${row.name}.sla.refundPerMinute`] = row.sla.refundPerMinute;
     }
   }
   return flat;
@@ -132,6 +145,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       next: 0,
       felt: 1,
       months: [],
+      down: 0,
+      penalties: 0,
     }),
     on(world, state, event) {
       switch (event.kind) {
@@ -160,10 +175,21 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
     },
     tick(world, state) {
       const last = (world.t + 1) % MONTH_MINUTES === 0;
+      state.down += outage(world);
       if (last) {
         const amount = subscribers(state) * world.price;
         if (amount > 0) revenue(world, amount, 'subscriptions');
         state.months.push(subscribers(state));
+        rows.forEach((row, i) => {
+          const past = row.sla ? state.down - row.sla.minutes : 0;
+          const count = whole(state.stocks[i]!.paying);
+          if (!(past > 0) || count === 0) return;
+          const penalty = count * world.price * Math.min(1, past * row.sla!.refundPerMinute);
+          if (!(penalty > 0)) return;
+          state.penalties += penalty;
+          cost(world, 'penalty', penalty, row.name);
+        });
+        state.down = 0;
       }
       if (minuteOfDay(world.t) !== 0 || state.features.length === 0) return;
 
@@ -215,6 +241,8 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'active', value: total(state, 'active') },
       { key: 'subscribers', value: subscribers(state) },
       { key: 'churned', value: whole(state.churned) },
+      { key: 'subscribers by segment', value: rows.map((row, i) => `${row.name} ${whole(state.stocks[i]!.paying)}`).join(', ') },
+      { key: 'penalties', value: Math.round(state.penalties) },
       { key: 'subscribers by month', value: state.months.length === 0 ? 'none' : state.months.join(', ') },
     ],
   };

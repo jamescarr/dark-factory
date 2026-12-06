@@ -21,6 +21,18 @@ export interface SegmentNeed {
   readonly minimum: boolean;
 }
 
+/**
+ * What a segment is promised. Outage minutes in a month past `minutes` bill a penalty to cash: each
+ * minute past it refunds `refundPerMinute` of one month's bill to every subscriber of the segment,
+ * up to the whole bill.
+ */
+export interface Sla {
+  /** Outage minutes a month that the segment accepts. */
+  readonly minutes: number;
+  /** The share of a month's bill refunded for each outage minute past `minutes`, in (0, 1]. */
+  readonly refundPerMinute: number;
+}
+
 export interface SegmentRow {
   readonly name: string;
   /** People in the segment. Growth stops here. */
@@ -30,6 +42,8 @@ export interface SegmentRow {
   readonly price: number;
   /** How many defects it forgives, in [0, 1]. */
   readonly patience: number;
+  /** A promise of uptime; a segment without one forgives any outage. */
+  readonly sla?: Sla;
 }
 
 export interface Feature {
@@ -53,6 +67,10 @@ export function checkSegment(row: SegmentRow): void {
   if (!Number.isInteger(row.size) || row.size < 0) bad('size is a whole number of at least 0');
   if (!(row.price > 0) || !Number.isFinite(row.price)) bad('price is above 0');
   if (!(row.patience >= 0 && row.patience <= 1)) bad('patience is in 0 to 1');
+  if (row.sla !== undefined) {
+    if (!(row.sla.minutes >= 0) || !Number.isFinite(row.sla.minutes)) bad('sla minutes is a number of at least 0');
+    if (!(row.sla.refundPerMinute > 0 && row.sla.refundPerMinute <= 1)) bad('sla refund per minute is above 0 and at most 1');
+  }
   const seen = new Set<number>();
   for (const { need, value } of row.needs) {
     if (!Number.isInteger(need) || need < 0 || need >= NEEDS) bad(`need ${need} is a whole number from 0 to ${NEEDS - 1}`);

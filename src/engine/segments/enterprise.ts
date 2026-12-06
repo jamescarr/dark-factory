@@ -11,4 +11,6 @@ export const enterprise: SegmentRow = {
   ],
   price: 500,
   patience: 0.1,
+  // 99.9% of a 30-day month; past it a minute refunds a hundredth of a month's bill.
+  sla: { minutes: 43, refundPerMinute: 0.01 },
 };
