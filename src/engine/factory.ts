@@ -36,7 +36,7 @@ export interface Wire {
 /**
  * Reads a part or a work wire and sends what it reads to a signal input port, whenever the reading
  * changes. It never touches an item, a queue or a wire's flow. A part reads as the items it holds
- * (queued, in work and waiting at its outputs); a wire reads as the items that have gone down it.
+ * (queued, in work and waiting at its outputs), and a part that serves as the users it carries now; a wire reads as the items that have gone down it.
  */
 export interface Tap {
   readonly id: number;

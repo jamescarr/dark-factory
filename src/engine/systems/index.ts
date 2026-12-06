@@ -6,6 +6,7 @@ import { deploy } from './deploy';
 import { dora } from './dora';
 import { flow } from './flow';
 import { funding } from './funding';
+import { headroom } from './headroom';
 import { incidents } from './incidents';
 import { lead } from './lead';
 import { ledger } from './ledger';
@@ -30,6 +31,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   dora,
   flow,
   funding,
+  headroom,
   incidents,
   lead,
   ledger,
