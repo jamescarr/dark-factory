@@ -4,6 +4,8 @@ import { partRow, passPorts } from '../part';
 export const merge = partRow({
   kind: 'merge',
   role: 'gate',
+  icon: 'merge',
+  says: 'Merges the changes that reach it.',
   ports: passPorts('change', 4, false),
   capacity: 1,
   time: 2,

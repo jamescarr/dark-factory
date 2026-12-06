@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const drop = partRow({
   kind: 'drop',
   role: 'gate',
+  icon: 'drop',
+  says: 'Takes work off the board for good.',
   ports: [{ name: 'in', dir: 'in', carries: 'change', queue: 4 }],
   capacity: 4,
   time: 1,

@@ -4,6 +4,8 @@ import { partRow } from '../part';
 export const rollback = partRow({
   kind: 'rollback',
   role: 'controller',
+  icon: 'rollback',
+  says: 'Puts the last release back, cutting mitigation time.',
   rent: 30,
   cuts: { mitigate: 0.25 },
 });
