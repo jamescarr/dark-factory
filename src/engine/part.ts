@@ -18,6 +18,7 @@ import { GROUPS, signalReading, type Group } from './sight';
 import { DEPTH, EFFORT } from './roll';
 import { VERSION } from './versions';
 import { FLOOR } from './tank';
+import { ASK_BELOW, WAIT } from './questions';
 import { BACKLOG_ACCESS, ORDER, TAKES, TOOLS } from './tracker';
 import { TEMPLATE } from './trigger';
 
@@ -221,6 +222,11 @@ export interface PartRow {
    * the access its `access` setting names; see `tracker.ts`.
    */
   readonly connects: boolean;
+  /**
+   * Lets the workers whose `tools` input it is wired to ask a collected request's sender, rather than
+   * the player, the questions they post; see `questions.ts`.
+   */
+  readonly chats: boolean;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -281,6 +287,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     measures: null,
     screens: null,
     connects: false,
+    chats: false,
     ...spec,
   };
 }
@@ -583,11 +590,11 @@ export function checkRow(row: PartRow): void {
   if (tools && !['ticket', 'request'].every(type => row.ports.some(p => p.dir === 'in' && p.carries === type))) {
     bad(`a part with a ${TOOLS.name} input takes tickets and requests`);
   }
-  for (const wanted of [TAKES, ORDER]) {
+  for (const wanted of [TAKES, ORDER, ASK_BELOW, WAIT]) {
     const own = settings.get(wanted.name);
     if (!tools && own) bad(`only a part with a ${TOOLS.name} input has a ${wanted.name} setting`);
-    if (tools && (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step || own.options?.join() !== wanted.options!.join())) {
-      bad(`a part with a ${TOOLS.name} input has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}, picking one of ${wanted.options!.join(', ')}`);
+    if (tools && (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step || own.options?.join() !== wanted.options?.join())) {
+      bad(`a part with a ${TOOLS.name} input has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}${wanted.options ? `, picking one of ${wanted.options.join(', ')}` : ''}`);
     }
   }
   const backlogAccess = settings.get(BACKLOG_ACCESS.name);
@@ -599,6 +606,9 @@ export function checkRow(row: PartRow): void {
     if (!backlogAccess || backlogAccess.min !== BACKLOG_ACCESS.min || backlogAccess.max !== BACKLOG_ACCESS.max || backlogAccess.step !== BACKLOG_ACCESS.step || backlogAccess.options?.join() !== BACKLOG_ACCESS.options!.join()) {
       bad(`a part that connects has an ${BACKLOG_ACCESS.name} setting from ${BACKLOG_ACCESS.min} to ${BACKLOG_ACCESS.max} in steps of ${BACKLOG_ACCESS.step}, picking one of ${BACKLOG_ACCESS.options!.join(', ')}`);
     }
+  }
+  if (row.chats && (row.connects || row.role !== 'controller' || row.ports.length !== 1 || outs.get(TOOLS.name)?.carries !== 'signal')) {
+    bad(`a part that chats is a controller with one signal output, ${TOOLS.name}, and does not connect`);
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {

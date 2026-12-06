@@ -3,6 +3,7 @@ import { partRow } from '../part';
 import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
 import { TANK } from '../tank';
+import { ASK_BELOW, WAIT } from '../questions';
 import { ORDER, TAKES, TOOLS } from '../tracker';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { VERSION } from '../versions';
@@ -27,5 +28,5 @@ export const workerCheap = partRow({
   time: 30,
   cost: 1,
   model: { tier: 'cheap', reach: 0.3, provider: 'north', context: 150 },
-  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TAKES, ORDER, { ...TANK, value: 10 }],
+  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TAKES, ORDER, ASK_BELOW, WAIT, { ...TANK, value: 10 }],
 });
