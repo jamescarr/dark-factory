@@ -105,7 +105,7 @@ export class NewsPanel {
       row.label = label;
       row.button.textContent = label;
       row.button.setAttribute('aria-disabled', String(!open));
-      row.button.title = open ? `Show incident ${note.incident} in Production` : `Incident ${note.incident} is closed`;
+      row.button.title = open ? `Incident ${note.incident} is open` : `Incident ${note.incident} is closed`;
     }
     const order = this.kept.map(n => n.incident).join(',');
     if (order === this.order) return;
