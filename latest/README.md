@@ -1,6 +1,6 @@
 # Latest playtest
 
-Recorded 2026-12-06 after 42 of 42 plan bullets merged, at commit `ec95de1e` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
+Recorded 2026-12-06 after 5 of 33 plan bullets merged, at commit `c93a1884` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
 
 ## 1440 px wide
 
@@ -8,14 +8,10 @@ Recorded 2026-12-06 after 42 of 42 plan bullets merged, at commit `ec95de1e` of 
 
 ![opening](all/01-opening-1440.png)
 
-### worker placed
+### first part
 
-![worker placed](all/02-worker-placed-1440.png)
+![first part](all/02-first-part-1440.png)
 
-### production placed
+### merged
 
-![production placed](all/03-production-placed-1440.png)
-
-### money incident
-
-![money incident](all/04-money-incident-1440.png)
+![merged](all/03-merged-1440.png)
