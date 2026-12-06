@@ -317,7 +317,8 @@ export interface RevealedValue {
 /**
  * The features built from requests whose true value is now a reading, in the order they shipped. A
  * value is revealed once a sensor that reports the market has been placed for the days the market
- * system says since the feature shipped; it is shown only while such a sensor is placed, as rough
+ * system says, in a row, since the feature shipped. Those days stand in for the sensor's lag: once
+ * revealed, a value shows at once. It is shown only while such a sensor is placed, as rough
  * as the best one is. Empty with no sensor, and for a feature whose days have not passed. A world
  * whose rules have no `sensors` system shows the truth.
  */

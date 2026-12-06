@@ -2,7 +2,7 @@
  * What requests are truly worth, as the market keeps it. A feature built from a request carries
  * the request's true value into the market (see `Feature.value` in `market.ts`). That value is
  * hidden truth. It becomes a reading in the `market` group once a sensor that reports the market
- * has been placed for a set number of days after the feature shipped; until then, and without
+ * has been placed for a set number of days in a row after the feature shipped; until then, and without
  * such a sensor, the only sign of it is what users seemed to want when the request arrived.
  */
 import type { World } from './world';
@@ -13,7 +13,7 @@ export interface Built {
   readonly id: number;
   /** What the request was truly worth, in (0, 1]. */
   readonly value: number;
-  /** Days a sensor that reports the market has been placed since the feature shipped. */
+  /** Days in a row a sensor that reports the market has been placed since the feature shipped. */
   sensed: number;
   /** The minute the value became a reading; null while it is still hidden. */
   revealed: number | null;

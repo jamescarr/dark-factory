@@ -9,7 +9,7 @@
  * A feature built from a request carries the request's true value: it scales how well the feature
  * answers its need (see `Feature.value`). The system hears each request arrive and keeps what it is
  * worth. The value of a feature that shipped becomes a reading in the `market` group once a sensor
- * that reports the market has been placed for `revealDays` days since it shipped (see `worth.ts`).
+ * that reports the market has been placed for `revealDays` days in a row since it shipped (see `worth.ts`).
  *
  * Retention follows reputation after a lag. The market hears each `reputation` event and keeps
  * its newest value that is at least `reputationLagDays` old; the subscribers leave at a rate that
@@ -193,10 +193,12 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       if (minuteOfDay(world.t) !== 0 || state.features.length === 0) return;
 
       const day = dayOf(world.t);
-      if (state.worth.built.length > 0 && sensing(world).has('market')) {
+      if (state.worth.built.length > 0) {
+        // A day with no sensor that reports the market starts the count again.
+        const sensed = sensing(world).has('market');
         for (const built of state.worth.built) {
           if (built.revealed !== null) continue;
-          built.sensed += 1;
+          built.sensed = sensed ? built.sensed + 1 : 0;
           if (built.sensed >= tuning.revealDays) {
             built.revealed = world.t;
             emit(world, 'market', { op: 'revealed', id: built.id, value: built.value });
