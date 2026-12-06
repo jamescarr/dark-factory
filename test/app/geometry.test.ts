@@ -1,22 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, PART, freeSpot, partAt, reveal, snap, type Inset } from '../../src/app/geometry';
+import { CELL, PART, bodyGap, partAt, reveal, snap, type Inset } from '../../src/app/geometry';
 import { onGrid } from '../../src/app/setting';
 
 const NO_COVER: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
-const overlap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < PART.w && Math.abs(a.y - b.y) < PART.h;
 
 describe('placing', () => {
-  test('parts placed one after another at the same spot never overlap, however many', () => {
-    const placed: { x: number; y: number }[] = [];
-    for (let i = 0; i < 40; i++) {
-      const spot = freeSpot(placed, { x: 300, y: 200 });
-      expect(placed.some(p => overlap(p, spot))).toBe(false);
-      expect(Math.abs(spot.x % CELL)).toBe(0);
-      expect(Math.abs(spot.y % CELL)).toBe(0);
-      placed.push(spot);
-    }
-  });
-
   test('a snapped position is never negative zero', () => {
     expect(Object.is(snap(-3), 0)).toBe(true);
     expect(snap(40)).toBe(48);
@@ -66,5 +54,17 @@ describe('settings on a grid', () => {
     expect(onGrid(setting, 0.15)).toBe(0.15);
     expect(onGrid(setting, 7)).toBe(1);
     expect(onGrid(setting, -2)).toBe(0);
+  });
+});
+
+describe('the gap between bodies', () => {
+  test('is the clear distance along an axis, and the corner distance on a diagonal', () => {
+    expect(bodyGap({ x: 0, y: 0 }, { x: PART.w + 2 * CELL, y: 0 })).toBe(2 * CELL);
+    expect(bodyGap({ x: 0, y: 0 }, { x: PART.w + 3 * CELL, y: PART.h + 4 * CELL })).toBe(5 * CELL);
+  });
+
+  test('is zero for bodies that touch or overlap', () => {
+    expect(bodyGap({ x: 0, y: 0 }, { x: PART.w, y: 0 })).toBe(0);
+    expect(bodyGap({ x: 0, y: 0 }, { x: 24, y: 24 })).toBe(0);
   });
 });

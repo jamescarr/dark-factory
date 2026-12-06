@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { partName, reachable, type PortEnd, type WireInfo } from '../../src/app/wiring';
+import { hookup, partName, reachable, type PortEnd, type WireInfo } from '../../src/app/wiring';
+import { CELL, PART } from '../../src/app/geometry';
 import { partRow, passPorts } from '../../src/engine/part';
 
 const gate = partRow({ kind: 'gate', role: 'gate', ports: passPorts('change', 4, true) });
@@ -49,5 +50,53 @@ describe('what a port may join', () => {
 
   test('a part is named by its kind and number', () => {
     expect(partName('unit tests', 4)).toBe('unit tests 4');
+  });
+});
+
+describe('where a part being placed wires itself', () => {
+  const worker = partRow({
+    kind: 'worker',
+    role: 'worker',
+    ports: [
+      { name: 'tickets', dir: 'in', carries: 'ticket', queue: 2 },
+      { name: 'done', dir: 'out', carries: 'change' },
+      { name: 'gave up', dir: 'out', carries: 'change' },
+    ],
+  });
+  const ship = partRow({ kind: 'ship', role: 'gate', ports: [{ name: 'in', dir: 'in', carries: 'change', queue: 2 }, { name: 'done', dir: 'out', carries: 'release' }] });
+  const live = partRow({ kind: 'live', role: 'gate', ports: [{ name: 'in', dir: 'in', carries: 'release', queue: 2 }] });
+  const both = partRow({ kind: 'both', role: 'gate', ports: [{ name: 'a', dir: 'in', carries: 'release', queue: 2 }, { name: 'b', dir: 'in', carries: 'release', queue: 2 }] });
+  const all = new Map([worker, ship, live, both].map(r => [r.kind, r]));
+  const rows = (kind: string) => all.get(kind);
+  const at = (kind: string, id: number, x: number, y = 0) => ({ id, kind, x, y });
+  const apart = PART.w + 2 * CELL;
+
+  test('a part two cells beside another joins the one pair of ports that carry the same thing, taking a main outcome and not a later one', () => {
+    expect(hookup('ship', { x: apart, y: 0 }, [at('worker', 1, 0)], rows, [])).toEqual({ part: 1, port: 'done', ghostPort: 'in', ghostDir: 'in' });
+    expect(hookup('worker', { x: 0, y: 0 }, [at('ship', 2, apart)], rows, [])).toEqual({ part: 2, port: 'in', ghostPort: 'done', ghostDir: 'out' });
+  });
+
+  test('a part further than two cells away, or with no port that fits, wires nothing', () => {
+    expect(hookup('ship', { x: apart + CELL, y: 0 }, [at('worker', 1, 0)], rows, [])).toBeNull();
+    expect(hookup('ship', { x: apart, y: PART.h + 2 * CELL + 1 }, [at('worker', 1, 0)], rows, [])).toBeNull();
+    expect(hookup('live', { x: apart, y: 0 }, [at('worker', 1, 0)], rows, [])).toBeNull();
+  });
+
+  test('two pairs of ports that fit make no wire, and a part under the ghost is not wired to', () => {
+    expect(hookup('both', { x: apart, y: 0 }, [at('ship', 1, 0)], rows, [])).toBeNull();
+    expect(hookup('live', { x: PART.w - CELL, y: 0 }, [at('ship', 1, 0)], rows, [])).toBeNull();
+    expect(hookup('live', { x: PART.w, y: 0 }, [at('ship', 1, 0)], rows, [])?.part).toBe(1);
+  });
+
+  test('a port with a wire on it is not free', () => {
+    const parts = [at('ship', 1, 0), at('live', 3, 2000)];
+    const taken = [{ id: 1, from: 1, fromPort: 'done', to: 3, toPort: 'in', carries: 'release' as const }];
+    expect(hookup('live', { x: apart, y: 0 }, parts, rows, taken)).toBeNull();
+    expect(hookup('live', { x: apart, y: 0 }, parts, rows, [])).toEqual({ part: 1, port: 'done', ghostPort: 'in', ghostDir: 'in' });
+  });
+
+  test('of two parts that fit, the nearer wins, and the earlier placed on a tie', () => {
+    expect(hookup('live', { x: apart, y: 0 }, [at('ship', 1, 0), at('ship', 2, CELL)], rows, [])?.part).toBe(2);
+    expect(hookup('live', { x: apart, y: 0 }, [at('ship', 1, 0), at('ship', 2, 0)], rows, [])?.part).toBe(1);
   });
 });

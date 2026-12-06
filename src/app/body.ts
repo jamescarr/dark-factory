@@ -52,9 +52,9 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
 /**
  * Draws a body with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel.
  * A selected body has a thick border and an outline around it. A part that holds a tank shows its gauge
- * at the right of the bottom strip, where its work sits.
+ * at the right of the bottom strip, where its work sits. A part not placed yet has no number: pass null.
  */
-export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number, row: PartRow, selected: boolean, tank: TankReading | null, theme: Theme, k: number): void {
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
   ctx.fillRect(x, y, PART.w, PART.h);
   ctx.strokeStyle = selected ? theme.focus : theme.border;
@@ -75,7 +75,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
   ctx.fillStyle = theme.muted;
   ctx.font = `11px ${theme.mono}`;
   ctx.textAlign = 'right';
-  ctx.fillText(`#${id}`, x + PART.w - PAD, y + 24);
+  if (id !== null) ctx.fillText(`#${id}`, x + PART.w - PAD, y + 24);
   ctx.textAlign = 'left';
   if (!tank) return;
   const { w, h } = GAUGE.part;

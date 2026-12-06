@@ -1,6 +1,7 @@
 /** Which ports a wire may join, and what to call a part. No DOM. */
 import type { Carries } from '../engine/item';
-import type { PartRow } from '../engine/part';
+import type { PartRow, PortRow } from '../engine/part';
+import { CELL, PART, bodyGap, type Point } from './geometry';
 
 export interface PortRef {
   readonly part: number;
@@ -51,4 +52,62 @@ export function reachable(
     }
   }
   return out;
+}
+
+/** How near a ghost must be to a placed part to wire itself to it, in grid cells between their bodies. */
+export const HOOKUP_REACH = 2;
+
+/** The wire a part being placed would draw to a part already on the board: its port, and which of the new part's ports it joins. */
+export interface Hookup extends PortRef {
+  readonly ghostPort: string;
+  /** The new part's port is an input (the wire runs from the placed part into it) or an output. */
+  readonly ghostDir: 'in' | 'out';
+}
+
+/** A row's first output of each type: the main outcome. Its later outputs (failed, gave up) are left for the player to wire. */
+function mainOutputs(ports: readonly PortRow[]): PortRow[] {
+  const seen = new Set<Carries>();
+  return ports.filter(p => p.dir === 'out' && !seen.has(p.carries) && seen.add(p.carries));
+}
+
+/**
+ * The wire a new part of `kind` placed with its top-left corner at `at` draws by itself, or null.
+ * A placed part within two cells of it, and not under it, counts when the two have exactly one pair of
+ * ports to join: an output of one and an input of the other that carry the same thing, the output a
+ * main outcome, and neither port wired already. Of several such parts the nearest wins, the earlier
+ * placed on a tie.
+ */
+export function hookup(
+  kind: string,
+  at: Point,
+  parts: Iterable<{ readonly id: number; readonly kind: string; readonly x: number; readonly y: number }>,
+  rowOf: (kind: string) => PartRow | undefined,
+  wires: Iterable<WireInfo>,
+): Hookup | null {
+  const ghost = rowOf(kind);
+  if (!ghost) return null;
+  const used = new Set<string>();
+  for (const w of wires) {
+    used.add(`${w.from}\0${w.fromPort}`);
+    used.add(`${w.to}\0${w.toPort}`);
+  }
+  const ghostOut = mainOutputs(ghost.ports);
+  const ghostIn = ghost.ports.filter(p => p.dir === 'in');
+  let best: Hookup | null = null;
+  let near = Infinity;
+  for (const part of parts) {
+    const row = rowOf(part.kind);
+    const gap = bodyGap(at, part);
+    const under = Math.abs(at.x - part.x) < PART.w && Math.abs(at.y - part.y) < PART.h;
+    if (!row || under || gap > HOOKUP_REACH * CELL || gap >= near) continue;
+    const free = (p: PortRow) => !used.has(`${part.id}\0${p.name}`);
+    const pairs: Hookup[] = [];
+    for (const g of ghostOut) for (const p of row.ports) if (p.dir === 'in' && p.carries === g.carries && free(p)) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'out' });
+    for (const p of mainOutputs(row.ports)) if (free(p)) for (const g of ghostIn) if (g.carries === p.carries) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'in' });
+    if (pairs.length === 1) {
+      best = pairs[0]!;
+      near = gap;
+    }
+  }
+  return best;
 }
