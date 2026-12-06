@@ -146,7 +146,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* an item that waits in a queue, on a belt or with the player loses correctness a step for each set number of merges that pass it. Layout `wide-front-narrow-gate` (many workers into one slow gate). Summary lines: `work in progress:`, `rotted while waiting:`.
   *Done when:* capacity ahead of the bottleneck turns into waiting work that fails more, not into more merges.
   *Proof:* `bun run play --layout wide-front-narrow-gate --days 60 --seed 1` → `rotted while waiting:` above 0 and a `merged:` no larger than `--layout loop`.
-- [ ] **T9 — Segments: hobbyists and enterprise**
+- [x] **T9 — Segments: hobbyists and enterprise**
   *Change:* the segment rows `hobbyists` and `enterprise` exist already in `src/engine/segments/`: hobbyists are many, pay little and are patient with defects; enterprise is few, pays well and signs up only once its minimum needs are met. `enterprise` gains an SLA: outage minutes past it in a month bill a penalty to cash. Layout `ship-enterprise`. Summary lines: `subscribers by segment:`, `penalties:`.
   *Done when:* `ship-enterprise` signs up both segments, and one long outage costs a penalty.
   *Proof:* `bun run play --layout ship-enterprise --days 360 --seed 1` → `subscribers by segment:` with both above 0 and `penalties:` above 0.
