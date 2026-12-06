@@ -217,7 +217,7 @@ function leave(world: World, id: number, station: Station, item: number): string
   const found = world.items.get(item)!;
   const difficulty = found.type === 'release' ? 0 : found.difficulty;
   const level = settings[DIFFICULTY_LEVEL.name] ?? DIFFICULTY_LEVEL.value;
-  const guess = estimate(world.seed, row.estimates.noise, item, difficulty);
+  const guess = estimate(world.seed, row.estimates.noise, item, id, difficulty);
   const port = estimated(guess, level);
   emit(world, 'item', { op: 'estimated', id: item, part: id, port, estimate: guess, level, misrouted: (difficulty >= level) !== (guess >= level) });
   return port;

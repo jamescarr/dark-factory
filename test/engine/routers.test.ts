@@ -117,7 +117,7 @@ describe('model router', () => {
     for (const { data } of routed(run)) {
       const truth = (run.world.items.get(data.id as number) as { difficulty: number }).difficulty;
       expect(Math.abs((data.estimate as number) - truth)).toBeLessThanOrEqual(noise + 1e-12);
-      expect(data.estimate).toBe(estimate(run.world.seed, noise, data.id as number, truth));
+      expect(data.estimate).toBe(estimate(run.world.seed, noise, data.id as number, data.part as number, truth));
       expect(data.port).toBe((data.estimate as number) >= 0.5 ? 'hard' : 'easy');
     }
   });

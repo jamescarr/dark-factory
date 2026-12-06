@@ -80,9 +80,9 @@ export function selected(signals: ReadonlyMap<string, number>): 'a' | 'b' {
 
 const ESTIMATE = drawKey('route.estimate');
 
-/** A guess at a difficulty: the truth plus up to `noise` either way, held in [0, 1]. The draw is keyed by the item. */
-export function estimate(seed: number, noise: number, item: number, difficulty: number): number {
-  return Math.min(1, Math.max(0, difficulty + noise * (2 * draw(seed, ESTIMATE, item) - 1)));
+/** A guess at a difficulty: the truth plus up to `noise` either way, held in [0, 1]. The draw is keyed by the item and the part, so two parts guess apart. */
+export function estimate(seed: number, noise: number, item: number, part: number, difficulty: number): number {
+  return Math.min(1, Math.max(0, difficulty + noise * (2 * draw(seed, ESTIMATE, item, part) - 1)));
 }
 
 /** The output of a part that estimates, for an estimate and the part's level. */
