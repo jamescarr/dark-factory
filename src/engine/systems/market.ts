@@ -15,7 +15,7 @@
  * that make every defect and every release likelier to fail (see `incident.ts`), whether or not
  * anyone uses it. The `sunset` event takes one out: its upkeep and its share of that load go, and
  * where the need it answered is no longer answered as well, a seeded share of the people the
- * segment holds go back to unaware. A feature that has been live a while and that no segment with
+ * segment holds go back to aware, as the people who churn do. A feature that has been live a while and that no segment with
  * people in it needs is unused; `features unused` counts them and `unusedFeatures` names them.
  *
  * Placeholder numbers until the balance bullet. Money is in dollars.
