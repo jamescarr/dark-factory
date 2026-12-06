@@ -309,7 +309,7 @@ const inspector = new Inspector(inspectorRoot, {
 new ResizeObserver(() => board.bringSelected()).observe(inspectorRoot);
 // Escape inside the panel closes it and takes the focus back to the board.
 inspectorRoot.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || e.defaultPrevented || board.selected === null) return;
+  if (e.key !== 'Escape' || e.defaultPrevented || board.selected === null || board.carrying !== null) return;
   e.preventDefault();
   board.select(null);
   canvas.focus();
