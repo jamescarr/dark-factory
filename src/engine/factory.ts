@@ -69,8 +69,8 @@ export interface Station {
   readonly row: PartRow;
   readonly settings: Record<string, number>;
   readonly queues: Map<string, Queue>;
-  /** `round` counts from 1: the look a gate that reworks is on for the item. */
-  readonly work: { readonly item: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number }[];
+  /** `start` is the minute the item entered work and `until` the minute it is done; `round` counts from 1: the look a gate that reworks is on for the item. */
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -364,7 +364,7 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
   const { minutes, tokens } = terms(row, effort, world.permanent.size);
-  station.work.push({ item, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1 });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1 });
   emit(world, 'item', { op: 'started', id: item, part: id });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
   return tokens;

@@ -1,13 +1,15 @@
 /**
- * The one routine that draws a part body. It reads the part's row (role and name) and the tank
- * reading of the part, and nothing else, so a part added to the catalog is drawn with no change here.
+ * The one routine that draws a part body. It reads the part's row (role and name), the tank
+ * reading and the state reading of the part, and nothing else, so a part added to the catalog is drawn with no change here.
  */
 import type { PartRow } from '../engine/part';
-import type { TankReading } from '../engine/readings';
+import type { StateReading, TankReading } from '../engine/readings';
 import { GAUGE, drawGauge } from './gauge';
 import { PART, portPoints, type Point } from './geometry';
 import { drawIcon } from './icon-draw';
 import { iconFor } from './icons';
+import { LIGHT, drawLight, stateColor } from './light';
+import { STRIPE, drawStripe } from './stripe';
 import { share } from './tank';
 
 export interface Theme {
@@ -21,6 +23,7 @@ export interface Theme {
   yellow: string;
   amber: string;
   red: string;
+  green: string;
   mono: string;
 }
 
@@ -39,14 +42,17 @@ export function readTheme(el: Element): Theme {
     yellow: get('--yellow'),
     amber: get('--amber'),
     red: get('--red'),
+    green: get('--green'),
     mono: get('--mono'),
   };
 }
 
 const PAD = 12;
-/** The icon at the left of a body, in pixels across, and where the text starts to its right. */
-const ICON = { size: 24, top: 20 } as const;
-const TEXT_X = PAD + ICON.size + 8;
+/** The icon at the left of a body, past the role's stripe, in pixels across, and where the text starts to its right. */
+const ICON = { size: 24, left: STRIPE.w + 8, top: 24 } as const;
+const TEXT_X = ICON.left + ICON.size + 8;
+/** The meter along the bottom edge, in pixels tall. */
+const METER = { h: 3 } as const;
 
 /** Cuts `text` with an ellipsis until it fits `width`. */
 function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string {
@@ -57,11 +63,13 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
 }
 
 /**
- * Draws a body with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel.
+ * Draws a machine tile with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel.
+ * Left edge: the role's stripe. Then the icon, the kind and, under it, one word of state. Top right: the part's
+ * number and the light of its state. Bottom edge: a meter that fills as the item furthest along nears done.
  * A selected body has a thick border and an outline around it. A part that holds a tank shows its gauge
- * at the right of the bottom strip, where its work sits. A part not placed yet has no number: pass null. Its icon is at the left and its text starts to the right of it.
+ * at the right of the bottom strip, where its work sits. A part not placed yet has no number and no state: pass null.
  */
-export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, theme: Theme, k: number): void {
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, state: StateReading | null, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
   ctx.fillRect(x, y, PART.w, PART.h);
   ctx.strokeStyle = selected ? theme.focus : theme.border;
@@ -72,18 +80,30 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
     ctx.lineWidth = 1 / k;
     ctx.strokeRect(x - gap, y - gap, PART.w + 2 * gap, PART.h + 2 * gap);
   }
-  drawIcon(ctx, iconFor(row), x + PAD, y + ICON.top, ICON.size, theme.text);
+  drawStripe(ctx, row.role, x, y, PART.h, theme.muted, 1.25);
+  drawIcon(ctx, iconFor(row), x + ICON.left, y + ICON.top, ICON.size, theme.text);
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = theme.muted;
-  ctx.font = `11px ${theme.mono}`;
-  ctx.fillText(row.role, x + TEXT_X, y + 24);
   ctx.fillStyle = theme.bright;
   ctx.font = `13px ${theme.mono}`;
-  ctx.fillText(fit(ctx, row.kind, PART.w - TEXT_X - PAD), x + TEXT_X, y + 48);
+  ctx.fillText(fit(ctx, row.kind, PART.w - TEXT_X - PAD), x + TEXT_X, y + 34);
+  if (state) {
+    ctx.fillStyle = stateColor(state.state, theme);
+    ctx.font = `11px ${theme.mono}`;
+    ctx.fillText(state.state, x + TEXT_X, y + 50);
+    drawLight(ctx, x + PART.w - PAD - LIGHT / 2, y + 14, state.state, theme, k);
+    ctx.fillStyle = theme.muted;
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(x + STRIPE.w, y + PART.h - METER.h - 1, PART.w - STRIPE.w - 1, METER.h);
+    ctx.globalAlpha = 1;
+    if (state.progress > 0) {
+      ctx.fillStyle = theme.green;
+      ctx.fillRect(x + STRIPE.w, y + PART.h - METER.h - 1, (PART.w - STRIPE.w - 1) * state.progress, METER.h);
+    }
+  }
   ctx.fillStyle = theme.muted;
   ctx.font = `11px ${theme.mono}`;
   ctx.textAlign = 'right';
-  if (id !== null) ctx.fillText(`#${id}`, x + PART.w - PAD, y + 24);
+  if (id !== null) ctx.fillText(`#${id}`, x + PART.w - PAD - LIGHT - 6, y + 18);
   ctx.textAlign = 'left';
   if (!tank) return;
   const { w, h } = GAUGE.part;
