@@ -14,6 +14,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 - Before every push: `bun run check && bun test && bun run build`.
 - The PR body shows each Proof command with its output pasted. UI bullets add what `docs/product/taste.md` asks for under "Review by demo".
+- A UI bullet pushes its screenshots as PNG files to a branch `shots/factory-growth-<bullet>` that is never merged, and shows each in the PR body as `<img src="https://github.com/jamescarr/dark-factory/blob/shots/factory-growth-<bullet>/<file>.png?raw=true">`. A screenshot described in words, or committed to `main`, has not been shown.
 - If a Proof line cannot print as written because another bullet named something differently, or because seed 1 does not deal the event it needs, print the nearest honest line (for an event, the first seed from 1 up that deals it) and say what changed. Never special-case a layout, a bot or a seed.
 
 ### Scope
@@ -153,7 +154,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* support requests arrive at a rate of users times escaped defects. Each waits for the act `answer`, and costs reputation while it waits. New row `support desk` (worker with a model): it answers them for tokens and files the real bugs in the backlog as bug requests, with a seeded misfile rate. Layout `live-supported`. Summary lines: `support waiting:`, `support answered by desk:`.
   *Done when:* at 5,000 users support eats the player's day; with a desk it does not.
   *Proof:* `bun run play --layout live --users 5000 --days 60 --seed 1` → `support waiting:` above 0; `--layout live-supported --users 5000` → `support answered by desk:` above 0 and `acts: 0`.
-- [ ] **T11 — Free tiers have cliffs** [lite]
+- [x] **T11 — Free tiers have cliffs** [lite]
   *Change:* `src/engine/systems/scale.ts`: rows for CI minutes, environments and sensor bills: free up to a threshold, then a step.
   *Done when:* monthly burn steps up when CI use crosses its free tier.
   *Proof:* `bun run play --layout loop --days 360 --seed 1` → `scale costs:` above 0 and a `burn by month:` with at least one jump.
