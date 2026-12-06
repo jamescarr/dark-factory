@@ -98,8 +98,8 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a ticket carries `clarity`: high when the player wrote it from their own idea, low when it came from a collected request. A run's quality is capped by the lowest of the model's reach, the ticket's clarity and the prompt's clarity. The act `refine` raises a request's clarity to full, slowly. New row `refinement` (worker with a model): it takes requests and emits tickets at the clarity its `depth` setting names, for tokens and time. Layouts `vague-top` (unrefined requests into `worker top`) and `refined-mid` (`refinement` into `worker mid`). Summary line: `cost per good merge:`.
   *Done when:* the top tier on vague tickets costs more for each good merge than the middle tier on refined ones.
   *Proof:* `bun run play --layout vague-top --users 1000 --days 60 --seed 1` prints a larger `cost per good merge:` than `--layout refined-mid`.
-- [ ] **Q5 — The planner: one request, many tickets** (after: 11)
-  *Change:* a ticket carries `size`. New row `planner` (worker with a model): it takes a large ticket and emits child tickets that share a plan. New row `join` (controller): it holds the changes of a plan until every child has arrived, then passes them together. A plan error, drawn from the seed by the planner's tier and the ticket's clarity, lowers the fit of every child. A plan goes stale: each unrelated merge between planning and the join lowers its children's correctness a step. Without a planner a large ticket is one long, hard run. Layouts `planned` and `unplanned`. Summary lines: `plans:`, `children per plan:`, `plan errors:` (hidden truth), `stale plans:`.
+- [ ] **Q5 — The planner: one request, many tickets** (after: 11, 15)
+  *Change:* tickets carry the `size` that bullet 15 adds. New row `planner` (worker with a model): it takes a large ticket and emits child tickets that share a plan. New row `join` (controller): it holds the changes of a plan until every child has arrived, then passes them together. A plan error, drawn from the seed by the planner's tier and the ticket's clarity, lowers the fit of every child. A plan goes stale: each unrelated merge between planning and the join lowers its children's correctness a step. Without a planner a large ticket is one long, hard run. Layouts `planned` and `unplanned`. Summary lines: `plans:`, `children per plan:`, `plan errors:` (hidden truth), `stale plans:`.
   *Done when:* `planned` ships large tickets in less lead time than `unplanned`, and a plan error shows up in every one of its children.
   *Proof:* `bun run play --layout planned --days 60 --seed 1` → `plans:` above 0, `children per plan:` above 1 and a smaller `change lead time:` than `--layout unplanned`.
 - [ ] **Q6 — Value fades, and the market has an appetite** (after: 9)
@@ -114,21 +114,21 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 ### Stocks and scale
 
 - [ ] **T1 — The codebase is a stock**
-  *Change:* `codebase size` grows with every merged change, by the ticket's size. A run's context is a function of codebase size; its tokens and minutes grow with context, and its quality falls once context passes the worker row's `context` ceiling. Reading `codebase size` in the `delivery` group. Summary line: `tokens per run by quarter:`.
-  *Done when:* the same loop costs more for each run in its fourth quarter than in its first.
-  *Proof:* `bun run play --layout loop --days 360 --seed 1` → `tokens per run by quarter:` with four rising numbers.
+  *Change:* a ticket carries `size`: small, medium or large, set when it is written (small unless the act names another). `codebase size` grows with every merged change, by its ticket's size. A run's context is a function of codebase size; its tokens and minutes grow with context, and its quality falls once context passes the worker row's `context` ceiling. Reading `codebase size` in the `delivery` group. Summary line: `tokens per run by month:`.
+  *Done when:* the same loop costs more for each run in its second month than in its first.
+  *Proof:* `bun run play --layout loop --days 60 --seed 1` → `tokens per run by month:` with two numbers, the second larger.
 - [ ] **T2 — Debt, and the doc gardener** (after: 14, 15)
   *Change:* each merged maintainability defect adds `debt`; debt multiplies the hidden-defect rate and the tokens of every run. A shipped debt ticket pays some down. New row `doc gardener` (worker with a model, fires on its `every` setting, takes no ticket): each pass emits one small change that, once merged, pays a little debt down; the change goes through the gates like any other. Layout `loop-gardened`. Reading `debt` in the `delivery` group.
-  *Done when:* over 360 days `loop-gardened` ends with less debt and cheaper runs than `loop`.
-  *Proof:* `bun run play --layout loop-gardened --days 360 --seed 1` prints a smaller `debt:` than `--layout loop`.
+  *Done when:* over 90 days `loop-gardened` ends with less debt and cheaper runs than `loop`.
+  *Proof:* `bun run play --layout loop-gardened --days 90 --seed 1` prints a smaller `debt:` than `--layout loop`.
 - [ ] **T3 — Upkeep and sunsetting** (after: 15)
   *Change:* every shipped feature adds maintenance load for good: upkeep, and a share of the baseline chance that defects fire, whether or not anyone uses it. The act `sunset` removes a feature: its load goes, and a seeded share of the users who needed it churn. Bot `sunsetter`, which sunsets what analytics shows nobody uses. Summary lines: `features sunset:`, `upkeep:`.
   *Done when:* sunsetting unused features lowers burn and incidents and costs few users.
   *Proof:* `bun run play --layout ship-misfit --bot sunsetter --days 180 --seed 1` → `features sunset:` above 0 and a smaller `burn:` than the same layout with the idle bot.
 - [ ] **T4 — Knowledge base: context that can go stale** (after: 15, 16)
   *Change:* new row `knowledge base` (controller, with a rent): while placed, every run gets better context: fewer fit defects, for extra tokens and minutes on each run. Its `freshness` falls with every merged change; below a level in its row it makes runs worse than having none. The act `update knowledge` restores it, and so does a `doc gardener` pass. Layouts `loop-knowledge` and `loop-knowledge-gardened`. Reading `knowledge freshness` in the `delivery` group.
-  *Done when:* fresh knowledge cuts fit defects; left alone for a year it does more harm than none; gardened, it keeps helping.
-  *Proof:* `bun run play --layout loop-knowledge --days 360 --seed 1` prints a `knowledge freshness:` under the row's level; `--layout loop-knowledge-gardened` prints one above it.
+  *Done when:* fresh knowledge cuts fit defects; left alone, it falls under its row's level within 90 days and then does more harm than none; gardened, it keeps helping.
+  *Proof:* `bun run play --layout loop-knowledge --days 90 --seed 1` prints a `knowledge freshness:` under the row's level; `--layout loop-knowledge-gardened` prints one above it.
 - [ ] **T5 — The context ceiling: notes file and compactor** (after: 15, 18)
   *Change:* a run whose context passes its worker's ceiling loses quality steeply. New row `notes file` (controller, a small rent): a large ticket runs as several sessions that hand off, so it stays under the ceiling, for more minutes on each run. New row `context compactor` (controller): a run may go past the ceiling; each compaction bills tokens and drops a seeded share of correctness. Context that has not changed since the last run bills at a cache discount; a knowledge update removes the discount for a day. Layouts `big-tickets`, `big-tickets-notes`, `big-tickets-compacted`. Summary lines: `runs past the ceiling:`, `compactions:`.
   *Done when:* large tickets on a small codebase are fine, on a large one they go past the ceiling, and each part cures that at its own price.
@@ -136,8 +136,8 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 - [ ] **T6 — Advisor**
   *Change:* worker rows gain a signal input `advice`. New row `advisor` (controller with a model, setting `tier`): wired to a worker's `advice`, it lifts the quality of each of that worker's runs in proportion to how far its reach exceeds the worker's, and bills its own tokens for each run. With no gap it bills and lifts nothing. Layouts `unadvised-cheap` (the `loop` layout on `worker cheap`), `advised-cheap` (the same with a top-tier `advisor` wired in) and `advised-top` (the advisor on `worker top`). Summary line: `advisor tokens:`.
   *Done when:* a top-tier advisor on a cheap worker leaves fewer hidden defects on hard tickets than the cheap worker alone, and on a top worker it only costs.
-  *Proof:* `bun run play --layout advised-cheap --days 30 --seed 1` → `advisor tokens:` above 0 and fewer `hidden defects, hard tickets:` than `--layout unadvised-cheap`.
-- [ ] **T7 — Conflicts, modules and the merge queue** (after: 15)
+  *Proof:* `bun run play --layout advised-cheap --days 30 --seed 1` → `advisor tokens:` above 0 and a smaller first number (the cheap tier's) on `hidden defects, hard tickets:` than `--layout unadvised-cheap`.
+- [ ] **T7 — Conflicts, modules and the merge queue** (after: 14, 15)
   *Change:* two changes in work at once conflict at a chance that rises with the square of the runs in flight over `modules`, a stock. A conflict that is caught bounces the later change to rework; one that is not merges with a correctness defect. Debt-kind work may raise `modules` (a ticket setting). New row `merge queue` (gate before `merge`, lens `queue`): it tests changes in order against what is ahead, catches conflicts, bills `ci` and adds lead time. Layouts `wide-loop` (eight workers) and `wide-loop-queued`. Summary lines: `conflicts:`, `conflicts merged:` (hidden truth), `modules:`.
   *Done when:* eight workers on one module conflict far more than one worker; the queue stops conflicts from merging; more modules lower them.
   *Proof:* `bun run play --layout wide-loop --days 60 --seed 1` → `conflicts:` above 0; `--layout wide-loop-queued` → `conflicts merged: 0`.
@@ -146,8 +146,8 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Done when:* capacity ahead of the bottleneck turns into waiting work that fails more, not into more merges.
   *Proof:* `bun run play --layout wide-front-narrow-gate --days 60 --seed 1` → `rotted while waiting:` above 0 and a `merged:` no larger than `--layout loop`.
 - [ ] **T9 — Segments: hobbyists and enterprise**
-  *Change:* two segment rows. `hobbyist`: many, pay little, patient with defects. `enterprise`: few, pay well, need a set of compliance needs before any sign up, and hold an SLA: outage minutes past it in a month bill a penalty to cash. Layout `ship-enterprise`. Summary lines: `subscribers by segment:`, `penalties:`.
-  *Done when:* enterprise revenue per subscriber is many times hobbyist, and one long outage costs a penalty.
+  *Change:* the segment rows `hobbyists` and `enterprise` exist already in `src/engine/segments/`: hobbyists are many, pay little and are patient with defects; enterprise is few, pays well and signs up only once its minimum needs are met. `enterprise` gains an SLA: outage minutes past it in a month bill a penalty to cash. Layout `ship-enterprise`. Summary lines: `subscribers by segment:`, `penalties:`.
+  *Done when:* `ship-enterprise` signs up both segments, and one long outage costs a penalty.
   *Proof:* `bun run play --layout ship-enterprise --days 360 --seed 1` → `subscribers by segment:` with both above 0 and `penalties:` above 0.
 - [ ] **T10 — Support load and the support desk** (after: 14)
   *Change:* support requests arrive at a rate of users times escaped defects. Each waits for the act `answer`, and costs reputation while it waits. New row `support desk` (worker with a model): it answers them for tokens and files the real bugs in the backlog as bug requests, with a seeded misfile rate. Layout `live-supported`. Summary lines: `support waiting:`, `support answered by desk:`.
