@@ -853,6 +853,33 @@ button[aria-pressed='true'] {
   user-select: none;
 }
 
+/* A refusal on the board: the reason, in one clause, near the foot of the board. */
+.refusal {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 1;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 6px 10px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  color: var(--bright);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* A refusal beside the control it is about. */
+.why {
+  margin: 4px 0 0;
+  padding: 2px 0 2px 8px;
+  border-left: 2px solid var(--amber);
+  color: var(--bright);
+  font-size: 12px;
+  text-align: left;
+}
+
 .tip {
   position: absolute;
   z-index: 1;

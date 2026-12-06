@@ -1,6 +1,6 @@
 /**
- * The game page: a run of the engine on a live clock. The clock runs from page load and stops for
- * nothing but the pause button and a hidden tab. The run (seed plus inputs) is saved in the browser
+ * The game page: a run of the engine on a live clock. The clock runs from page load (a new run
+ * waits for its first move) and stops for nothing but the pause button and a hidden tab. The run (seed plus inputs) is saved in the browser
  * and replayed on load. Parts are placed, moved, changed and removed, and wired, unwired and given
  * rules, as inputs to that run. `?layout=<name>` opens a headless layout by name, as a run of its
  * own. Items are drawn where they are, and the one a player points at is described from its readings.
@@ -26,7 +26,11 @@
  * rail does the same in one gesture. With the keyboard, Enter on a rail entry picks it up at the
  * centre of the view, the arrow keys move it a cell and Enter places it. A ghost beside a part it
  * has exactly one pair of free ports with shows that wire, and placing it draws the wire too.
- * Placing never moves the view.
+ * Placing never moves the view, and never puts a tile over another: over a taken place the ghost is
+ * an outline with the word taken, and a click there places nothing and keeps the part held. A part
+ * the run refuses goes back, and the board says why. Every refused act or edit says the engine's
+ * reason beside its control. A new run waits at Day 0 until a part is placed, an act is issued or
+ * Play is pressed; a saved run opens as it was left.
  * P, Q and B take the focus to the parts, the queue and the board, opening a drawer when the rails are drawers. When cash goes below zero the
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
@@ -36,7 +40,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { Board, type Grip, type Pointed, type Selection } from './board';
@@ -47,10 +51,12 @@ import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
 import { barReadings, ending, priceOf, stripReadings } from './money';
+import { writeNote } from './note';
 import { Palette } from './palette';
 import { PriceControl } from './price';
 import { ProductionPanel } from './production-panel';
 import { QueuePanel } from './queue-panel';
+import { refusedSentence } from './refusal';
 import { Drawers } from './rails';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
 import { sensorGroups } from './sensors';
@@ -73,6 +79,7 @@ const speedButtons = SPEEDS.map(s => $<HTMLButtonElement>(`speed-${s}`));
 const pausedLabel = $('clock-state');
 const notice = $('notice');
 const hint = $('hint');
+const refusalNote = $('refusal');
 const selectionStatus = $('selection');
 const strip = new Strip($('clock-day'), $('clock-time'), $('sensor-groups'));
 const bar = new Readout($('bank'));
@@ -103,6 +110,9 @@ if (!restored && layout) {
 
 const ticker = new Ticker();
 
+/** A new run on an empty board, not a layout, waits at Day 0 until its first move: a part placed, an act issued or Play pressed. */
+let waiting = !layout && run.world.t === 0 && run.inputs.length === 0;
+
 let savedAt = restored ? `${run.world.t}/${run.inputs.length}` : '';
 let saveFailed = false;
 /** Set once the player starts over, so nothing writes the run back as the page goes. */
@@ -121,6 +131,9 @@ function persist(): void {
 /** Applies an input to the run and keeps it. True when the run accepted it. */
 function edit(command: Command): boolean {
   if (!run.submit(command)) return false;
+  // The first placement or act starts a clock that was waiting for the first move.
+  if (waiting && (command.type === 'place' || command.type === 'act')) setPaused(false);
+  writeNote(refusalNote, null);
   syncHint();
   persist();
   board.invalidate();
@@ -133,17 +146,38 @@ function say(text: string): void {
   selectionStatus.textContent = text;
 }
 
+/** How long a refusal stays on the board, in wall milliseconds. */
+const REFUSAL_MS = 6000;
+let refusalUntil = 0;
+
+/** Says why the board turned something down, on the board and to a screen reader, until the next change or a few seconds pass. */
+function refuse(text: string): void {
+  writeNote(refusalNote, text);
+  refusalUntil = performance.now() + REFUSAL_MS;
+  say(text);
+}
+
+/** Applies an input and says why when the run refuses it: null when it was taken. */
+function submit(command: Command): string | null {
+  const why = refusal(run.world, command);
+  if (why === null) edit(command);
+  return why;
+}
+
 /** A placed part as the player reads it: its kind and number. */
 function nameOf(id: number): string {
   const part = run.world.parts.get(id);
   return part ? partName(part.kind, id) : '';
 }
 
-function join(from: PortRef, to: PortRef): void {
+/** Wires two ports; the engine's reason when it refuses, null when the wire is drawn. */
+function join(from: PortRef, to: PortRef): string | null {
   const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
-  if (!edit(wire)) return;
+  const why = submit(wire);
+  if (why !== null) return why;
   board.aim(null);
   say(`Wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.`);
+  return null;
 }
 
 function unwire(id: number): void {
@@ -196,9 +230,9 @@ function pickUp(kind: string, grip: Grip): void {
 /** Places a part where the board says, with the wire its ghost showed. The view stays where it is. */
 function placeAt(kind: string, x: number, y: number, link: Hookup | null): boolean {
   const command: Command = { type: 'place', kind, x, y };
-  if (!edit(command)) {
-    const why = refusal(run.world, command);
-    if (why !== null) say(`Not placed: ${why}.`);
+  const why = submit(command);
+  if (why !== null) {
+    refuse(refusedSentence('Not placed', why));
     return false;
   }
   const id = run.world.nextPartId - 1;
@@ -245,7 +279,7 @@ function point(at: Pointed | null): void {
 const inspectorRoot = $('inspector');
 const inspector = new Inspector(inspectorRoot, {
   values: id => partReadings(run.world, id),
-  set: (id, setting, value) => void edit({ type: 'set', id, setting, value }),
+  set: (id, setting, value) => submit({ type: 'set', id, setting, value }),
   remove,
   name: nameOf,
   wires: () => run.world.wires.values(),
@@ -255,8 +289,8 @@ const inspector = new Inspector(inspectorRoot, {
   targets: end => reachable(run.world.parts.values(), kind => RULES.parts.get(kind), run.world.wires.values(), end),
   join,
   unwire,
-  setRule: (id, port, rule: RouteRule) => void edit({ type: 'rule', id, port, rule }),
-  setCondition: (id: number, condition: Condition | null) => void edit({ type: 'condition', id, condition }),
+  setRule: (id, port, rule: RouteRule) => submit({ type: 'rule', id, port, rule }),
+  setCondition: (id: number, condition: Condition | null) => submit({ type: 'condition', id, condition }),
   aim: port => board.aim(port),
   tank: id => partTankReading(run.world, id),
 });
@@ -266,9 +300,15 @@ const board: Board = new Board(canvas, {
   part: id => run.world.parts.get(id),
   row: kind => RULES.parts.get(kind),
   wires: () => run.world.wires.values(),
-  move: (id, x, y) => void edit({ type: 'move', id, x, y }),
+  move: (id, x, y) => {
+    const why = submit({ type: 'move', id, x, y });
+    if (why !== null) refuse(refusedSentence('Not moved', why));
+  },
   remove,
-  join,
+  join: (from, to) => {
+    const why = join(from, to);
+    if (why !== null) refuse(refusedSentence('Not wired', why));
+  },
   unwire,
   selected(selection) {
     inspector.show(selection && show(selection));
@@ -280,7 +320,8 @@ const board: Board = new Board(canvas, {
   state: id => partStateReading(run.world, id),
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
-  place: placeAt,
+  place: (kind, x, y, link) => void placeAt(kind, x, y, link),
+  refuse: (action, reason) => refuse(refusedSentence(action === 'place' ? 'Not placed' : 'Not moved', reason)),
   putBack: kind => say(`Put ${kind} back.`),
 });
 
@@ -291,7 +332,8 @@ const queue = new QueuePanel($('queue'), {
   names: () => RULES.acts.keys(),
   name: nameOf,
   part: () => (board.selected && 'part' in board.selected ? board.selected.part : null),
-  issue: offer => edit({ type: 'act', act: offer.act, args: offer.args }),
+  refusal: (act, rows, part) => offerRefusal(run.world, act, rows, part),
+  issue: offer => submit({ type: 'act', act: offer.act, args: offer.args }),
   stamp: () => `${run.world.t}/${run.inputs.length}`,
   say,
 });
@@ -300,7 +342,8 @@ const production = new ProductionPanel($('production'), {
   production: () => productionReadings(run.world, true),
   incidents: () => incidentReadings(run.world, true),
   name: nameOf,
-  respond: incident => edit({ type: 'act', act: RESPOND, args: { incident } }),
+  refusal: incident => actRefusal(run.world, RESPOND, { incident }),
+  respond: incident => submit({ type: 'act', act: RESPOND, args: { incident } }),
   stamp: () => `${run.world.t}/${run.inputs.length}`,
   say,
 });
@@ -309,19 +352,27 @@ production.tell(newsReadings(run.world, 0));
 const price = new PriceControl($('price'), PRICE, {
   value: () => priceOf(seenReadings(run.world)),
   set: value => {
-    if (!edit({ type: 'price', value })) return false;
-    say(`Price set to ${dollars(value)} a month.`);
-    return true;
+    const why = submit({ type: 'price', value });
+    if (why === null) say(`Price set to ${dollars(value)} a month.`);
+    return why;
   },
-});
+}, $('price-why'));
 
-const fund = new FundControl($<HTMLFormElement>('fund-row'), $('root-level'), $<HTMLInputElement>('fund-amount'), $<HTMLButtonElement>('fund'), {
-  fund: amount => {
-    if (!edit({ type: 'fund', tank: ROOT.tank, amount })) return false;
-    say(`Funded the ${ROOT.key} with ${tokens(amount)}.`);
-    return true;
+const fund = new FundControl(
+  $<HTMLFormElement>('fund-row'),
+  $('root-level'),
+  $<HTMLInputElement>('fund-amount'),
+  $<HTMLButtonElement>('fund'),
+  {
+    fund: amount => {
+      const why = submit({ type: 'fund', tank: ROOT.tank, amount });
+      if (why === null) say(`Funded the ${ROOT.key} with ${tokens(amount)}.`);
+      return why;
+    },
   },
-});
+  $('fund-why'),
+  $('fund-reason'),
+);
 
 /** The run is over: nothing on the board takes input, and the end panel holds the focus. */
 function lock(): void {
@@ -437,19 +488,30 @@ function syncPace(): void {
 reducedMotion.addEventListener('change', syncPace);
 
 function setPaused(paused: boolean): void {
+  waiting = false;
   ticker.paused = paused;
   syncPace();
   pauseButton.textContent = paused ? 'Resume' : 'Pause';
+  pausedLabel.textContent = 'Paused';
   pausedLabel.hidden = !paused;
   saveClock({ speed: ticker.speed, paused });
   persist();
+}
+
+/** The clock of a new run stands at Day 0 and says so; Play, a placed part or an act starts it. What the player last chose for the clock stays saved. */
+function wait(): void {
+  ticker.paused = true;
+  syncPace();
+  pauseButton.textContent = 'Play';
+  pausedLabel.textContent = 'Waiting for your first move';
+  pausedLabel.hidden = false;
 }
 
 function setSpeed(speed: Speed): void {
   ticker.speed = speed;
   syncPace();
   speedButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === speed)));
-  saveClock({ speed, paused: ticker.paused });
+  saveClock({ speed, paused: waiting ? false : ticker.paused });
 }
 
 pauseButton.addEventListener('click', () => setPaused(!ticker.paused));
@@ -513,6 +575,7 @@ function frame(now: number): void {
       board.invalidate();
     }
   }
+  if (!refusalNote.hidden && now >= refusalUntil) writeNote(refusalNote, null);
   if (now - stripAt >= PACE.stripEveryMs) {
     stripAt = now;
     paint();
@@ -527,6 +590,7 @@ function frame(now: number): void {
 
 const clock = loadClock();
 setSpeed(clock.speed);
-setPaused(clock.paused);
+if (waiting) wait();
+else setPaused(clock.paused);
 paint();
 requestAnimationFrame(frame);

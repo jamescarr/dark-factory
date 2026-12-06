@@ -210,7 +210,11 @@ export function itemReadings(world: World, id: number): Reading[] {
     const entry = world.stations.get(line.part)!.work.find(w => w.item === id)!;
     out.push({ key: 'minutes left', value: Math.max(0, entry.until - world.t) });
   }
-  if (item.type === 'change') out.push({ key: 'attempt', value: item.attempt }, { key: 'merged', value: item.merged ? 'yes' : 'no' });
+  if (item.type === 'change') {
+    out.push({ key: 'attempt', value: item.attempt }, { key: 'merged', value: item.merged ? 'yes' : 'no' });
+    // The part whose gate failed this attempt; 0 when the player's own read did.
+    if (item.report?.attempt === item.attempt) out.push({ key: 'failed at', value: item.report.gates?.[0] ?? 0 });
+  }
   if (item.type === 'release') out.push({ key: 'changes', value: item.changes.length });
   const tank = itemTankReading(world, id);
   if (tank) out.push({ key: 'tank', value: tank.level }, { key: 'tank size', value: tank.size });
@@ -330,7 +334,8 @@ export type Waiting = ItemType | 'incident';
  * desk, `held` an output nothing is wired to, `production` the running product. `arg` is the name of
  * the act argument that takes one of `ids`. `state` is what the player knows of the thing: for a
  * change `unread`, `read`, `failed` or `merged`; for an incident the stage it waits in; empty for
- * the rest. Never a hidden quality, how hard the work is, the need it answers or a report's fields.
+ * the rest. `gate` is the placed part whose gate failed the changes of a `failed` row, 0 when the
+ * player's own read did (no gate looked at it) and for every other row. Never a hidden quality, how hard the work is, the need it answers or a report's fields.
  */
 export interface WaitingReading {
   readonly what: Waiting;
@@ -340,6 +345,7 @@ export interface WaitingReading {
   readonly part: number;
   readonly port: string;
   readonly state: string;
+  readonly gate: number;
   /** Oldest first. */
   readonly ids: readonly number[];
 }
@@ -357,10 +363,11 @@ function rows(world: World, ids: readonly number[], place: 'desk' | 'held', part
     const item = world.items.get(id);
     if (!item) continue;
     const state = item.type === 'change' ? changeState(world, id, item) : '';
-    let row = out.find(r => r.reading.what === item.type && r.reading.state === state);
+    const gate = state === 'failed' && item.type === 'change' ? (item.report?.gates?.[0] ?? 0) : 0;
+    let row = out.find(r => r.reading.what === item.type && r.reading.state === state && r.reading.gate === gate);
     if (!row) {
       const list: number[] = [];
-      row = { reading: { what: item.type, arg: 'item', place, part, port, state, ids: list }, ids: list };
+      row = { reading: { what: item.type, arg: 'item', place, part, port, state, gate, ids: list }, ids: list };
       out.push(row);
     }
     row.ids.push(id);
@@ -382,7 +389,7 @@ export function waitingReadings(world: World): WaitingReading[] {
   }
   for (let stage = 1; stage < STAGES.length; stage++) {
     const ids = [...world.production.incidents.values()].filter(i => i.stage === stage && i.responder === null).map(i => i.id);
-    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, ids });
+    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, gate: 0, ids });
   }
   return out;
 }
@@ -432,6 +439,38 @@ export function offerReadings(world: World, waiting: readonly WaitingReading[], 
     if (args) out.push({ act: act.name, args, minutes: act.minutes(world, args) });
   }
   return out;
+}
+
+/** True when a job of `act` in the hand, the one being worked or one queued, holds every argument of `args`. */
+function inHand(world: World, act: string, args: ActArgs): boolean {
+  const jobs = [...(world.hand.current ? [world.hand.current] : []), ...world.hand.queue];
+  return jobs.some(job => job.act === act && Object.keys(args).every(key => job.args[key] === args[key]));
+}
+
+/** Why no act of this name is on offer for `waiting` and the chosen `part`, said as the engine's reason. Asked only for an act `offerReadings` gave nothing for. */
+export function offerRefusal(world: World, name: string, waiting: readonly WaitingReading[], part: number | null): Reason {
+  if (world.ended !== null) return REASONS.runEnded;
+  const act = world.rules.acts.get(name);
+  if (!act) return REASONS.noSuchAct;
+  const all = [...world.stations.keys()];
+  // Nothing in the world would do: the act's own reason, as `whyReadings` gives it.
+  if (!ways(world, act, waitingReadings(world), all, null, true).some(t => act.refuses(world, t) === null)) return act.blocked?.(world) ?? act.refuses(world, {}) ?? REASONS.notGivenWhatItNeeds;
+  const chosen = part !== null && world.stations.has(part) ? part : null;
+  const parts = chosen === null ? all : [chosen, ...all.filter(p => p !== chosen)];
+  const tries = ways(world, act, waiting, parts, chosen, true);
+  const way = tries.find(t => act.refuses(world, t) === null);
+  // A way that would do, which the offers skipped: the hand already holds it, or it needs a part's port the player has not chosen.
+  if (way) return inHand(world, act.name, way) ? REASONS.actInHand : REASONS.noPortNamed;
+  // Something would do elsewhere, not on what the player chose: say what stops the first thing chosen.
+  return act.refuses(world, tries.find(t => Object.keys(t).length > 0) ?? {}) ?? REASONS.notGivenWhatItNeeds;
+}
+
+/** Why an act with these arguments is refused now: the engine's reason, or that the hand already holds it. Null when it would be taken. */
+export function actRefusal(world: World, name: string, args: ActArgs): Reason | null {
+  if (world.ended !== null) return REASONS.runEnded;
+  const act = world.rules.acts.get(name);
+  if (!act) return REASONS.noSuchAct;
+  return act.refuses(world, args) ?? (inHand(world, name, args) ? REASONS.actInHand : null);
 }
 
 /** Whether an act could be issued now, and why not when it could not. */

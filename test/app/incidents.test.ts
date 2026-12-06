@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
+import { REASONS } from '../../src/engine/reasons';
 import { describeIncident, describeLive, describeNews, NEWS, RESPOND } from '../../src/app/incidents';
 import { bankReadings, STRIP_FIRST, stripReadings, written } from '../../src/app/money';
 import { readings, type IncidentReading, type NewsReading } from '../../src/engine/readings';
@@ -65,9 +66,9 @@ describe('the words of an incident', () => {
 
   test('Respond is offered only while nobody has the stage, and says what it would do', () => {
     expect(describeIncident(incident({ stage: 'mitigate', minutes: 180 }), name)).toMatchObject({ canRespond: true, respond: 'Respond: incident 3, mitigate, 180 min' });
-    for (const who of ['churn', 'detector', 'part', 'hand', 'queued'] as const) {
-      expect(describeIncident(incident({ who, left: 1 }), name)).toMatchObject({ canRespond: false, respond: 'Respond: not possible now' });
-    }
+    // Refused: the button says the engine's reason, whatever the incident reading says of who has the stage.
+    expect(describeIncident(incident({ who: 'part', left: 1 }), name, REASONS.incidentWorked)).toMatchObject({ canRespond: false, respond: 'Respond: a part is working the stage of the incident' });
+    expect(describeIncident(incident({ who: 'queued' }), name, REASONS.actInHand)).toMatchObject({ canRespond: false, respond: 'Respond: that act is already in the hand' });
     // The button's verb is the act the engine registers.
     expect(RULES.acts.has(RESPOND)).toBe(true);
   });

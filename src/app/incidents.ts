@@ -35,7 +35,8 @@ function minutes(value: number): string {
   return `${text(value)} min`;
 }
 
-export function describeIncident(incident: IncidentReading, nameOf: (part: number) => string): IncidentNote {
+/** `why` is the engine's reason the Respond act is refused for this incident now, or null when it would be taken. */
+export function describeIncident(incident: IncidentReading, nameOf: (part: number) => string, why: string | null = null): IncidentNote {
   const known =
     incident.event !== ''
       ? `${sentence(incident.event)}, ${incident.inForce ? 'in force' : 'over'}`
@@ -63,7 +64,7 @@ export function describeIncident(incident: IncidentReading, nameOf: (part: numbe
     case 'nobody':
       who = 'Waiting for you';
   }
-  const canRespond = incident.who === 'nobody';
+  const canRespond = why === null;
   const at = STAGES.indexOf(incident.stage as (typeof STAGES)[number]);
   return {
     title: `Incident ${incident.id}`,
@@ -72,7 +73,7 @@ export function describeIncident(incident: IncidentReading, nameOf: (part: numbe
     who,
     tone: incident.who === 'detector' || incident.who === 'part' || incident.who === 'hand' ? 'working' : 'waiting',
     age: `Open ${minutes(incident.age)}`,
-    respond: canRespond ? `${sentence(RESPOND)}: incident ${incident.id}, ${incident.stage}, ${minutes(incident.minutes)}` : refused(RESPOND),
+    respond: canRespond ? `${sentence(RESPOND)}: incident ${incident.id}, ${incident.stage}, ${minutes(incident.minutes)}` : refused(RESPOND, why),
     canRespond,
   };
 }

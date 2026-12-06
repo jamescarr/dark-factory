@@ -33,6 +33,8 @@ export interface FailureReport {
   readonly fields: readonly QualityField[];
   /** The lenses of the failing gates that have a `protected paths` setting, in the order they failed it; absent when none. */
   readonly checks?: readonly string[];
+  /** The placed parts whose gates failed this attempt, in the order they failed it; absent when the player's own read wrote the report. */
+  readonly gates?: readonly number[];
 }
 
 export interface Change {

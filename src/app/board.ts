@@ -3,8 +3,9 @@
  * their ports. A part is picked up from the rail and placed here, where the pointer or the keyboard
  * puts its ghost, and is selected, dragged, moved and removed here, and a wire is drawn from one
  * port to another, selected and removed, by pointer or keyboard; every change goes out through the
- * host, which owns the run. Bodies come from one routine and know no part's kind. It redraws only
- * when something it shows changes.
+ * host, which owns the run. A part is never placed or moved over another: the ghost over a place
+ * another tile covers shows an outline and the word taken. Bodies come from one routine and know no
+ * part's kind. It redraws only when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
 import type { LineReading, StateReading, TankReading } from '../engine/readings';
@@ -13,6 +14,7 @@ import { Flights, type Flying } from './flights';
 import {
   CELL,
   PART,
+  covering,
   distanceToPath,
   fitView,
   homeView,
@@ -36,6 +38,7 @@ import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
 import { BELT, advancePhase, beltSpeed, stoppedWires } from './belt';
+import { TAKEN } from './refusal';
 import { drawWire } from './wire';
 import { hookup, reachable, type Hookup, type PortRef, type WireInfo } from './wiring';
 
@@ -78,9 +81,11 @@ export interface BoardHost {
   pointed(at: Pointed | null): void;
   /**
    * Places a part of `kind` with its top-left corner at (x, y), and draws `link` when there is one.
-   * True when the run took the part; the board then lets go of the ghost.
+   * The board lets go of the ghost either way: when the run refuses the part, the host says why.
    */
-  place(kind: string, x: number, y: number, link: Hookup | null): boolean;
+  place(kind: string, x: number, y: number, link: Hookup | null): void;
+  /** The board turned a placement or a move down for a reason of its own, which is a place another tile covers. */
+  refuse(action: 'place' | 'move', reason: string): void;
   /** The ghost was let go without placing it. */
   putBack(kind: string): void;
 }
@@ -129,6 +134,9 @@ const FRAME = { left: 120, right: 200 };
 const FRAME_MARGIN = 16;
 /** How solid the ghost of a part in hand is drawn. */
 const GHOST_ALPHA = 0.55;
+
+/** The word a ghost over a taken place carries. */
+const TAKEN_WORD = 'taken';
 
 /** Port names are written at this zoom and above, and always on the selected part. */
 const LABEL_ZOOM = 0.7;
@@ -377,17 +385,32 @@ export class Board {
     return carry;
   }
 
-  /** Place the ghost where it is. It stays in hand when the run refuses the part. */
-  private drop(): void {
+  /**
+   * Place the ghost where it is and let go of it, also when the run refuses the part (the host says
+   * why). Over a place another tile covers nothing is placed, the board says why, and the part stays
+   * in hand: true then.
+   */
+  private drop(): boolean {
     const carry = this.carry;
-    if (!carry?.at) return;
-    if (this.host.place(carry.kind, carry.at.x, carry.at.y, this.carryLink())) this.endCarry();
+    if (!carry?.at) return false;
+    if (this.taken(carry.at)) {
+      this.host.refuse('place', TAKEN);
+      return true;
+    }
+    this.host.place(carry.kind, carry.at.x, carry.at.y, this.carryLink());
+    this.endCarry();
+    return false;
   }
 
-  /** The wire the ghost would draw where it is, or null. */
+  /** True when a tile at `at` would sit over a placed one. */
+  private taken(at: Point, except?: number): boolean {
+    return covering(this.host.parts(), at, except) !== null;
+  }
+
+  /** The wire the ghost would draw where it is, or null; none over a place that is taken. */
   private carryLink(): Hookup | null {
     const carry = this.carry;
-    return carry?.at ? hookup(carry.kind, carry.at, this.host.parts(), kind => this.host.row(kind), this.host.wires()) : null;
+    return carry?.at && !this.taken(carry.at) ? hookup(carry.kind, carry.at, this.host.parts(), kind => this.host.row(kind), this.host.wires()) : null;
   }
 
   /** Put the ghost under a pointer. */
@@ -415,7 +438,11 @@ export class Board {
     if (!carry || carry.drag !== e.pointerId) return;
     if (e.type === 'pointerup' && this.within(e)) {
       this.carryTo(e);
-      this.drop();
+      // Let go over a taken place: nothing is placed, the board has said why, and the gesture is over.
+      if (this.drop()) {
+        this.endCarry();
+        return;
+      }
     }
     this.putBack();
   };
@@ -731,7 +758,10 @@ export class Board {
     if (drag && drag.pointer === e.pointerId) {
       this.drag = null;
       const part = this.host.part(drag.id);
-      if (part && (part.x !== drag.x || part.y !== drag.y)) this.host.move(drag.id, drag.x, drag.y);
+      if (part && (part.x !== drag.x || part.y !== drag.y)) {
+        if (this.taken(drag, drag.id)) this.host.refuse('move', TAKEN);
+        else this.host.move(drag.id, drag.x, drag.y);
+      }
       this.schedule();
     }
     if (this.tap && this.tap.pointer === e.pointerId) {
@@ -769,8 +799,12 @@ export class Board {
     const selectedPart = this.selectedPart;
     const part = selectedPart === null ? undefined : this.host.part(selectedPart);
     if (arrow && part && !e.shiftKey) {
-      this.host.move(part.id, part.x + arrow[0] * CELL, part.y + arrow[1] * CELL);
-      this.bring(part.id);
+      const to = { x: part.x + arrow[0] * CELL, y: part.y + arrow[1] * CELL };
+      if (this.taken(to, part.id)) this.host.refuse('move', TAKEN);
+      else {
+        this.host.move(part.id, to.x, to.y);
+        this.bring(part.id);
+      }
       this.schedule();
     } else if (arrow) this.setView(panBy(this.view, -arrow[0] * KEY_PAN, -arrow[1] * KEY_PAN));
     else if (e.key === 'n' || e.key === 'N') {
@@ -937,6 +971,10 @@ export class Board {
     if (!carry?.at || !row) return;
     const { ctx, theme } = this;
     const k = this.view.k;
+    if (this.taken(carry.at)) {
+      this.drawTaken(carry.at);
+      return;
+    }
     const mine = portPoints(carry.at, row.ports);
     const joined = link && mine.find(p => p.name === link.ghostPort && p.dir === link.ghostDir);
     const theirs = link && ports.find(p => p.part === link.part && p.name === link.port);
@@ -948,6 +986,28 @@ export class Board {
     drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, theme, k);
     drawPorts(ctx, carry.at, row, link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES, true, theme, k);
     ctx.globalAlpha = 1;
+  }
+
+  /** A ghost over a place another tile covers: an outline and the word taken, with no body and no wire. */
+  private drawTaken(at: Point): void {
+    const { ctx, theme } = this;
+    const k = this.view.k;
+    ctx.strokeStyle = theme.red;
+    ctx.lineWidth = 2 / k;
+    ctx.setLineDash([6 / k, 4 / k]);
+    ctx.strokeRect(at.x, at.y, PART.w, PART.h);
+    ctx.setLineDash([]);
+    ctx.font = `14px ${theme.mono}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // The word sits on a plate, so it reads over the tile it covers.
+    const word = ctx.measureText(TAKEN_WORD).width;
+    ctx.fillStyle = theme.fill;
+    ctx.fillRect(at.x + (PART.w - word) / 2 - 6, at.y + PART.h / 2 - 10, word + 12, 20);
+    ctx.fillStyle = theme.red;
+    ctx.fillText(TAKEN_WORD, at.x + PART.w / 2, at.y + PART.h / 2);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
   }
 
   /** Every part in placement order, the one being dragged last and where it is dragged to. */

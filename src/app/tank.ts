@@ -2,7 +2,9 @@
  * The words and numbers of the token tanks on screen. Pure: readings in, numbers out. The root tank
  * is funded from cash; the ledger takes one dollar for each token. It names no part kind.
  */
+import { fundRefusal } from '../engine/budget';
 import type { Reading } from '../engine/readings';
+import { FUNDING } from './refusal';
 
 /** Placeholders until the balance bullet: the grid a funding amount sits on, and the amount the field starts with. */
 export const FUND = { step: 100, amount: 1000 } as const;
@@ -30,4 +32,12 @@ export function fundAmount(typed: number, balance: number | null): number {
   if (!Number.isFinite(typed) || balance === null || !(balance > 0)) return 0;
   const steps = Math.min(Math.floor(typed / FUND.step), Math.floor(balance / FUND.step));
   return steps >= 1 ? steps * FUND.step : 0;
+}
+
+/** Why a typed amount funds nothing: the engine's reason, or what the balance and the grid hold back. Null when it funds something. */
+export function fundWhy(typed: number, balance: number | null): string | null {
+  const engine = fundRefusal(ROOT.tank, typed);
+  if (engine !== null) return engine;
+  if (balance === null || balance < FUND.step) return FUNDING.unaffordable(FUND.step);
+  return typed < FUND.step ? FUNDING.belowStep(FUND.step) : null;
 }

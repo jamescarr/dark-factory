@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, PART, bodyGap, partAt, reveal, snap, type Inset } from '../../src/app/geometry';
+import { CELL, PART, bodyGap, covering, partAt, reveal, snap, type Inset } from '../../src/app/geometry';
 import { onGrid } from '../../src/app/setting';
 
 const NO_COVER: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -66,5 +66,28 @@ describe('the gap between bodies', () => {
   test('is zero for bodies that touch or overlap', () => {
     expect(bodyGap({ x: 0, y: 0 }, { x: PART.w, y: 0 })).toBe(0);
     expect(bodyGap({ x: 0, y: 0 }, { x: 24, y: 24 })).toBe(0);
+  });
+});
+
+describe('a place another tile covers', () => {
+  const placed = [{ id: 1, x: 0, y: 0 }];
+
+  test('a body that overlaps by any cell is taken, however it lines up', () => {
+    expect(covering(placed, { x: 0, y: 0 })).toBe(1);
+    expect(covering(placed, { x: PART.w - CELL, y: PART.h - CELL })).toBe(1);
+    expect(covering(placed, { x: CELL, y: -(PART.h - CELL) })).toBe(1);
+  });
+
+  test('bodies that only touch along an edge or a corner are free', () => {
+    expect(covering(placed, { x: PART.w, y: 0 })).toBeNull();
+    expect(covering(placed, { x: 0, y: PART.h })).toBeNull();
+    expect(covering(placed, { x: -PART.w, y: -PART.h })).toBeNull();
+  });
+
+  test('a part being moved does not cover itself, and every other part still does', () => {
+    const two = [...placed, { id: 2, x: 400, y: 0 }];
+    expect(covering(two, { x: CELL, y: 0 }, 1)).toBeNull();
+    expect(covering(two, { x: 400 - CELL, y: 0 }, 1)).toBe(2);
+    expect(covering([], { x: 0, y: 0 })).toBeNull();
   });
 });

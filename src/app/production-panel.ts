@@ -11,6 +11,8 @@ import type { IncidentReading, NewsReading, Reading } from '../engine/readings';
 import { describeDeploy, deploysAfter, visibleDeploys, type Deploy } from './deploys';
 import { describeIncident, describeLive, describeNews, NEWS, RESPOND, type IncidentNote, type NewsNote } from './incidents';
 import { sentence } from './format';
+import { describeWhy, writeNote } from './note';
+import { refusedSentence } from './refusal';
 import { Readout } from './strip';
 
 export interface ProductionHost {
@@ -18,8 +20,10 @@ export interface ProductionHost {
   incidents(): readonly IncidentReading[];
   /** What a part is called on screen. */
   name(part: number): string;
-  /** Issue the respond act for an incident; true when the run took it. */
-  respond(incident: number): boolean;
+  /** Why the respond act is refused for an incident now, or null when it would be taken. */
+  refusal(incident: number): string | null;
+  /** Issue the respond act for an incident; the engine's reason when the run refused it, null when it took it. */
+  respond(incident: number): string | null;
   /** Changes whenever the run changes. */
   stamp(): string;
   /** Announce to a screen reader. */
@@ -65,6 +69,10 @@ interface Row {
   readonly age: Text;
   readonly stages: readonly { readonly item: HTMLLIElement; readonly hint: Text }[];
   readonly button: HTMLButtonElement;
+  /** Holds the reason the button is refused for, as its description. */
+  readonly reason: HTMLElement;
+  /** Beside the button: what a press was refused for. */
+  readonly note: HTMLElement;
   label: string;
 }
 
@@ -162,7 +170,7 @@ export class ProductionPanel {
         row = this.row(incident.id);
         this.rows.set(incident.id, row);
       }
-      this.write(row, describeIncident(incident, part => this.host.name(part)));
+      this.write(row, describeIncident(incident, part => this.host.name(part), this.host.refusal(incident.id)));
     }
     const order = ids.join(',');
     if (order === this.order) return;
@@ -190,7 +198,12 @@ export class ProductionPanel {
     button.type = 'button';
     button.id = `${this.root.id}-respond-${id}`;
     button.setAttribute('aria-disabled', 'true');
-    const row: Row = { item, known, who, age, stages: marks, button, label: '' };
+    const reason = element('span', undefined, 'sr-only');
+    reason.id = `${button.id}-why`;
+    const note = element('p', undefined, 'why');
+    note.setAttribute('role', 'status');
+    note.hidden = true;
+    const row: Row = { item, known, who, age, stages: marks, button, reason, note, label: '' };
     button.addEventListener('click', () => this.press(id, row));
     const name = element('strong');
     name.textContent = `Incident ${id}`;
@@ -200,7 +213,7 @@ export class ProductionPanel {
     where.append(who);
     const open = element('p', undefined, 'age');
     open.append(age);
-    item.append(title, stages, where, open, button);
+    item.append(title, stages, where, open, button, reason, note);
     return row;
   }
 
@@ -220,6 +233,8 @@ export class ProductionPanel {
     });
     if (note.respond !== row.label) {
       row.label = note.respond;
+      writeNote(row.note, null);
+      describeWhy(row.button, row.reason, note.canRespond ? null : note.respond);
       row.button.title = note.respond;
       row.button.setAttribute('aria-label', note.respond);
     }
@@ -227,8 +242,14 @@ export class ProductionPanel {
   }
 
   private press(id: number, row: Row): void {
-    if (row.button.getAttribute('aria-disabled') === 'true') return;
-    if (!this.host.respond(id)) return;
+    // A refused response says why beside its button, and to a screen reader.
+    const why = row.button.getAttribute('aria-disabled') === 'true' ? row.label : this.host.respond(id);
+    if (why !== null) {
+      const said = why === row.label ? why : refusedSentence(sentence(RESPOND), why);
+      writeNote(row.note, said);
+      this.host.say(said);
+      return;
+    }
     this.host.say(`${sentence(RESPOND)} queued.`);
     this.shown = '';
     this.render();

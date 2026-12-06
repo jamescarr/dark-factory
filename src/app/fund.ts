@@ -6,11 +6,13 @@
  */
 import type { Reading } from '../engine/readings';
 import { text, tokens } from './format';
-import { FUND, ROOT, fundAmount, levelOf } from './tank';
+import { describeWhy, writeNote } from './note';
+import { refusedSentence } from './refusal';
+import { FUND, ROOT, fundAmount, fundWhy, levelOf } from './tank';
 
 export interface FundHost {
-  /** Put `amount` tokens in the root tank; true when the run took it. */
-  fund(amount: number): boolean;
+  /** Put `amount` tokens in the root tank; the engine's reason when the run refused it, null when it took it. */
+  fund(amount: number): string | null;
 }
 
 export class FundControl {
@@ -23,24 +25,43 @@ export class FundControl {
     private readonly field: HTMLInputElement,
     private readonly button: HTMLButtonElement,
     private readonly host: FundHost,
+    /** Beside the button: what the run refused, in a sentence. */
+    private readonly note: HTMLElement,
+    /** Holds the reason the button is disabled for, as its description. */
+    private readonly reason: HTMLElement,
   ) {
+    // The page says why an amount is held back; the browser's own bubble would speak first.
+    form.noValidate = true;
     field.min = String(FUND.step);
     field.step = String(FUND.step);
     field.value = String(FUND.amount);
-    field.addEventListener('input', () => this.render(this.last));
+    field.addEventListener('input', () => {
+      writeNote(this.note, null);
+      this.render(this.last);
+    });
     form.addEventListener('submit', e => {
       e.preventDefault();
       const amount = this.amount();
-      if (amount === 0 || !this.host.fund(amount)) return;
+      const why = amount === 0 ? this.why() : this.host.fund(amount);
+      writeNote(this.note, why === null ? null : refusedSentence('Fund', why));
+      if (why !== null) return;
       this.field.value = String(amount);
       this.render(this.last);
     });
   }
 
+  private typed(): number {
+    return this.field.value.trim() === '' ? NaN : Number(this.field.value);
+  }
+
   /** The tokens the field would fund now, whole steps within the balance. */
   private amount(): number {
-    const typed = this.field.value.trim() === '' ? NaN : Number(this.field.value);
-    return fundAmount(typed, levelOf(this.last, 'balance'));
+    return fundAmount(this.typed(), levelOf(this.last, 'balance'));
+  }
+
+  /** Why the field funds nothing now. */
+  private why(): string | null {
+    return fundWhy(this.typed(), levelOf(this.last, 'balance'));
   }
 
   /** Shows the tank's level and what the button would do. Draws from `readings`, the list of what the player may see. */
@@ -54,9 +75,11 @@ export class FundControl {
     if (this.level.textContent !== shown) this.level.textContent = shown;
     this.level.classList.toggle('waiting', held === 0);
     const amount = this.amount();
-    const label = amount > 0 ? `Fund: ${ROOT.key}, ${text(amount)} tokens` : 'Fund: not possible now';
+    const why = amount > 0 ? null : this.why();
+    const label = why === null ? `Fund: ${ROOT.key}, ${text(amount)} tokens` : `Fund: ${why}`;
     if (label === this.label) return;
     this.label = label;
+    describeWhy(this.button, this.reason, why);
     this.button.title = label;
     this.button.setAttribute('aria-label', label);
     this.button.setAttribute('aria-disabled', String(amount === 0));

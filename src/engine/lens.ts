@@ -50,19 +50,23 @@ export function look(
 /**
  * Writes what a look saw into the change's failure report for its current attempt: the report
  * grows by the fields seen and keeps the best precision of those who wrote it. `check` is the lens
- * of a gate that has a `protected paths` setting, and joins the report's checks. Returns the fields
+ * of a gate that has a `protected paths` setting, and joins the report's checks. `gate` is the placed
+ * part that looked, and joins the report's gates; the player's own read has none. Returns the fields
  * the report now names.
  */
-export function noted(change: Change, precision: number, seen: Look, check?: string): ReadonlySet<QualityField> {
+export function noted(change: Change, precision: number, seen: Look, check?: string, gate?: number): ReadonlySet<QualityField> {
   const before = change.report?.attempt === change.attempt ? change.report : null;
   const named = new Set([...(before?.fields ?? []), ...seen.fields]);
   const checks = [...(before?.checks ?? [])];
   if (check !== undefined && !checks.includes(check)) checks.push(check);
+  const gates = [...(before?.gates ?? [])];
+  if (gate !== undefined && !gates.includes(gate)) gates.push(gate);
   change.report = {
     attempt: change.attempt,
     precision: Math.max(before?.precision ?? 0, precision),
     fields: QUALITY.filter(field => named.has(field)),
     ...(checks.length > 0 ? { checks } : {}),
+    ...(gates.length > 0 ? { gates } : {}),
   };
   return named;
 }
