@@ -8,7 +8,7 @@
 import { contextFor } from './codebase';
 import type { Station } from './factory';
 import { REASONS, type Reason } from './reasons';
-import { EFFORT, terms } from './roll';
+import { effortOf, terms } from './roll';
 import { holding } from './signal';
 import { FLOOR, isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
 import { emit, type World } from './world';
@@ -90,7 +90,7 @@ export function pass(world: World, id: number, station: Station, itemId: number,
   const { tanks } = world;
   const { row } = station;
   let tank = tanks.items.get(itemId);
-  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value, 0, contextFor(world, row)).tokens * rate + advice : 0;
+  const bills = row.account === 'tokens' ? terms(row, effortOf(station.settings), 0, contextFor(world, row)).tokens * rate + advice : 0;
   const owed = Math.max(bills, tank?.through.has(id) ? TANKS.pass : 0);
   if ((tank?.level ?? 0) < owed) {
     const own = station.settings[TANK.name] !== undefined;

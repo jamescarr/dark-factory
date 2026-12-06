@@ -82,7 +82,7 @@ export const runs: System<RunsState> = {
   },
   readings(world, state) {
     if (state.runs === 0) return [];
-    const tiers = [...world.rules.parts.values()].flatMap(row => (row.role === 'worker' && row.model ? [row.model] : [])).sort((a, b) => a.reach - b.reach);
+    const tiers = [...world.rules.parts.values()].flatMap(row => (row.role === 'worker' && row.model && !row.refines ? [row.model] : [])).sort((a, b) => a.reach - b.reach);
     const counts = (which: keyof Tally) => tiers.map(t => state.defects.get(t.tier)?.[which] ?? 0).join(' ');
     return [
       { key: 'runs', value: state.runs },

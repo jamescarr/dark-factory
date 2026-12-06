@@ -83,10 +83,10 @@ export function fresh(model: ModelRow): Version {
   return { n: 1, reach: model.reach, price: 1, shift: { correctness: 0, fit: 0, operability: 0, maintainability: 0 }, out: 0, stop: null, gone: false, measured: null };
 }
 
-/** The model tiers of the workers the rules list, weakest first. */
+/** The model tiers of the workers the rules list that roll changes, weakest first. A part that refines rolls none, so its tier has no market. */
 export function tiersOf(world: World): ModelRow[] {
   const tiers: ModelRow[] = [];
-  for (const row of world.rules.parts.values()) if (row.role === 'worker' && row.model) tiers.push(row.model);
+  for (const row of world.rules.parts.values()) if (row.role === 'worker' && row.model && !row.refines) tiers.push(row.model);
   return tiers.sort((a, b) => a.reach - b.reach || (a.tier < b.tier ? -1 : 1));
 }
 
