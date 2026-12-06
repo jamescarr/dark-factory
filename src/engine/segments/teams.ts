@@ -11,4 +11,5 @@ export const teams: SegmentRow = {
   ],
   price: 80,
   patience: 0.25,
+  appetite: 3,
 };

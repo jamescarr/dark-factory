@@ -31,6 +31,7 @@ const small: SegmentRow = {
   ],
   price: 10,
   patience: 0.1,
+  appetite: 3,
 };
 
 /** Every step takes a day, so a stage of the funnel is a day, and nobody leaves or forgets on their own. */
