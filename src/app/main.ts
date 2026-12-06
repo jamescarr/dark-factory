@@ -415,8 +415,17 @@ for (const [key, region] of Object.entries(REGIONS)) {
 syncHint();
 if (layout || restored) board.fit();
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Tell the board how the clock runs: belts slide with it and hold still while it is paused or the player asked for no motion; items still ride. */
+function syncPace(): void {
+  board.setPace({ running: !ticker.paused, minutesPerSecond: PACE.minutesPerSecond * ticker.speed, reduced: reducedMotion.matches });
+}
+reducedMotion.addEventListener('change', syncPace);
+
 function setPaused(paused: boolean): void {
   ticker.paused = paused;
+  syncPace();
   pauseButton.textContent = paused ? 'Resume' : 'Pause';
   pausedLabel.hidden = !paused;
   saveClock({ speed: ticker.speed, paused });
@@ -425,6 +434,7 @@ function setPaused(paused: boolean): void {
 
 function setSpeed(speed: Speed): void {
   ticker.speed = speed;
+  syncPace();
   speedButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === speed)));
   saveClock({ speed, paused: ticker.paused });
 }
@@ -470,7 +480,6 @@ window.addEventListener('pagehide', persist);
 
 let stripAt = -Infinity;
 let saveAt = 0;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function frame(now: number): void {
   const dt = (now - last) / 1000;
@@ -479,9 +488,9 @@ function frame(now: number): void {
     const from = run.world.t;
     for (let n = ticker.advance(dt); n > 0; n--) run.step();
     if (run.world.t !== from) {
-      // Motion only shows flow, and stops under reduced motion: the items are simply where they are.
+      // Items ride their belts, also under reduced motion; only the chevrons hold still then.
       production.tell(newsReadings(run.world, from));
-      if (!reducedMotion.matches) board.fly(arrivalReadings(run.world, from));
+      board.fly(arrivalReadings(run.world, from));
       board.invalidate();
     }
   }

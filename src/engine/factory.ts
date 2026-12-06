@@ -397,7 +397,7 @@ export function arrive(world: World, id: number, station: Station, item: number)
 }
 
 /** The changes waiting in a part's queues, oldest first. Every one was merged when it arrived. */
-function changesWaiting(world: World, station: Station): Change[] {
+export function changesWaiting(world: World, station: Station): Change[] {
   const waiting: Change[] = [];
   for (const queue of station.queues.values()) {
     for (const id of queue.items) {

@@ -35,7 +35,7 @@
  * then those runs go on at another provider, at a price and a reach the gateway's row sets (see
  * `gateway.ts`). A run that was moved keeps the lower reach when it is rolled.
  */
-import { byMonth, monthOf } from '../clock';
+import { byMonth, monthOf, stamp } from '../clock';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
 import { halted, move, priceOf } from '../gateway';
@@ -86,6 +86,8 @@ interface Tally {
   rounds: number;
   /** Minutes parts were held by their `hold` input, summed over parts. */
   held: number;
+  /** The first minute a part was held by its `hold` input; null before then. */
+  firstHeld: number | null;
   /** Runs that a gateway had moved to another provider. */
   fallback: number;
   /** Hidden defects in the changes merged, by the calendar month of the merge: what got past the gates. */
@@ -482,7 +484,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
 export const flow: System<Tally> = {
   name: 'flow',
   tuning: ROLL,
-  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, rounds: 0, fallback: 0, escaped: [] }),
+  init: () => ({ caught: 0, falsePositives: 0, gateCost: 0, holdout: 0, merged: 0, planted: 0, removed: 0, blocked: 0, burned: 0, past: 0, held: 0, firstHeld: null, rounds: 0, fallback: 0, escaped: [] }),
   on(world, tally, event) {
     switch (event.kind) {
       case 'item':
@@ -506,7 +508,10 @@ export const flow: System<Tally> = {
     for (const [id, station] of world.stations) for (const [port, outlet] of station.outlets) push(world, id, port, outlet);
     for (const [id, station] of world.stations) {
       const held = holding(station);
-      if (held) tally.held += 1;
+      if (held) {
+        tally.held += 1;
+        tally.firstHeld ??= world.t;
+      }
       if (held || backedUp(station) || halted(world, station)) continue;
       if (station.row.scripted) emitScripted(world, id, station);
       start(world, id, station, tally);
@@ -528,6 +533,8 @@ export const flow: System<Tally> = {
     { key: 'caught by holdout', value: tally.holdout },
     { key: 'planted defects caught', value: tally.planted },
     { key: 'minutes held', value: tally.held },
+    { key: 'first held', value: tally.firstHeld === null ? 'never' : stamp(tally.firstHeld) },
+    { key: 'cost per merge', value: tally.merged === 0 ? 0 : Math.round((world.money.cost / tally.merged) * 100) / 100 },
     { key: 'runs on fallback', value: tally.fallback },
     { key: 'escaped by month', value: byMonth(world.t, tally.escaped) },
   ],

@@ -1,6 +1,7 @@
 /**
  * Wired incident response. A part whose row `alerts` puts the number of incidents that are detected
- * and still open on each signal wire it feeds, whenever that number changes (see `found`). A part whose row
+ * and still open on each signal wire it feeds, whenever that number changes (see `found`); a port that
+ * carries a sensor's reading instead (see `signalReading`) is the `sensors` system's. A part whose row
  * `responds` works the stages of incidents in the player's place while such an alert above zero
  * reaches it: it takes the oldest incident that is past detection and that nobody is working, draws
  * the row's `cost` in tokens from the reserve tank, and finishes the stage after the time the parts on the
@@ -22,6 +23,7 @@ import { sendSignal } from '../factory';
 import { advance, agentOutage, found, handled, openCaused, stageMinutes } from '../incident';
 import { cost } from '../money';
 import { STAGES, type Incident } from '../production';
+import { signalReading } from '../sight';
 import type { System } from '../system';
 import { emit, type World } from '../world';
 
@@ -47,7 +49,7 @@ function alert(world: World, state: Response, level: number): void {
   for (const [id, station] of world.stations) {
     if (!station.row.alerts) continue;
     for (const port of station.row.ports) {
-      if (port.dir === 'out' && port.carries === 'signal') state.signals += sendSignal(world, id, port.name, level);
+      if (port.dir === 'out' && port.carries === 'signal' && signalReading(station.row, port.name) === null) state.signals += sendSignal(world, id, port.name, level);
     }
   }
   state.level = level;

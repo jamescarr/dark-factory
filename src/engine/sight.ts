@@ -11,6 +11,7 @@
  * A key that is not in the table is `never`, so a reading added later stays hidden until someone
  * decides who sees it; a test fails until they do. One line per reading.
  */
+import type { PartRow } from './part';
 import type { World } from './world';
 
 /** What a sensor can report. `health` is production's state, `delivery` the flow of work, `market` the users, `spend` the money going out, `suite` what the gates really catch. */
@@ -36,12 +37,14 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'change failure rate': 'delivery',
   'change lead time': 'delivery',
   'changes deployed': 'delivery',
+  'changes waiting': 'delivery',
   'changes per deploy': 'delivery',
   'checks removed': 'never',
   'churned': 'market',
   'ci credits': 'spend',
   'cloud credits': 'spend',
   'cost': 'spend',
+  'cost per merge': 'spend',
   'coverage': 'delivery',
   'dark days in a row': 'always',
   'day': 'always',
@@ -57,7 +60,9 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'false positives': 'never',
   'features': 'market',
   'fired by chaos': 'health',
+  'first held': 'delivery',
   'first month in profit': 'spend',
+  'first over the level': 'never',
   'funding': 'spend',
   'gate cost': 'spend',
   'gave up': 'spend',
@@ -85,6 +90,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'month': 'always',
   'outage minutes': 'health',
   'outage minutes from agents': 'health',
+  'outage minutes today': 'health',
   'outside costs': 'spend',
   'outside events': 'health',
   'part and item tanks': 'spend',
@@ -146,6 +152,16 @@ export function reported(world: World): ReadonlySet<Group> {
   return groups;
 }
 
+/**
+ * The group a signal output of a sensor carries a number of, when the port is named for a reading in
+ * a group the sensor reports: the wire then carries what the sensor says of that reading, late by
+ * the sensor's `lag` and rough by its `noise`. Null for every other port, such as an `alert`.
+ */
+export function signalReading(row: PartRow, port: string): Group | null {
+  const sight = sightOf(port);
+  return sight !== 'always' && sight !== 'never' && row.reports.includes(sight) ? sight : null;
+}
+
 /** How a group is read now: the lag and the noise of the best placed sensor that reports it. */
 export interface Sensing {
   /** Game minutes: a reading in the group is at least this old. */
@@ -173,10 +189,15 @@ export interface Sample {
   readonly values: ReadonlyMap<string, number>;
 }
 
-/** What the `sensors` system keeps: each reported group's samples, oldest first, and what the sensors have billed. */
+/**
+ * What the `sensors` system keeps: each reported group's samples, oldest first, what the sensors have
+ * billed, and the first minute a sensor measured a number past the level of a controller its wire
+ * leads into (null before then).
+ */
 export interface SensorState {
   readonly samples: Map<Group, Sample[]>;
   billed: number;
+  firstOver: number | null;
 }
 
 /** The `sensors` system's state, or undefined when the rules have no such system (a world with no sensor system shows the truth). */

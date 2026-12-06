@@ -20,6 +20,11 @@ export function monthOf(t: number): number {
   return Math.floor(dayOf(t) / CLOCK.daysPerMonth);
 }
 
+/** Minute `t` as the day and minute of the day it falls on, as a summary line says it. */
+export function stamp(t: number): string {
+  return `day ${dayOf(t)} minute ${minuteOfDay(t)}`;
+}
+
 /** One count for every month begun, oldest first; `none` before the first minute has run. */
 export function byMonth(t: number, months: readonly number[]): string {
   if (t === 0) return 'none';
