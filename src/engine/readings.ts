@@ -565,9 +565,9 @@ function ways(world: World, act: Act, waiting: readonly WaitingReading[], parts:
       }
     }
   }
-  // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written.
+  // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written, and a held request before a ticket from nothing.
   const bare = parts.map(p => ({ part: p }));
-  return [{}, ...(act.prefersWaiting ? [...own, ...bare] : [...bare, ...own])];
+  return act.prefersWaiting ? [...own, {}, ...bare] : [{}, ...bare, ...own];
 }
 
 /**

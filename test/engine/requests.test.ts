@@ -6,7 +6,7 @@ import type { Command } from '../../src/engine/input';
 import type { Request } from '../../src/engine/item';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { play } from '../../src/engine/play';
-import { backlogReadings, itemReadings, readings, seenReadings, waitingReadings } from '../../src/engine/readings';
+import { backlogReadings, itemReadings, offerReadings, readings, seenReadings, waitingReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { openRun } from '../open';
 
@@ -157,6 +157,15 @@ describe('add idea and write ticket', () => {
     expect(ticket.type === 'ticket' && ticket.need).toBe(need);
     expect(run.world.hand.desk).toEqual([request.id]);
     expect(backlogReadings(run.world).map(r => r.id)).not.toContain(request.id);
+  });
+
+  test('the offers of write ticket name a waiting request first, and a bare ticket when none waits', () => {
+    const run = collected(1000, 1);
+    const offers = () => offerReadings(run.world, waitingReadings(run.world), null).filter(o => o.act === 'write ticket');
+    const first = backlogReadings(run.world)[0]!;
+    expect(offers().map(o => o.args)).toEqual([{ item: first.id }]);
+    const empty = openRun(new Run(RULES, 1));
+    expect(offerReadings(empty.world, waitingReadings(empty.world), null).filter(o => o.act === 'write ticket').map(o => o.args)).toEqual([{}]);
   });
 
   test('write ticket with no request is as it was, and refuses a ticket, an unheld item and a made-up need', () => {

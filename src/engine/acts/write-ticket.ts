@@ -39,6 +39,7 @@ export function makeTicket(world: World, args: ActArgs): number {
 export const writeTicket: Act = {
   name: 'write ticket',
   tuning: TUNING,
+  prefersWaiting: true,
   refuses(world, args) {
     if (args.item !== undefined) return heldRefusal(world, args) ?? (heldItem(world, args)!.type === 'request' ? null : REASONS.notARequest);
     return args.need === undefined || isNeed(args.need) ? null : REASONS.noSuchNeed;
