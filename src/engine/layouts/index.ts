@@ -11,6 +11,7 @@ import { live } from './live';
 import { liveOutage } from './live-outage';
 import { livePostmortem } from './live-postmortem';
 import { liveResponder } from './live-responder';
+import { liveTwin } from './live-twin';
 import { loop } from './loop';
 import { loopHoldout } from './loop-holdout';
 import { loopProtected } from './loop-protected';
@@ -39,6 +40,7 @@ export const LAYOUTS: readonly Layout[] = [
   liveOutage,
   livePostmortem,
   liveResponder,
+  liveTwin,
   loop,
   loopHoldout,
   loopProtected,

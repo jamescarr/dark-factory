@@ -105,6 +105,8 @@ export interface PartRow {
   readonly model: ModelRow | null;
   /** Runs the factory's permanent checks: sure to catch a class that has one, and each check adds this much time and cost to every item it works. */
   readonly perCheck: { readonly time: number; readonly cost: number } | null;
+  /** Looks with copies of the outside services: a defect the outside planted in a change is seen without a draw. */
+  readonly seesPlanted: boolean;
   /** While placed, turns every incident that closes into a permanent check for its defect class. */
   readonly learns: boolean;
   /** While placed, each signal output carries the number of incidents that are detected and still open: the alert. */
@@ -150,6 +152,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     scripted: false,
     model: null,
     perCheck: null,
+    seesPlanted: false,
     learns: false,
     alerts: false,
     responds: false,
@@ -271,6 +274,7 @@ export function checkRow(row: PartRow): void {
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
+  if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {
     if (!row.ports.some(p => p.dir === 'in' && p.carries === 'signal')) bad('a part that responds takes signals');

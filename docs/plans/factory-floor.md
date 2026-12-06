@@ -161,7 +161,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `evaluator` (gate with a model, lens `evaluator`): when it fails a change it reworks the change itself and looks again, up to its `rounds` setting (1 to 5), drawing the item's tank each round. Out of `done` when a round passes, `failed` when the rounds are spent, `gave up` when the tank is. Layout `loop-evaluator`: `loop` with the gate and its rework wire replaced by one `evaluator`. Summary line: `evaluator rounds:`.
   *Done when:* `loop-evaluator` merges with no rework wire and no acts, at more tokens for each merged change than `loop`.
   *Proof:* `bun run play --layout loop-evaluator --days 10 --seed 1` → `evaluator rounds:` above `merged:` and `acts: 0`.
-- [ ] **A3 — Digital twin** (after: 13)
+- [x] **A3 — Digital twin** (after: 13)
   *Change:* new row `digital twin` (gate on releases, lens `twin`, a high rent and no cost per item): it runs a release against copies of the outside services, so it sees what review cannot: a defect planted by a bad dependency, and operability defects. A release it fails goes back as changes, as `staging` does. Layout `live-twin`. Summary line: `planted defects caught:`.
   *Done when:* on a seed that deals a bad dependency, `live-twin` catches the planted defect before production and `live` does not.
   *Proof:* `bun run play --layout live-twin --days 60 --seed 1` → `planted defects caught:` above 0 and a smaller `incidents:` than `--layout live`.

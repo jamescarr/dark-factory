@@ -82,6 +82,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'peak users': 'market',
   'permanent checks': 'delivery',
   'planted defects': 'never',
+  'planted defects caught': 'delivery',
   'prepaid tokens': 'spend',
   'price': 'always',
   'received': 'delivery',
