@@ -189,9 +189,9 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 ### Demo
 
 - [ ] **D — Demo: a factory floor that grows** (after: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32)
-  *Change:* fix whatever the walk-through breaks; no new features.
-  *Done when:* in a fresh browser profile on the built site with `?seed=1` at 1440 by 900: the page does not scroll and the clock waits at Day 0; the player places `worker cheap`, `deploy` and `production` where they point and they wire themselves; one Prompt ships a change; the first deploy puts new parts on the shelf; the player wires `monitoring` through a `threshold` to hold `deploy` and sees the hold during an incident; a later day counts dark; and every part on the shelf has its own icon.
-  *Proof:* PR body has seven screenshots (the opening, three parts wired, the shelf after the first deploy, an instrument with its age, `deploy` held, a dark day counted, the icon gallery), the transcript of `bun run play --bot ships-fit --days 360 --seed 1`, the output of `bun run icons`, and five "a player can now" lines.
+  *Change:* fix whatever the walk-through breaks; no new features. Also fix these three, found by the playtests, where R1 has not: placing a part never auto-wires a worker's `done` port into a `drop`, and work a `drop` takes is announced; a Prompt queued before its ticket exists waits for the ticket or is refused with a reason, and never spends the player's time for nothing; Escape closes the inspector, and the inspector never covers the selected part.
+  *Done when:* in a fresh browser profile on the built site with `?seed=1` at 1440 by 900: the page does not scroll and the clock waits at Day 0; the player places `worker cheap`, `deploy` and `production` where they point and they wire themselves; one Prompt ships a change; the first deploy puts new parts on the shelf; the player wires `monitoring` through a `threshold` to hold `deploy` and sees the hold during an incident; a later day counts dark; every part on the shelf has its own icon; and each of the three fixes above holds.
+  *Proof:* PR body has seven screenshots (the opening, three parts wired, the shelf after the first deploy, an instrument with its age, `deploy` held, a dark day counted, the icon gallery), one more for each of the three fixes, the transcript of `bun run play --bot ships-fit --days 360 --seed 1`, the output of `bun run icons`, and five "a player can now" lines.
 
 ## Bullet details
 
