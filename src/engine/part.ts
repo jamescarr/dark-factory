@@ -2,6 +2,7 @@
  * A part is a row of numbers and names. The engine reads behavior from the row: ports, capacity,
  * time, cost and the rest. No code branches on a part's kind.
  */
+import { ADVICE, TIER } from './advice';
 import { EVERY, FIRES, STRATEGY } from './deploy';
 import { OUTCOMES, QUALITY, SCRIPTED_TYPES, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
@@ -193,6 +194,11 @@ export interface PartRow {
    * of `hard` when the guess reaches its `level` setting, else out of `easy`; see `route.ts`.
    */
   readonly estimates: { readonly noise: number } | null;
+  /**
+   * Sends the reach of the model tier its `tier` setting names down its signal output `advice`; a worker
+   * whose `advice` input it is wired to runs lifted and bills the advisor's tokens; see `advice.ts`.
+   */
+  readonly advises: boolean;
   /** While users are served, files requests at the output port that carries them, at the rate and with the shares its row names; see `systems/requests.ts`. */
   readonly collects: CollectsRow | null;
   /** Looks at each request it finishes with its lens and bounces out of `failed` an injected one it catches, and a good one at its false positive rate; see `lens.ts`. */
@@ -251,6 +257,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     contains: false,
     switches: false,
     estimates: null,
+    advises: false,
     collects: null,
     screens: null,
     ...spec,
@@ -495,6 +502,19 @@ export function checkRow(row: PartRow): void {
     }
     if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that estimates bills tokens for each ticket');
   }
+  const tier = settings.get(TIER.name);
+  if (tier && !row.advises) bad(`only a part that advises has a ${TIER.name} setting`);
+  if (row.advises) {
+    if (row.role !== 'controller' || row.ports.length !== 1 || outs.get(ADVICE.name)?.carries !== 'signal') {
+      bad(`a part that advises is a controller with one signal output, ${ADVICE.name}`);
+    }
+    if (!tier) bad(`a part that advises has a ${TIER.name} setting`);
+    else if (tier.min !== TIER.min || tier.max !== TIER.max || tier.step !== TIER.step || tier.options?.join() !== TIER.options!.join()) {
+      bad(`${TIER.name} runs from ${TIER.min} to ${TIER.max} in steps of ${TIER.step}, picking one of ${TIER.options!.join(', ')}`);
+    }
+  }
+  const advice = row.ports.find(p => p.dir === 'in' && p.name === ADVICE.name);
+  if (advice && (advice.carries !== 'signal' || row.model === null)) bad(`only a part with a model has an ${ADVICE.name} input, and it is a signal input`);
   if (row.collects) {
     const { perUserPerDay, duplicates, loud, bugs, injected } = row.collects;
     if (row.role !== 'source' || row.ports.length !== 1 || row.ports[0]!.dir !== 'out' || row.ports[0]!.carries !== 'request') {

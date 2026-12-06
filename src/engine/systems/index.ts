@@ -1,5 +1,6 @@
 /** Systems in tick order, one line per entry, sorted by name. */
 import type { AnySystem } from '../system';
+import { advice } from './advice';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
 import { deck } from './deck';
@@ -14,6 +15,7 @@ import { injections } from './injections';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
+import { marketing } from './marketing';
 import { milestones } from './milestones';
 import { outside } from './outside';
 import { postmortems } from './postmortems';
@@ -30,6 +32,7 @@ import { tanks } from './tanks';
 import { wip } from './wip';
 
 export const SYSTEMS: readonly AnySystem[] = [
+  advice,
   chaos,
   codebase,
   deck,
@@ -44,6 +47,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   lead,
   ledger,
   market,
+  marketing,
   milestones,
   outside,
   postmortems,
