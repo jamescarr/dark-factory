@@ -3,6 +3,7 @@ import { partRow } from '../part';
 import { EFFORT } from '../roll';
 import { HOLD } from '../signal';
 import { TANK } from '../tank';
+import { ORDER, TAKES, TOOLS } from '../tracker';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { VERSION } from '../versions';
 
@@ -21,10 +22,11 @@ export const workerMid = partRow({
     { name: 'gave up', dir: 'out', carries: 'change' },
     HOLD,
     ADVICE,
+    TOOLS,
   ],
   capacity: 1,
   time: 45,
   cost: 4,
   model: { tier: 'mid', reach: 0.6, provider: 'south', context: 200 },
-  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TANK],
+  settings: [EFFORT, DISPATCH, TEMPLATE, VERSION, TAKES, ORDER, TANK],
 });

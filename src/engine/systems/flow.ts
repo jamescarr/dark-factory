@@ -28,7 +28,9 @@
  * Two triggers on a part's row settings replace the player's acts (see `trigger.ts`). With
  * `dispatch` on, a part pulls a ticket or a request whenever a slot is free; off, they wait for a hand. Each
  * run a part starts on its own has the spec clarity of its `template`. A queue earlier in the
- * row's port order is served first, so work in progress (a rework) goes before a new ticket.
+ * row's port order is served first, so work in progress (a rework) goes before a new ticket. A part
+ * whose `tools` input reads a connector's number, with dispatch on and nothing queued it may start,
+ * takes the next ready ticket or request out of the backlog itself (see `pull` and `tracker.ts`).
  *
  * Every pass a part starts on its own drains the item's token tank (see `tank.ts`). An item with
  * nothing left leaves by the part's `gave up` port; a part that discards what it finishes takes
@@ -51,6 +53,7 @@ import { byMonth, monthOf, stamp } from '../clock';
 import { removedFrom, worn } from '../drift';
 import { flake, takePlant } from '../effect';
 import { move, priceOf, stopped } from '../gateway';
+import { held, take } from '../held';
 import { arrive, discard, copyItem, heldForPlayer, load, makeItem, settle, startWork, type Outlet, type Station, type Wire } from '../factory';
 import { PROTECTED } from '../check';
 import { trafficOf } from '../incident';
@@ -67,6 +70,7 @@ import { ROUNDS } from '../rework';
 import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from '../route';
 import { holding } from '../signal';
 import type { System } from '../system';
+import { connected, nextReady } from '../tracker';
 import { DISPATCH, TEMPLATE } from '../trigger';
 import { versionOf } from '../versions';
 import { emit, type World } from '../world';
@@ -598,6 +602,23 @@ function giveUp(world: World, id: number, station: Station, item: number): void 
 }
 
 /**
+ * A part whose `tools` input reads a connector's number, with nothing of its own queued that it may
+ * start, takes the next ready item out of the backlog, by its `order` (see `tracker.ts`), when that
+ * item can pay for the pass (see `budget.ts`); one that cannot waits where it is. The run starts as
+ * a run from the part's own trigger does. Returns true when it started one.
+ */
+function pull(world: World, id: number, station: Station, clarity: number): boolean {
+  const item = nextReady(world, held(world), station);
+  if (item === null) return false;
+  const price = priceOf(world, station, clarity);
+  if (pass(world, id, station, item.id, price.rate, price.advice) !== 'paid') return false;
+  take(world, item.id);
+  emit(world, 'item', { op: 'taken', id: item.id, part: id });
+  startWork(world, id, station, item.id, clarity, true);
+  return true;
+}
+
+/**
  * Starts what the part may: the first queue, in the row's port order, whose head can pay for the
  * pass (see `budget.ts`), a ticket or a request only while dispatch is on. A head that cannot pay yet waits and
  * the next queue is tried; a head with nothing left gives up and takes no slot.
@@ -626,6 +647,7 @@ function start(world: World, id: number, station: Station, tally: Tally): void {
       moved = true;
       break;
     }
+    if (!moved && dispatching && connected(station)) moved = pull(world, id, station, clarity);
   }
 }
 

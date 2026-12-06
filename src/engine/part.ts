@@ -18,6 +18,7 @@ import { GROUPS, signalReading, type Group } from './sight';
 import { DEPTH, EFFORT } from './roll';
 import { VERSION } from './versions';
 import { FLOOR } from './tank';
+import { BACKLOG_ACCESS, ORDER, TAKES, TOOLS } from './tracker';
 import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
@@ -222,6 +223,11 @@ export interface PartRow {
   readonly joins: boolean;
   /** Looks at each request it finishes with its lens and bounces out of `failed` an injected one it catches, and a good one at its false positive rate; see `lens.ts`. */
   readonly screens: ScreensRow | null;
+  /**
+   * Lets the workers whose `tools` input it is wired to take work out of the backlog themselves, with
+   * the access its `access` setting names; see `tracker.ts`.
+   */
+  readonly connects: boolean;
 }
 
 /** True when a part's runs are dice rolls that make a change: it has a model and neither refines nor plans. */
@@ -288,6 +294,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     screens: null,
     plans: false,
     joins: false,
+    connects: false,
     ...spec,
   };
 }
@@ -594,6 +601,30 @@ export function checkRow(row: PartRow): void {
       bad('a part that screens is a gate with a lens, no model, one input in that carries request and done, failed and gave up outputs that carry request');
     }
     if (!(row.screens.catches >= 0 && row.screens.catches <= 1)) bad('the chance of catching an injected request is between 0 and 1');
+  }
+  const tools = row.ports.find(p => p.dir === 'in' && p.name === TOOLS.name);
+  if (tools && (tools.carries !== 'signal' || row.role !== 'worker' || row.model === null || row.refines)) {
+    bad(`only a worker that rolls changes has a ${TOOLS.name} input, and it is a signal input`);
+  }
+  if (tools && !['ticket', 'request'].every(type => row.ports.some(p => p.dir === 'in' && p.carries === type))) {
+    bad(`a part with a ${TOOLS.name} input takes tickets and requests`);
+  }
+  for (const wanted of [TAKES, ORDER]) {
+    const own = settings.get(wanted.name);
+    if (!tools && own) bad(`only a part with a ${TOOLS.name} input has a ${wanted.name} setting`);
+    if (tools && (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step || own.options?.join() !== wanted.options!.join())) {
+      bad(`a part with a ${TOOLS.name} input has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}, picking one of ${wanted.options!.join(', ')}`);
+    }
+  }
+  const backlogAccess = settings.get(BACKLOG_ACCESS.name);
+  if (backlogAccess && !row.connects) bad(`only a part that connects has an ${BACKLOG_ACCESS.name} setting`);
+  if (row.connects) {
+    if (row.role !== 'controller' || row.ports.length !== 1 || outs.get(TOOLS.name)?.carries !== 'signal') {
+      bad(`a part that connects is a controller with one signal output, ${TOOLS.name}`);
+    }
+    if (!backlogAccess || backlogAccess.min !== BACKLOG_ACCESS.min || backlogAccess.max !== BACKLOG_ACCESS.max || backlogAccess.step !== BACKLOG_ACCESS.step || backlogAccess.options?.join() !== BACKLOG_ACCESS.options!.join()) {
+      bad(`a part that connects has an ${BACKLOG_ACCESS.name} setting from ${BACKLOG_ACCESS.min} to ${BACKLOG_ACCESS.max} in steps of ${BACKLOG_ACCESS.step}, picking one of ${BACKLOG_ACCESS.options!.join(', ')}`);
+    }
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {

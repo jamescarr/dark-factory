@@ -3,6 +3,7 @@ import type { Layout } from '../layout';
 import { advisedCheap } from './advised-cheap';
 import { advisedTop } from './advised-top';
 import { autoRollback } from './auto-rollback';
+import { backlogPull } from './backlog-pull';
 import { budgetFreeze } from './budget-freeze';
 import { collector } from './collector';
 import { collectorGuarded } from './collector-guarded';
@@ -61,6 +62,7 @@ export const LAYOUTS: readonly Layout[] = [
   advisedCheap,
   advisedTop,
   autoRollback,
+  backlogPull,
   budgetFreeze,
   collector,
   collectorGuarded,

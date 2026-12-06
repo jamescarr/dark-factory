@@ -38,6 +38,7 @@ import { sandbox } from './sandbox';
 import { staging } from './staging';
 import { threshold } from './threshold';
 import { ticketRouter } from './ticket-router';
+import { trackerConnector } from './tracker-connector';
 import { unitTests } from './unit-tests';
 import { workerCheap } from './worker-cheap';
 import { workerMid } from './worker-mid';
@@ -82,6 +83,7 @@ export const PARTS: readonly PartRow[] = [
   staging,
   threshold,
   ticketRouter,
+  trackerConnector,
   unitTests,
   workerCheap,
   workerMid,

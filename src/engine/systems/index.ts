@@ -3,6 +3,7 @@ import type { AnySystem } from '../system';
 import { advice } from './advice';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
+import { competitors } from './competitors';
 import { deck } from './deck';
 import { deploy } from './deploy';
 import { dora } from './dora';
@@ -31,12 +32,14 @@ import { sensors } from './sensors';
 import { signals } from './signals';
 import { suite } from './suite';
 import { tanks } from './tanks';
+import { tracker } from './tracker';
 import { wip } from './wip';
 
 export const SYSTEMS: readonly AnySystem[] = [
   advice,
   chaos,
   codebase,
+  competitors,
   deck,
   deploy,
   dora,
@@ -65,5 +68,6 @@ export const SYSTEMS: readonly AnySystem[] = [
   signals,
   suite,
   tanks,
+  tracker,
   wip,
 ];
