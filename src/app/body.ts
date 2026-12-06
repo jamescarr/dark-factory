@@ -6,12 +6,15 @@ import type { PartRow } from '../engine/part';
 import type { TankReading } from '../engine/readings';
 import { GAUGE, drawGauge } from './gauge';
 import { PART, portPoints, type Point } from './geometry';
+import { drawIcon } from './icon-draw';
+import { iconFor } from './icons';
 import { share } from './tank';
 
 export interface Theme {
   fill: string;
   border: string;
   focus: string;
+  text: string;
   bright: string;
   muted: string;
   magenta: string;
@@ -29,6 +32,7 @@ export function readTheme(el: Element): Theme {
     fill: get('--panel-raised'),
     border: get('--border'),
     focus: get('--cyan'),
+    text: get('--text'),
     bright: get('--bright'),
     muted: get('--muted'),
     magenta: get('--magenta'),
@@ -40,6 +44,9 @@ export function readTheme(el: Element): Theme {
 }
 
 const PAD = 12;
+/** The icon at the left of a body, in pixels across, and where the text starts to its right. */
+const ICON = { size: 24, top: 20 } as const;
+const TEXT_X = PAD + ICON.size + 8;
 
 /** Cuts `text` with an ellipsis until it fits `width`. */
 function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string {
@@ -52,7 +59,7 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
 /**
  * Draws a body with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel.
  * A selected body has a thick border and an outline around it. A part that holds a tank shows its gauge
- * at the right of the bottom strip, where its work sits. A part not placed yet has no number: pass null.
+ * at the right of the bottom strip, where its work sits. A part not placed yet has no number: pass null. Its icon is at the left and its text starts to the right of it.
  */
 export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
@@ -65,13 +72,14 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
     ctx.lineWidth = 1 / k;
     ctx.strokeRect(x - gap, y - gap, PART.w + 2 * gap, PART.h + 2 * gap);
   }
+  drawIcon(ctx, iconFor(row), x + PAD, y + ICON.top, ICON.size, theme.text);
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = theme.muted;
   ctx.font = `11px ${theme.mono}`;
-  ctx.fillText(row.role, x + PAD, y + 24);
+  ctx.fillText(row.role, x + TEXT_X, y + 24);
   ctx.fillStyle = theme.bright;
-  ctx.font = `14px ${theme.mono}`;
-  ctx.fillText(fit(ctx, row.kind, PART.w - 2 * PAD), x + PAD, y + 48);
+  ctx.font = `13px ${theme.mono}`;
+  ctx.fillText(fit(ctx, row.kind, PART.w - TEXT_X - PAD), x + TEXT_X, y + 48);
   ctx.fillStyle = theme.muted;
   ctx.font = `11px ${theme.mono}`;
   ctx.textAlign = 'right';

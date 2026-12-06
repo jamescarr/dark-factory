@@ -1,15 +1,20 @@
 /**
- * The palette: every part row on offer, grouped by role, one button each. It reads the rows and
+ * The palette: every part row on offer, grouped by role, one button each with its icon at the left. It reads the rows and
  * nothing else, so a row added to the catalog shows up with no change here. A sensor's button has
  * one line under it saying what the sensor reveals. A button picks its part up: a click or Enter
  * holds it for the board to place, and a mouse drag off the button carries it to the board in one gesture.
  */
 import type { PartRow, Role } from '../engine/part';
 import type { Grip } from './board';
+import { iconSvg } from './icon-draw';
+import { iconFor } from './icons';
 import { reveals } from './sensors';
 
 /** Screen pixels a pressed mouse may move and still be a click on the button. */
 const DRAG_SLOP = 4;
+
+/** An entry's icon, in pixels across. */
+const ICON_SIZE = 16;
 
 /** Every role's heading. Typed by role, so a new role cannot ship without one; the order is the order shown. */
 const ROLES: Record<Role, string> = {
@@ -42,7 +47,9 @@ export function buildPalette(root: HTMLElement, rows: Iterable<PartRow>, pickUp:
       const item = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = row.kind;
+      const name = document.createElement('span');
+      name.textContent = row.kind;
+      button.append(iconSvg(iconFor(row), ICON_SIZE), name);
       button.setAttribute('aria-label', `Place ${row.kind}`);
       button.addEventListener('keydown', () => (dragged = false));
       button.addEventListener('click', e => {

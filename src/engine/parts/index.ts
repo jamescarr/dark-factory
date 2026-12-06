@@ -4,7 +4,9 @@ import { analytics } from './analytics';
 import { changeRouter } from './change-router';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
+import { digitalTwin } from './digital-twin';
 import { drop } from './drop';
+import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
 import { holdoutScenarios } from './holdout-scenarios';
@@ -32,7 +34,9 @@ export const PARTS: readonly PartRow[] = [
   changeRouter,
   costMeter,
   deploy,
+  digitalTwin,
   drop,
+  evaluator,
   featureFlags,
   fixture,
   holdoutScenarios,

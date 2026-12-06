@@ -6,6 +6,7 @@ import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
 import { PROTECTED } from './check';
+import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
 import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
 import { HOLD, LEVEL, TEST } from './signal';
@@ -107,6 +108,8 @@ export interface PartRow {
   readonly model: ModelRow | null;
   /** Runs the factory's permanent checks: sure to catch a class that has one, and each check adds this much time and cost to every item it works. */
   readonly perCheck: { readonly time: number; readonly cost: number } | null;
+  /** Looks with copies of the outside services: a defect the outside planted in a change is seen without a draw. */
+  readonly seesPlanted: boolean;
   /** While placed, turns every incident that closes into a permanent check for its defect class. */
   readonly learns: boolean;
   /** While placed, each signal output carries the number of incidents that are detected and still open: the alert. */
@@ -161,6 +164,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     scripted: false,
     model: null,
     perCheck: null,
+    seesPlanted: false,
     learns: false,
     alerts: false,
     responds: false,
@@ -233,6 +237,13 @@ export function checkRow(row: PartRow): void {
       bad(`${PROTECTED.name} runs from ${PROTECTED.min} to ${PROTECTED.max} in steps of ${PROTECTED.step}`);
     }
   }
+  const rounds = settings.get(ROUNDS.name);
+  if (rounds) {
+    if (row.role !== 'gate' || row.lens === null || row.model === null) bad(`only a gate with a lens and a model has a ${ROUNDS.name} setting`);
+    if (rounds.min !== ROUNDS.min || rounds.max !== ROUNDS.max || rounds.step !== ROUNDS.step) {
+      bad(`${ROUNDS.name} runs from ${ROUNDS.min} to ${ROUNDS.max} in steps of ${ROUNDS.step}`);
+    }
+  }
   const scenarios = settings.get(SCENARIOS.name);
   if (scenarios) {
     if (row.role !== 'gate' || row.lens === null) bad(`only a gate with a lens has a ${SCENARIOS.name} setting`);
@@ -285,6 +296,7 @@ export function checkRow(row: PartRow): void {
     if (new Set(row.reports).size !== row.reports.length) bad('a group is reported once');
     for (const group of row.reports) if (!GROUPS.includes(group)) bad(`${group} is not a group of readings`);
   }
+  if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
   if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);
