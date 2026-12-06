@@ -108,7 +108,7 @@ describe('the advisor row', () => {
 
   test('a worker that rolls changes lists an advice input and nothing else does', () => {
     for (const row of PARTS) {
-      expect(row.ports.some(p => p.dir === 'in' && p.name === 'advice')).toBe(row.role === 'worker' && row.model !== null && row.refines === null && !row.plans && row.answers === null);
+      expect(row.ports.some(p => p.dir === 'in' && p.name === 'advice')).toBe(row.role === 'worker' && row.model !== null && row.refines === null && !row.plans && !row.gardens && row.answers === null);
     }
   });
 

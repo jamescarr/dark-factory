@@ -59,6 +59,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'coverage': 'delivery',
   'dark days in a row': 'always',
   'day': 'always',
+  'debt': 'delivery',
   'defects past a permanent check': 'never',
   'deploy frequency': 'delivery',
   'deploys': 'delivery',

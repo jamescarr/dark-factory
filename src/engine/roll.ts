@@ -3,7 +3,8 @@
  * quality fields is drawn around a mean:
  *
  *   mean   = best, less `fall` for every point of difficulty above the model's reach, and less
- *            the codebase's `fall` for every whole ceiling of context past the model's `context`;
+ *            the codebase's `fall` for every whole ceiling of context past the model's `context`,
+ *            and less the debt's `fall` for every whole price the debt adds to the run;
  *            a field's mean also takes the `shift` of the model version the run is on, when it has one
  *   spread = spread, scaled by the effort level
  *   field  = mean + spread × (a draw in [-1, 1]), held between 0 and the lower of the run's
@@ -25,6 +26,7 @@
  * Pure numbers: no world in here.
  */
 import { CODEBASE, loadOf, overrun } from './codebase';
+import { DEBT_TUNING } from './debt';
 import { draw, drawKey, type DrawKey } from './draw';
 import { QUALITY, type FailureReport, type Quality, type QualityField, type Size } from './item';
 import type { ModelRow, PartRow, SettingRow } from './part';
@@ -97,16 +99,17 @@ const LEVELS = [
  * has one price, and a row that runs permanent checks adds its per-check price for each of the
  * `checks` the factory has. A row with a model bills and takes time in proportion to the `context`
  * of the run, which is that of an empty codebase unless given (see `codebase.ts`), and, unless it plans,
- * in proportion to the `size` of the item, small unless given: a large ticket is one long run.
+ * in proportion to the `size` of the item, small unless given: a large ticket is one long run. Its tokens, not its
+ * minutes, also grow with the `burden` of debt the run carries, 1 unless given (see `debt.ts`).
  */
-export function terms(row: PartRow, effort: number, checks = 0, context: number = CODEBASE.base, size: Size = 'small'): { minutes: number; tokens: number } {
+export function terms(row: PartRow, effort: number, checks = 0, context: number = CODEBASE.base, size: Size = 'small', burden = 1): { minutes: number; tokens: number } {
   if (!row.model) {
     const each = row.perCheck ?? { time: 0, cost: 0 };
     return { minutes: row.time + each.time * checks, tokens: row.cost + each.cost * checks };
   }
   const level = LEVELS[effort]!;
   const load = loadOf(context) * (row.plans ? 1 : WORK[size]);
-  return { minutes: Math.max(1, Math.round(row.time * level.time * load)), tokens: row.cost * level.tokens * load };
+  return { minutes: Math.max(1, Math.round(row.time * level.time * load)), tokens: row.cost * level.tokens * load * burden };
 }
 
 const KEYS = Object.fromEntries(QUALITY.map(field => [field, drawKey(`run.${field}`)])) as Record<QualityField, DrawKey>;
@@ -124,6 +127,8 @@ export interface RunOf {
   readonly spec?: number;
   /** The run's context, in the units of its model's `context` ceiling; 0 or absent for none. */
   readonly context?: number;
+  /** The run's burden of debt, as a multiple of the price with none; 1 or absent for none. */
+  readonly burden?: number;
   /** The failure report on the item's previous attempt, if a gate failed it. */
   readonly report?: FailureReport | null;
   /** What the model version the run is on adds to each field's mean; absent for none. */
@@ -142,7 +147,7 @@ export function removes(seed: number, run: RunOf): boolean {
 }
 
 export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
-  const mean = ROLL.best - ROLL.fall * Math.max(0, run.difficulty - model.reach) - CODEBASE.fall * overrun(run.context ?? 0, model.context);
+  const mean = ROLL.best - ROLL.fall * Math.max(0, run.difficulty - model.reach) - CODEBASE.fall * overrun(run.context ?? 0, model.context) - DEBT_TUNING.fall * ((run.burden ?? 1) - 1);
   const spread = ROLL.spread * LEVELS[run.effort]!.spread;
   const cap = Math.min(1, run.clarity, run.spec ?? 1);
   const report = run.report?.attempt === run.attempt - 1 ? run.report : null;

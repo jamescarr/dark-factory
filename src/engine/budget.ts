@@ -6,6 +6,7 @@
  * root + reserve + every part's tank + every item's tank + spent = the start + everything funded.
  */
 import { contextFor } from './codebase';
+import { burdenFor } from './debt';
 import type { Station } from './factory';
 import { sizeOf } from './item';
 import { REASONS, type Reason } from './reasons';
@@ -100,7 +101,7 @@ export function pass(world: World, id: number, station: Station, itemId: number,
   const { tanks } = world;
   const { row } = station;
   let tank = tanks.items.get(itemId);
-  const bills = row.account === 'tokens' ? terms(row, effortOf(station.settings), 0, contextFor(world, row), sizeOf(world.items.get(itemId))).tokens * rate + advice : 0;
+  const bills = row.account === 'tokens' ? terms(row, effortOf(station.settings), 0, contextFor(world, row), sizeOf(world.items.get(itemId)), burdenFor(world, row)).tokens * rate + advice : 0;
   const owed = Math.max(bills, tank?.through.has(id) ? TANKS.pass : 0);
   if ((tank?.level ?? 0) < owed) {
     const own = station.settings[TANK.name] !== undefined;
