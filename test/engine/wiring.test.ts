@@ -243,7 +243,7 @@ describe('flow', () => {
     const change = [...run.world.items.values()].find(i => i.type === 'change')!;
     expect(change).toMatchObject({ quality: { correctness: 0.75, fit: 0.4, operability: 1, maintainability: 1 } });
     const ticket = [...run.world.items.values()].find(i => i.type === 'ticket')!;
-    expect(ticket).toEqual({ id: ticket.id, type: 'ticket', difficulty: 0.5 });
+    expect(ticket).toEqual({ id: ticket.id, type: 'ticket', difficulty: 0.5, size: 'small' });
   });
 });
 

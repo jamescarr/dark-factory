@@ -144,6 +144,7 @@ describe('looks', () => {
     type: 'change',
     quality: { correctness: 0.2, fit: 0.2, operability: 0.2, maintainability: 0.9, ...quality },
     difficulty: 0.5,
+    size: 'small',
     attempt,
     report: null,
     merged: false,

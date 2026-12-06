@@ -60,6 +60,8 @@ export interface ModelRow {
   readonly reach: number;
   /** Who serves the model. An outage of a provider stops every run on its rows. */
   readonly provider: string;
+  /** The context, in the units of `codebase.ts`, up to which a run keeps its quality; a run with more falls short. */
+  readonly context: number;
 }
 
 /** What a gateway does while it is placed; see `gateway.ts`. */
@@ -490,6 +492,7 @@ export function checkRow(row: PartRow): void {
     const { reach, provider } = row.model;
     if (!provider) bad('a model has a provider');
     if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
+    if (!(row.model.context > 0)) bad('a model has a context ceiling above 0');
     const effort = settings.get(EFFORT.name);
     if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {
       bad(`a part with a model has an ${EFFORT.name} setting from ${EFFORT.min} to ${EFFORT.max} in steps of ${EFFORT.step}`);
