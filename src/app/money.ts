@@ -4,31 +4,38 @@
  * readings, never a part kind.
  */
 import type { Reading } from '../engine/readings';
+import { sightOf } from '../engine/sight';
 import { dollars, sentence, text, tokens } from './format';
+import { ROOT } from './tank';
 
-/** Always in view, in the engine's order. */
+/** In the bank line, in this order, when the engine returns them. The balance is always seen; runway is seen with a sensor that reports spend. */
 export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
 
-/** Shown in the strip's line, in this order, when the engine returns them; every other reading folds under "More readings". */
-export const STRIP_FIRST: readonly string[] = ['burn', 'revenue', 'subscribers', 'reputation'];
+/** Kept in a sensor's line, in this order, when its group has them; every other reading of the group folds under "More from" that sensor. */
+export const STRIP_FIRST: readonly string[] = ['incidents', 'outage minutes', 'reputation', 'deploys', 'merged', 'subscribers', 'revenue', 'burn'];
 
-/** Shown by a control of their own, not in the strip. */
-const OWN_CONTROL: readonly string[] = ['price'];
+/** Shown by a control of their own, not in the strip: the price, and the root tank beside the funding control. */
+const OWN_CONTROL: readonly string[] = ['price', ROOT.key];
+
+/**
+ * What the strip may show of the readings it is given: only readings of a sensor's group. The
+ * always-visible ones have a place of their own (the clock, the bank line, the queue), so none is
+ * in the strip, and neither are the bank's, the price or the root tank.
+ */
+export function stripReadings(all: readonly Reading[]): Reading[] {
+  return all.filter(r => sightOf(r.key) !== 'always' && !BANK_KEYS.includes(r.key) && !OWN_CONTROL.includes(r.key));
+}
 
 export function bankReadings(all: readonly Reading[]): Reading[] {
   return all.filter(r => BANK_KEYS.includes(r.key));
 }
 
-/** Burn, revenue, subscribers and reputation, then every other reading in the engine's order; never the bank's or the price. */
-export function stripReadings(all: readonly Reading[]): Reading[] {
-  const first = STRIP_FIRST.flatMap(key => all.filter(r => r.key === key));
-  const rest = all.filter(r => !STRIP_FIRST.includes(r.key) && !BANK_KEYS.includes(r.key) && !OWN_CONTROL.includes(r.key));
-  return [...first, ...rest];
-}
-
-/** The strip's readings split into the few that stay in view and the rest, which fold away. Nothing is dropped and the order is kept. */
+/** A group's readings split into the few that stay in its line and the rest, which fold away. Nothing is dropped; the line follows `STRIP_FIRST` and the fold keeps the order given. */
 export function foldStrip(strip: readonly Reading[]): { view: Reading[]; fold: Reading[] } {
-  return { view: strip.filter(r => STRIP_FIRST.includes(r.key)), fold: strip.filter(r => !STRIP_FIRST.includes(r.key)) };
+  return {
+    view: STRIP_FIRST.flatMap(key => strip.filter(r => r.key === key)),
+    fold: strip.filter(r => !STRIP_FIRST.includes(r.key)),
+  };
 }
 
 /** A reading's value with its unit. A reading with no unit is written as a plain number or word. */
@@ -38,9 +45,22 @@ export function written({ key, value }: Reading): string {
     case 'balance':
     case 'revenue':
     case 'cost':
+    case 'gate cost':
+    case 'outside costs':
+    case 'model credits':
+    case 'cloud credits':
+    case 'ci credits':
       return dollars(value);
     case 'burn':
+    case 'rent':
+    case 'scale costs':
       return `${dollars(value)} a month`;
+    case 'lead time':
+    case 'change lead time':
+    case 'time to restore':
+      return `${text(value)} min`;
+    case 'deploy frequency':
+      return `${text(value)} a day`;
     case 'reputation':
       return `${Math.round(value * 100)}%`;
     case 'runway':
@@ -54,6 +74,8 @@ export function written({ key, value }: Reading): string {
     case 'reserve tank':
     case 'part and item tanks':
     case 'tank spend':
+    case 'prepaid tokens':
+    case 'response tokens':
       return tokens(value);
     default:
       return text(value);

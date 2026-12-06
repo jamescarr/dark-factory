@@ -43,10 +43,13 @@ export class FundControl {
     return fundAmount(typed, levelOf(this.last, 'balance'));
   }
 
-  /** Shows the tank's level and what the button would do. Draws from `readings`, the same list the strip reads. */
+  /** Shows the tank's level and what the button would do. Draws from `readings`, the list of what the player may see. */
   render(readings: readonly Reading[]): void {
     this.last = readings;
-    const held = levelOf(readings, ROOT.key) ?? 0;
+    const seen = levelOf(readings, ROOT.key);
+    const held = seen ?? 0;
+    // The level is a number a sensor that reports spend reads; without one the control still funds and shows no level.
+    this.level.hidden = seen === null;
     const shown = tokens(held);
     if (this.level.textContent !== shown) this.level.textContent = shown;
     this.level.classList.toggle('waiting', held === 0);

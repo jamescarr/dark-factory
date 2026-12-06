@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
 import { describeIncident, describeLive, describeNews, NEWS, RESPOND } from '../../src/app/incidents';
-import { bankReadings, stripReadings, written } from '../../src/app/money';
+import { bankReadings, STRIP_FIRST, stripReadings, written } from '../../src/app/money';
 import { readings, type IncidentReading, type NewsReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 
@@ -97,12 +97,13 @@ describe('the words of the announcements', () => {
 });
 
 describe('reputation on screen', () => {
-  test('it is written as a whole percent and leads the strip after the money', () => {
+  test('it is written as a whole percent and is kept in the line of the sensor that reports it', () => {
     expect(written({ key: 'reputation', value: 1 })).toBe('100%');
     expect(written({ key: 'reputation', value: 0.974 })).toBe('97%');
     expect(written({ key: 'reputation', value: 0 })).toBe('0%');
     const all = readings(new Run(RULES, 1).world);
-    expect(stripReadings(all).map(r => r.key).slice(0, 4)).toEqual(['burn', 'revenue', 'subscribers', 'reputation']);
+    expect(STRIP_FIRST).toContain('reputation');
+    expect(stripReadings(all).map(r => r.key)).toContain('reputation');
     expect(bankReadings(all).map(r => r.key)).toEqual(['balance', 'runway']);
   });
 });
