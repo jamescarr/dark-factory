@@ -32,6 +32,7 @@ Setup: `bun install --frozen-lockfile`
 | `src/cli/play.ts` | `bun run play` |
 | `test/engine/`, `test/app/` | engine and app tests |
 | `docs/design/software-factory-rules.md` | the game's design |
+| `docs/design/parts-catalog.md` | the new parts, what each does and where the idea came from |
 | `docs/product/taste.md` | voice and look; binding for UI and copy |
 | `docs/plans/` | plans for `/plan-loop` |
 
@@ -41,3 +42,4 @@ Setup: `bun install --frozen-lockfile`
 - Parts, systems, acts, bots and headless layouts are one file each, listed in a registry file in sorted order, one line per entry. On a merge conflict in a registry, keep both lines.
 - A module keeps its tuning numbers in its own file. Every number is a placeholder unless a balance bullet tuned it.
 - No new dependencies.
+- No code in `src/app/` names a part kind. What a part looks like and says comes from its row.

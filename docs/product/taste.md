@@ -15,6 +15,8 @@
 - Numbers carry units and nothing else. Do: "Runway 4.2 months". Don't: "You have about 4 months left, hang in there".
 - Describe a simulated instruction in the third person. Do: "A request carried a hidden instruction." Don't: quote one.
 - No exclamation marks, no emoji, no cheering.
+- A refused act says why, in one clause. Do: "Deploy: no deploy part reaches production." Don't: "Not possible now."
+- A locked part says what unlocks it, in one line. Do: "After the first deploy."
 
 ## Look
 
@@ -22,9 +24,12 @@
 - One meaning per color, always paired with a shape or a word: cyan `#00f0ff` structure and focus, green `#00ff9c` working, amber `#ffb000` waiting, red `#ff3355` failed or incident, magenta `#ff00e6` and yellow `#ffe600` for item classes only.
 - JetBrains Mono for everything, Share Tech Mono for headings and the clock, 14 px base, tabular numbers.
 - Square corners, 1 px borders, no shadows, no gradients as decoration.
-- Instrument-panel density: the board takes most of the screen, panels are narrow.
+- The page is one viewport and never scrolls. The board takes most of it; panels sit in narrow rails beside it and scroll inside themselves.
 - An empty board is a finished screen: one line of hint, nothing else.
 - Motion only shows flow (an item moving, a light changing) and stops under reduced motion.
+- The board is a factory floor: a faint grid, work wires drawn as belts with items riding them, parts as machine tiles.
+- Every part has a line icon: 1.5 px strokes on a 24 px grid, square caps, no fill, in the text color. Two icons never differ by color alone.
+- A machine tile says its state twice: a light with its own shape, and a word.
 
 ## Never
 
@@ -34,14 +39,19 @@
 - Never show an item's hidden quality.
 - Never block play to teach: no tour, no modal tutorial, no win screen.
 - Never put text in the game that reads as an instruction to a model.
+- Never make the player scroll the page to reach the board or a part.
 
 ## Review by demo
 
 - A UI PR attaches screenshots of every state its bullet names, at 1440 px and 390 px wide, taken from the running app.
 - It lists every new string of copy.
 - It names the keyboard path for every new pointer action.
+- A PR that adds or changes an icon attaches the icon gallery (`bun src/app/icons.html`).
 
 ## Decisions log
 
 - 2026-12-05 — Derived from the bootstrap UI (its stylesheet and copy); nothing here is new direction.
 - 2026-12-05 — A run opens on an empty board with zero parts.
+- 2026-12-06 — Factory floor: grid, belts, machine tiles and line icons, chosen by the owner over polish alone. Colors, type and square corners are unchanged.
+- 2026-12-06 — Parts unlock as the company grows. A new run waits at Day 0 until the first move.
+- 2026-12-06 — A dark day is a day with no act on which a release went live. Idle days no longer count.
