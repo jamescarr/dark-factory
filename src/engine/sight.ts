@@ -50,6 +50,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'cloud credits': 'spend',
   'codebase size': 'delivery',
   'cost': 'spend',
+  'cost per good merge': 'never',
   'cost per merge': 'spend',
   'coverage': 'delivery',
   'dark days in a row': 'always',

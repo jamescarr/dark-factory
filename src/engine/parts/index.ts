@@ -26,6 +26,7 @@ import { monitoring } from './monitoring';
 import { mutationTesting } from './mutation-testing';
 import { postmortem } from './postmortem';
 import { production } from './production';
+import { refinement } from './refinement';
 import { responder } from './responder';
 import { review } from './review';
 import { rollback } from './rollback';
@@ -65,6 +66,7 @@ export const PARTS: readonly PartRow[] = [
   mutationTesting,
   postmortem,
   production,
+  refinement,
   responder,
   review,
   rollback,

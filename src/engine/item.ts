@@ -1,9 +1,13 @@
 /**
  * Items: what moves on a work wire. Requests, tickets, changes and releases. A change carries four
  * hidden quality fields; they are state of the item, never a reading. A ticket and a change carry
- * how hard the work is, in [0, 1]: a run's result depends on it, and a player may not read it. A
- * request carries what a player may see of it and what stays hidden (see `Request`).
+ * how hard the work is, in [0, 1], and how clear its spec is, in [0, 1]: a run's result depends on
+ * both, and a player may read neither. A request carries what a player may see of it and what stays
+ * hidden (see `Request`).
  */
+
+/** The clarity of a spec nobody left anything out of: a hand prompt's, a ticket the player wrote, a request the player refined. */
+export const FULL_CLARITY = 1;
 
 /** How much work a ticket is, and how much code its change adds when it merges (see `codebase.ts`). */
 export const SIZES = ['small', 'medium', 'large'] as const;
@@ -63,6 +67,8 @@ export interface Change {
   readonly need?: number;
   /** How hard the work is, in [0, 1]. A run's result depends on it; a player may not read it. */
   readonly difficulty: number;
+  /** The clarity of the ticket it came from, in [0, 1]: no field of a run's result may exceed it. */
+  readonly clarity: number;
   /** The size of the ticket it came from. */
   readonly size: Size;
   /** Counts from 1; a rework that rolls the change again starts the next one. */
@@ -92,9 +98,10 @@ export interface Release {
  * Something a user or the player asked for, waiting in the backlog. What a player may see: `kind`,
  * `source` (`hand` for the player's own idea, else the kind of part that collected it), `wanted`
  * (how much users seem to want it, in [0, 1]) and `arrived` (the day). What stays hidden, like the
- * quality fields of a change: its true `value` in [0, 1], whether it repeats another request
- * (`repeats` names that request), whether it is really a bug, whether it is injected, and the
- * `need` it answers, absent when it answers none.
+ * quality fields of a change: its true `value` in [0, 1], how clear it is (`clarity`, in [0, 1]: the
+ * ticket made from it is only as clear), whether it repeats another request (`repeats` names that
+ * request), whether it is really a bug, whether it is injected, and the `need` it answers, absent
+ * when it answers none.
  */
 export interface Request {
   readonly id: number;
@@ -104,31 +111,43 @@ export interface Request {
   readonly wanted: number;
   readonly arrived: number;
   readonly value: number;
+  readonly clarity: number;
   readonly repeats?: number;
   readonly bug: boolean;
   readonly injected: boolean;
   readonly need?: number;
 }
 
-export type Item = { readonly id: number; readonly type: 'ticket'; readonly difficulty: number; readonly size: Size; readonly need?: number } | Change | Release | Request;
+/** Work written down: how hard it is, how big, how clear, and the need it answers when it answers one. */
+export interface Ticket {
+  readonly id: number;
+  readonly type: 'ticket';
+  readonly difficulty: number;
+  readonly size: Size;
+  readonly clarity: number;
+  readonly need?: number;
+}
+
+export type Item = Ticket | Change | Release | Request;
 
 /** An item before it has an id. A new change is on its first attempt, with no report, not merged. */
 export type NewItem =
-  | { readonly type: 'ticket'; readonly difficulty: number; readonly size: Size; readonly need?: number }
-  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly need?: number }
+  | Omit<Ticket, 'id'>
+  | { readonly type: 'change'; readonly quality: Quality; readonly difficulty: number; readonly size: Size; readonly clarity: number; readonly need?: number }
   | { readonly type: 'release' };
 
 /**
  * A change on attempt `attempt`, with no report and not merged, answering `need` when it has one.
- * `removed` is the report whose failing checks the run removed, when it did.
+ * `clarity` is that of its ticket. `removed` is the report whose failing checks the run removed, when it did.
  */
-export function newChange(id: number, quality: Quality, difficulty: number, size: Size, attempt: number, need?: number, removed?: FailureReport): Change {
+export function newChange(id: number, quality: Quality, difficulty: number, size: Size, clarity: number, attempt: number, need?: number, removed?: FailureReport): Change {
   return {
     id,
     type: 'change',
     quality,
     difficulty,
     size,
+    clarity,
     attempt,
     report: null,
     merged: false,
