@@ -1,8 +1,10 @@
 /**
  * The palette: every part row on offer, grouped by role, one button each. It reads the rows and
- * nothing else, so a row added to the catalog shows up with no change here.
+ * nothing else, so a row added to the catalog shows up with no change here. A sensor's button has
+ * one line under it saying what the sensor reveals.
  */
 import type { PartRow, Role } from '../engine/part';
+import { reveals } from './sensors';
 
 /** Every role's heading. Typed by role, so a new role cannot ship without one; the order is the order shown. */
 const ROLES: Record<Role, string> = {
@@ -37,6 +39,16 @@ export function buildPalette(root: HTMLElement, rows: Iterable<PartRow>, place: 
       button.setAttribute('aria-label', `Place ${row.kind}`);
       button.addEventListener('click', () => place(row.kind));
       item.append(button);
+      const says = reveals(row);
+      if (says) {
+        // A sensor says in one line what it reveals; the button is described by it for a screen reader.
+        const note = document.createElement('span');
+        note.className = 'reveals';
+        note.id = `reveals-${row.kind.replace(/\s+/g, '-')}`;
+        note.textContent = says;
+        button.setAttribute('aria-describedby', note.id);
+        item.append(note);
+      }
       list.append(item);
     }
     section.append(heading, list);

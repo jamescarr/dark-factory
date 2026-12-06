@@ -6,7 +6,8 @@
  * own. Items are drawn where they are, and the one a player points at is described from its readings.
  * The player's queue lists what waits for a hand and offers each act as a verb, taking the first
  * way the engine says it could be issued now. The bank line (balance and runway) is always in view
- * with the price control; burn, revenue, subscribers and reputation lead the strip. A price is an input to the
+ * with the price control; the strip is the clock, and under it a block for each group a placed sensor
+ * reports, headed by the sensor's name, so a number shows only while a sensor reads it. A price is an input to the
  * run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
  * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
@@ -15,7 +16,8 @@
  * incident with its five stages and who has the stage, a Respond button (the same act as the
  * queue's), and the last announcements: outside events landing, incidents found and closed. It
  * reads production as a player may know it: an outage nobody has found yet shows as up. A score
- * panel reads the run's four scores; the strip keeps a few readings in its line and folds the rest.
+ * panel reads the scores the placed sensors let the player see; each block of the strip keeps a few
+ * readings in its line and folds the rest.
  * P, Q and B take the focus to the parts, the queue and the board. When cash goes below zero the
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
@@ -24,9 +26,9 @@ import type { Command } from '../engine/input';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, readings, ruleReadings, waitingReadings } from '../engine/readings';
+import { actReadings, arrivalReadings, conditionReadings, incidentReadings, itemReadings, itemTankReading, lineReadings, newsReadings, offerReadings, partReadings, partTankReading, productionReadings, ruleReadings, seenReadings, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
-import { scores } from '../engine/scores';
+import { seenScores } from '../engine/scores';
 import { Board, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
@@ -38,9 +40,9 @@ import { bankReadings, ending, priceOf, stripReadings } from './money';
 import { buildPalette } from './palette';
 import { PriceControl } from './price';
 import { ProductionPanel } from './production-panel';
-import { HAND_KEYS } from './queue';
 import { QueuePanel } from './queue-panel';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
+import { sensorGroups } from './sensors';
 import { Readout, Strip } from './strip';
 import { ROOT } from './tank';
 import { ItemTip } from './tip';
@@ -60,7 +62,7 @@ const pausedLabel = $('clock-state');
 const notice = $('notice');
 const hint = $('hint');
 const selectionStatus = $('selection');
-const strip = new Strip($('clock-day'), $('clock-time'), $('readings'), $('more-readings'));
+const strip = new Strip($('clock-day'), $('clock-time'), $('sensor-groups'));
 const bank = new Readout($('bank'));
 const score = new Readout($('score'));
 
@@ -264,7 +266,7 @@ const production = new ProductionPanel($('production'), {
 production.tell(newsReadings(run.world, 0));
 
 const price = new PriceControl($('price'), PRICE, {
-  value: () => priceOf(readings(run.world)),
+  value: () => priceOf(seenReadings(run.world)),
   set: value => {
     if (!edit({ type: 'price', value })) return false;
     say(`Price set to ${dollars(value)} a month.`);
@@ -299,18 +301,33 @@ function restart(): void {
 
 const endPanel = new EndPanel($('end'), $('end-title'), $('end-detail'), $<HTMLButtonElement>('restart'), restart, lock);
 
-/** The strip and the queue read one list; the queue shows the hand's two numbers and the fund control the root tank, so the strip shows none of them. */
+/** The sensors placed now, in the order they were placed: the rows of the parts that report a group. */
+function sensors() {
+  const rows = [];
+  for (const part of run.world.parts.values()) {
+    const row = RULES.parts.get(part.kind);
+    if (row && row.reports.length > 0) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * Every number on screen is read from what the player may see: the clock, the bank line, the queue,
+ * the funding control and the end of the run from the always-visible readings; the strip and the
+ * score from what the placed sensors report. The queue shows the hand's two numbers and the fund
+ * control the root tank, so the strip shows none of them.
+ */
 function paint(): void {
-  const all = readings(run.world);
-  bank.render(bankReadings(all));
-  strip.render(stripReadings(all).filter(r => !HAND_KEYS[r.key] && r.key !== ROOT.key));
-  score.render(scores(run.world));
+  const seen = seenReadings(run.world);
+  bank.render(bankReadings(seen));
+  strip.render(seen, sensorGroups(sensors(), stripReadings(seen)));
+  score.render(seenScores(run.world));
   price.render();
-  fund.render(all);
+  fund.render(seen);
   inspector.render();
-  queue.render(all);
+  queue.render(seen);
   production.render();
-  endPanel.render(ending(all));
+  endPanel.render(ending(seen));
 }
 
 buildPalette($('palette'), RULES.parts.values(), place);

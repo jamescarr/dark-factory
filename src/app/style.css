@@ -143,6 +143,47 @@ button[aria-pressed='true'] {
   margin-left: auto;
 }
 
+.groups {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: 6px;
+}
+
+.groups:empty {
+  display: none;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 20px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.group h2 {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.group-name {
+  color: var(--cyan);
+}
+
+.group-reports {
+  color: var(--muted);
+}
+
+.more[hidden] {
+  display: none;
+}
+
 .more {
   flex-basis: 100%;
 }
@@ -395,6 +436,17 @@ button[aria-pressed='true'] {
 .palette button {
   width: 100%;
   text-align: left;
+}
+
+.palette li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reveals {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .inspector {
@@ -689,6 +741,10 @@ button[aria-pressed='true'] {
   .palette button {
     width: auto;
     white-space: nowrap;
+  }
+
+  .reveals {
+    width: 26ch;
   }
 
   .inspector {

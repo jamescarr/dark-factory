@@ -3,7 +3,7 @@ import { RULES } from '../../src/engine/catalog';
 import { readings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { scores } from '../../src/engine/scores';
-import { foldStrip, stripReadings, written } from '../../src/app/money';
+import { foldStrip, STRIP_FIRST, stripReadings, written } from '../../src/app/money';
 
 const keys = (list: readonly { key: string }[]) => list.map(r => r.key);
 
@@ -40,20 +40,21 @@ describe('the score panel', () => {
   });
 });
 
-describe('the strip folds what it does not keep in view', () => {
-  test('burn, revenue, subscribers and reputation stay in the line, in that order, and every other reading folds', () => {
-    const all = readings(new Run(RULES, 1).world);
-    const { view, fold } = foldStrip(stripReadings(all).filter(r => r.key !== 'day' && r.key !== 'minute'));
-    expect(keys(view)).toEqual(['burn', 'revenue', 'subscribers', 'reputation']);
-    expect(fold.length).toBeGreaterThan(10);
-    for (const key of ['burn', 'revenue', 'subscribers', 'reputation']) expect(keys(fold)).not.toContain(key);
+describe('a sensor block folds what it does not keep in its line', () => {
+  test('the line follows STRIP_FIRST and every other reading folds, in the engine order', () => {
+    const all = stripReadings(readings(new Run(RULES, 1).world));
+    const { view, fold } = foldStrip(all);
+    const order = STRIP_FIRST.filter(key => keys(all).includes(key));
+    expect(keys(view)).toEqual(order);
+    expect(order.length).toBeGreaterThan(4);
+    for (const key of STRIP_FIRST) expect(keys(fold)).not.toContain(key);
+    expect(keys(fold)).toEqual(keys(all).filter(k => !STRIP_FIRST.includes(k)));
   });
 
-  test('nothing is dropped and the engine order of the folded readings is kept', () => {
+  test('nothing is dropped', () => {
     const strip = stripReadings(readings(new Run(RULES, 1).world));
     const { view, fold } = foldStrip(strip);
     expect([...keys(view), ...keys(fold)].sort()).toEqual(keys(strip).sort());
-    expect(keys(fold)).toEqual(keys(strip).filter(k => keys(fold).includes(k)));
   });
 
   test('a reading the engine adds later folds with no change', () => {

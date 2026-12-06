@@ -10,9 +10,6 @@ import { gaveUp } from './items';
 /** The verb a player sees first. */
 export const FIRST_VERB = 'prompt';
 
-/** The readings the queue panel shows itself, so the strip does not show them twice. */
-export const HAND_KEYS: Readonly<Record<string, true>> = { 'hours left': true, 'dark days in a row': true };
-
 /** The word on an act's button: the act's first word, in sentence case. */
 export function verb(act: string): string {
   return sentence(act.split(' ')[0]!);

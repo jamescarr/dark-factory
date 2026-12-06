@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
-import { readings } from '../../src/engine/readings';
+import { readings, seenReadings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
+import { sightOf } from '../../src/engine/sight';
 import { bankReadings, ending, priceOf, stripReadings, written } from '../../src/app/money';
 
 const keys = (list: readonly { key: string }[]) => list.map(r => r.key);
@@ -13,15 +14,25 @@ function runUntilEnd(): Run {
 }
 
 describe('the money on screen', () => {
-  test('balance and runway are the bank line; burn, revenue and subscribers lead the strip; the price has a control of its own', () => {
+  test('balance and runway are the bank line; the strip holds no always-visible reading, nor the price or the root tank', () => {
     const all = readings(new Run(RULES, 1).world);
     expect(keys(bankReadings(all))).toEqual(['balance', 'runway']);
     const strip = keys(stripReadings(all));
-    expect(strip.slice(0, 3)).toEqual(['burn', 'revenue', 'subscribers']);
-    for (const key of ['balance', 'runway', 'price']) expect(strip).not.toContain(key);
-    // Everything else the engine returns is still there.
-    expect(strip.length).toBe(all.length - 3);
-    expect(keys(stripReadings(all.filter(r => r.key !== 'subscribers'))).slice(0, 2)).toEqual(['burn', 'revenue']);
+    for (const key of ['balance', 'runway', 'price', 'root tank', 'day', 'minute', 'month', 'ended', 'hours left', 'dark days in a row', 'held for player']) {
+      expect(strip).not.toContain(key);
+    }
+    for (const key of strip) expect(sightOf(key)).not.toBe('always');
+    // Everything else the engine returns is still there, in the engine's order.
+    expect(strip).toEqual(keys(all).filter(k => strip.includes(k)));
+    expect(strip).toContain('burn');
+    expect(strip).toContain('subscribers');
+  });
+
+  test('on an empty board the player sees the balance and nothing the strip would show', () => {
+    const seen = seenReadings(new Run(RULES, 1).world);
+    expect(keys(bankReadings(seen))).toEqual(['balance']);
+    expect(stripReadings(seen)).toEqual([]);
+    expect(priceOf(seen)).toBe(20);
   });
 
   test('each money reading is written with its unit, below zero too', () => {
@@ -34,6 +45,11 @@ describe('the money on screen', () => {
     expect(written({ key: 'runway', value: 0 })).toBe('0 months');
     expect(written({ key: 'runway', value: Infinity })).toBe('\u221e months');
     expect(written({ key: 'subscribers', value: 1200 })).toBe('1,200');
+    expect(written({ key: 'rent', value: 90 })).toBe('$90 a month');
+    expect(written({ key: 'model credits', value: 5000 })).toBe('$5,000');
+    expect(written({ key: 'time to restore', value: 4.5 })).toBe('4.5 min');
+    expect(written({ key: 'deploy frequency', value: 0.5 })).toBe('0.5 a day');
+    expect(written({ key: 'prepaid tokens', value: 1 })).toBe('1 token');
     expect(written({ key: 'ended', value: 'no' })).toBe('no');
   });
 
