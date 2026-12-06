@@ -32,6 +32,7 @@
  */
 import { RULES } from '../engine/catalog';
 import { refusal, type Command } from '../engine/input';
+import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
@@ -46,7 +47,7 @@ import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
 import { barReadings, ending, priceOf, stripReadings } from './money';
-import { buildPalette } from './palette';
+import { Palette } from './palette';
 import { PriceControl } from './price';
 import { ProductionPanel } from './production-panel';
 import { QueuePanel } from './queue-panel';
@@ -94,7 +95,11 @@ const restored = stored && restore(RULES, stored);
 if (stored && !restored) showNotice('The rules changed since this run was saved. A new run starts on an empty board.');
 const run = restored || new Run(RULES, seed);
 // A layout is built at minute 0; a run restored from the browser already holds its inputs.
-if (!restored && layout) for (const command of layout.inputs) run.submit(command);
+if (!restored && layout) {
+  for (const command of layout.inputs) run.submit(command);
+  // A layout board is open: every part is on the shelf, also on the empty one.
+  run.submit({ type: 'open' });
+}
 
 const ticker = new Ticker();
 
@@ -365,9 +370,17 @@ function paint(): void {
   queue.render();
   production.render();
   endPanel.render(ending(seen));
+  palette.render();
 }
 
-buildPalette($('palette'), RULES.parts.values(), pickUp);
+/** What the player already picked up from the shelf: a part placed in the run was. The rest are new again after a reload. */
+const placedKinds = run.inputs.flatMap(({ command }) => (command.type === 'place' ? [command.kind] : []));
+const palette = new Palette(
+  $('palette'),
+  RULES.parts.values(),
+  { unlocked: kind => unlocked(run.world, kind), open: () => run.world.unlocks.open, pickUp, say },
+  placedKinds,
+);
 
 /** The parts, the queue and the board each have a key that takes the focus there, so a keyboard player does not tab past the rest. */
 const tabs = new Tabs($('side-tabs'));
@@ -455,6 +468,12 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ' && !(target instanceof HTMLButtonElement)) {
     e.preventDefault();
     setPaused(!ticker.paused);
+    return;
+  }
+  if (e.key === '/' && !e.shiftKey && !e.metaKey) {
+    e.preventDefault();
+    drawers.open($('palette'));
+    palette.focusFilter();
     return;
   }
   const region = REGIONS[e.key.toLowerCase()];
