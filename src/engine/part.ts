@@ -7,6 +7,7 @@ import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Qualit
 import { STAGES } from './production';
 import { PROTECTED } from './check';
 import { SCENARIOS } from './holdout';
+import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from './route';
 import { HOLD, LEVEL, TEST } from './signal';
 import { GROUPS, type Group } from './sight';
 import { EFFORT } from './roll';
@@ -119,6 +120,13 @@ export interface PartRow {
   readonly reports: readonly Group[];
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
+  /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
+  readonly switches: boolean;
+  /**
+   * Bills tokens for each ticket and guesses its difficulty, off by up to `noise`, then sends it out
+   * of `hard` when the guess reaches its `level` setting, else out of `easy`; see `route.ts`.
+   */
+  readonly estimates: { readonly noise: number } | null;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -158,6 +166,8 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     responds: false,
     reports: [],
     compares: false,
+    switches: false,
+    estimates: null,
     ...spec,
   };
 }
@@ -197,7 +207,7 @@ export function checkRow(row: PartRow): void {
   if (outs.has('failed') && !OUTCOMES.every(name => outs.has(name))) {
     bad('a part that can fail has done, failed and gave up ports');
   }
-  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !row.serves && !outs.has('done') && !row.drops) {
+  if (row.ports.some(p => p.dir === 'in' && p.carries !== 'signal') && !row.serves && !outs.has('done') && !row.drops && !row.switches && !row.estimates) {
     bad('a part that takes work has a done port');
   }
   if (row.role === 'gate' && row.lens !== null && !outs.has('failed')) bad('a gate with a lens has a failed port');
@@ -289,6 +299,34 @@ export function checkRow(row: PartRow): void {
         bad(`a part that compares has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}`);
       }
     }
+  }
+  if (row.switches) {
+    const into = row.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
+    const select = row.ports.find(p => p.name === SELECT.name);
+    const carries = into[0]?.carries;
+    if (
+      row.estimates ||
+      row.ports.length !== 4 ||
+      into.length !== 1 ||
+      into[0]!.name !== 'in' ||
+      select?.dir !== 'in' ||
+      select.carries !== 'signal' ||
+      !SWITCH_OUTS.every(name => outs.get(name)?.carries === carries)
+    ) {
+      bad('a part that switches has one work input, a signal input select and outputs a and b that carry the same work');
+    }
+  }
+  if (row.estimates) {
+    const { noise } = row.estimates;
+    if (!(noise >= 0 && noise <= 1)) bad('an estimate is off by a noise between 0 and 1');
+    if (row.ports.length !== 3 || row.ports[0]!.dir !== 'in' || row.ports[0]!.name !== 'in' || row.ports[0]!.carries !== 'ticket' || !ESTIMATE_OUTS.every(name => outs.get(name)?.carries === 'ticket')) {
+      bad('a part that estimates takes tickets in and sends them out of easy and hard');
+    }
+    const own = settings.get(DIFFICULTY_LEVEL.name);
+    if (!own || own.min !== DIFFICULTY_LEVEL.min || own.max !== DIFFICULTY_LEVEL.max || own.step !== DIFFICULTY_LEVEL.step) {
+      bad(`a part that estimates has a ${DIFFICULTY_LEVEL.name} setting from ${DIFFICULTY_LEVEL.min} to ${DIFFICULTY_LEVEL.max} in steps of ${DIFFICULTY_LEVEL.step}`);
+    }
+    if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that estimates bills tokens for each ticket');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.responds) {

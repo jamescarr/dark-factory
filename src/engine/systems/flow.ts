@@ -33,7 +33,7 @@ import { look, noted, type Look } from '../lens';
 import { pass, refill, release } from '../budget';
 import type { ModelRow } from '../part';
 import { EFFORT, ROLL, removes, roll, terms, type RunOf } from '../roll';
-import { meets } from '../route';
+import { estimate, estimated, LEVEL as DIFFICULTY_LEVEL, meets, selected } from '../route';
 import { holding } from '../signal';
 import type { System } from '../system';
 import { DISPATCH, TEMPLATE } from '../trigger';
@@ -205,6 +205,24 @@ function burn(world: World, tally: Tally, part: number, id: number): void {
   tally.burned += terms(station.row, station.settings[EFFORT.name] ?? EFFORT.value).tokens;
 }
 
+/**
+ * The output a finished item that no gate failed leaves by: `done`, unless the row switches (by its
+ * `select` input) or estimates (by its guess at the ticket's difficulty, which the log carries
+ * beside whether the guess and the truth fall on the same side of the level; see `route.ts`).
+ */
+function leave(world: World, id: number, station: Station, item: number): string {
+  const { row, settings } = station;
+  if (row.switches) return selected(station.signals);
+  if (!row.estimates) return 'done';
+  const found = world.items.get(item)!;
+  const difficulty = found.type === 'release' ? 0 : found.difficulty;
+  const level = settings[DIFFICULTY_LEVEL.name] ?? DIFFICULTY_LEVEL.value;
+  const guess = estimate(world.seed, row.estimates.noise, item, difficulty);
+  const port = estimated(guess, level);
+  emit(world, 'item', { op: 'estimated', id: item, part: id, port, estimate: guess, level, misrouted: (difficulty >= level) !== (guess >= level) });
+  return port;
+}
+
 function finish(world: World, id: number, station: Station, tally: Tally): void {
   const { work, row } = station;
   for (let i = 0; i < work.length; ) {
@@ -226,7 +244,7 @@ function finish(world: World, id: number, station: Station, tally: Tally): void 
     }
     const change = item?.type === 'change' ? item : null;
     const failed = change !== null && row.lens !== null && station.outlets.has('failed') && fail(world, id, station, change, tally);
-    const port = failed ? 'failed' : 'done';
+    const port = failed ? 'failed' : leave(world, id, station, entry.item);
     const outlet = station.outlets.get(port);
     outlet?.items.push(entry.item);
     emit(world, 'item', { op: 'out', id: entry.item, part: id, port });

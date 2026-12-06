@@ -32,6 +32,8 @@ interface RunsState {
   runs: number;
   /** Runs on an item that had been run before: rework. */
   reworks: number;
+  /** Runs on an item's third attempt. */
+  thirds: number;
   /** What each item's latest run left, by item id. */
   latest: Map<number, Left>;
   /** Hidden defects in the latest runs, by tier. */
@@ -47,7 +49,7 @@ function add(state: RunsState, left: Left, sign: 1 | -1): void {
 export const runs: System<RunsState> = {
   name: 'runs',
   tuning: COUNT,
-  init: () => ({ read: 0, runs: 0, reworks: 0, latest: new Map(), defects: new Map() }),
+  init: () => ({ read: 0, runs: 0, reworks: 0, thirds: 0, latest: new Map(), defects: new Map() }),
   tick(world, state) {
     const { events } = world.log;
     for (; state.read < events.length; state.read++) {
@@ -66,6 +68,7 @@ export const runs: System<RunsState> = {
           add(state, left, 1);
           state.runs += 1;
           if ((data.attempt as number) > 1) state.reworks += 1;
+          if (data.attempt === 3) state.thirds += 1;
           break;
         }
         case 'item': {
@@ -87,6 +90,7 @@ export const runs: System<RunsState> = {
       { key: 'hidden defects, hard tickets', value: counts('hard') },
       { key: 'hidden defects, easy tickets', value: counts('easy') },
       { key: 'reworks', value: state.reworks },
+      { key: 'third attempts', value: state.thirds },
     ];
   },
 };
