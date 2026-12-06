@@ -1,6 +1,6 @@
 /**
  * Draws an item and the count beside a line of them. The shape says what the item is and works
- * without color: a square for a ticket, a diamond for a change, a triangle for a release. Hollow
+ * without color: a square for a ticket, a diamond for a change, a triangle for a release, a circle for a request. Hollow
  * is waiting and solid is being worked on.
  */
 import type { ItemType } from '../engine/item';
@@ -26,6 +26,10 @@ const SHAPES: Record<ItemType, Shape> = {
     ctx.lineTo(x - r * 1.1, y + r);
     ctx.closePath();
   },
+  request: (ctx, x, y, r) => {
+    ctx.moveTo(x + r * 1.1, y);
+    ctx.arc(x, y, r * 1.1, 0, Math.PI * 2);
+  },
 };
 
 /** Magenta and yellow name an item's class and nothing else. Typed by item type. */
@@ -33,6 +37,7 @@ const COLORS: Record<ItemType, (theme: Theme) => string> = {
   ticket: theme => theme.magenta,
   change: theme => theme.yellow,
   release: theme => theme.bright,
+  request: theme => theme.green,
 };
 
 /** One item centred on (x, y). `ringed` is the item the player is looking at. */

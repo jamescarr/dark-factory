@@ -12,6 +12,7 @@ import { drop } from './drop';
 import { errorBudget } from './error-budget';
 import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
+import { feedbackCollector } from './feedback-collector';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
 import { gate } from './gate';
@@ -57,6 +58,7 @@ export const ICONS: readonly Icon[] = [
   errorBudget,
   evaluator,
   featureFlags,
+  feedbackCollector,
   fixture,
   fuelStop,
   gate,

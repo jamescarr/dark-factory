@@ -24,7 +24,7 @@ export function verbOrder(names: Iterable<string>): string[] {
 
 const STATE_WORDS: Readonly<Record<string, string>> = { unread: 'not read', read: 'read', failed: 'failed', merged: 'merged' };
 
-const PLURAL: Record<Waiting, string> = { ticket: 'tickets', change: 'changes', release: 'releases', incident: 'incidents' };
+const PLURAL: Record<Waiting, string> = { ticket: 'tickets', change: 'changes', release: 'releases', request: 'requests', incident: 'incidents' };
 
 export interface WaitingNote {
   /** Stays the same while the row does, so the page can keep its element. */
