@@ -10,7 +10,7 @@
  * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
  * behind tabs: Queue, Production, Readings, Money and Score. Readings has a block for each group a
  * placed sensor reports, headed by the sensor's name, so a number shows only while a sensor reads
- * it. At 720 px and narrower the two rails are drawers over the foot of the board, closed at first.
+ * it. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
  * A price is an input to the run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
  * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
@@ -296,7 +296,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'side-tabs', 'queue', 'production', 'clock-controls', 'price-row', 'fund-row', 'open-palette', 'open-side']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -341,7 +341,7 @@ buildPalette($('palette'), RULES.parts.values(), place);
 
 /** The parts, the queue and the board each have a key that takes the focus there, so a keyboard player does not tab past the rest. */
 const tabs = new Tabs($('side-tabs'));
-const drawers = new Drawers(matchMedia('(max-width: 720px)'), [
+const drawers = new Drawers(matchMedia('(max-width: 900px)'), [
   { toggle: $<HTMLButtonElement>('open-palette'), rail: $('palette') },
   { toggle: $<HTMLButtonElement>('open-side'), rail: $('side') },
 ]);

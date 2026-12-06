@@ -69,8 +69,9 @@ h1 {
 .top {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 20px;
+  gap: 0 20px;
   padding: 4px 12px;
   overflow: hidden;
   white-space: nowrap;
@@ -649,9 +650,8 @@ button[aria-pressed='true'] {
   display: none;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .top {
-    flex-wrap: wrap;
     gap: 0 12px;
     padding: 4px 8px;
   }
