@@ -5,6 +5,7 @@
 import { EVERY, FIRES, STRATEGY } from './deploy';
 import { ITEM_TYPES, OUTCOMES, QUALITY, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
+import { RATE } from './chaos';
 import { PROTECTED } from './check';
 import { ROUNDS } from './rework';
 import { SCENARIOS } from './holdout';
@@ -57,6 +58,16 @@ export interface ModelRow {
   readonly reach: number;
   /** Who serves the model. An outage of a provider stops every run on its rows. */
   readonly provider: string;
+}
+
+/** What a gateway does while it is placed; see `gateway.ts`. */
+export interface GatewayRow {
+  /** Tokens a run that moved to another provider bills, as a multiple of what it would have billed. At least 1. */
+  readonly premium: number;
+  /** The share of its model's reach such a run keeps, above 0 and below 1. */
+  readonly reach: number;
+  /** The share of tokens a run from an unchanged template saves, from 0 up to but not including 1. */
+  readonly cache: number;
 }
 
 export interface PartRow {
@@ -130,8 +141,12 @@ export interface PartRow {
   readonly perUser: number;
   /** Sends 1 down its signal output while its signal input passes its `test` against its `level`, else 0; see `signal.ts`. */
   readonly compares: boolean;
+  /** While placed, runs on a worker whose provider is out go on at another provider, and runs from an unchanged template bill less. */
+  readonly gateway: GatewayRow | null;
   /** Sends 1 down its signal output while the root tank holds less than its `floor` share of what it was filled with, else 0; see `budget.ts`. */
   readonly gauges: boolean;
+  /** Fires the latent defects in production on purpose, each night at the quietest hour, each at the chance its `rate` setting names; see `chaos.ts`. */
+  readonly provokes: boolean;
   /** Sends each item it finishes out of `b` while its `select` input reads 1 or more, else out of `a`; see `route.ts`. */
   readonly switches: boolean;
   /**
@@ -182,7 +197,9 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     noise: 0,
     perUser: 0,
     compares: false,
+    gateway: null,
     gauges: false,
+    provokes: false,
     switches: false,
     estimates: null,
     ...spec,
@@ -329,6 +346,13 @@ export function checkRow(row: PartRow): void {
       }
     }
   }
+  if (row.gateway) {
+    const { premium, reach, cache } = row.gateway;
+    if (row.role !== 'controller') bad('only a controller is a gateway');
+    if (!(premium >= 1) || !Number.isFinite(premium)) bad('a gateway bills a premium of at least 1');
+    if (!(reach > 0 && reach < 1)) bad('a gateway leaves a share of reach above 0 and below 1');
+    if (!(cache >= 0 && cache < 1)) bad('a gateway saves a share of tokens from 0 up to below 1');
+  }
   if (row.gauges) {
     if (row.ports.length !== 1 || outs.size !== 1 || [...outs.values()][0]!.carries !== 'signal') {
       bad('a part that gauges the root tank has one signal output and no input');
@@ -336,6 +360,13 @@ export function checkRow(row: PartRow): void {
     const own = settings.get(FLOOR.name);
     if (!own || own.min !== FLOOR.min || own.max !== FLOOR.max || own.step !== FLOOR.step) {
       bad(`a part that gauges the root tank has a ${FLOOR.name} setting from ${FLOOR.min} to ${FLOOR.max} in steps of ${FLOOR.step}`);
+    }
+  }
+  if (row.provokes) {
+    if (row.ports.length !== 0) bad('a part that provokes has no ports');
+    const own = settings.get(RATE.name);
+    if (!own || own.min !== RATE.min || own.max !== RATE.max || own.step !== RATE.step) {
+      bad(`a part that provokes has a ${RATE.name} setting from ${RATE.min} to ${RATE.max} in steps of ${RATE.step}`);
     }
   }
   if (row.switches) {

@@ -363,6 +363,9 @@ button[aria-pressed='true'] {
 }
 
 .palette h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 12px 0 4px;
   font-size: 12px;
   font-weight: 400;

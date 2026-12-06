@@ -2,6 +2,7 @@
 import type { PartRow } from '../part';
 import { analytics } from './analytics';
 import { changeRouter } from './change-router';
+import { chaos } from './chaos';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
@@ -10,6 +11,7 @@ import { evaluator } from './evaluator';
 import { featureFlags } from './feature-flags';
 import { fixture } from './fixture';
 import { fuelStop } from './fuel-stop';
+import { gateway } from './gateway';
 import { holdoutScenarios } from './holdout-scenarios';
 import { integrationSuite } from './integration-suite';
 import { lint } from './lint';
@@ -33,6 +35,7 @@ import { workerTop } from './worker-top';
 export const PARTS: readonly PartRow[] = [
   analytics,
   changeRouter,
+  chaos,
   costMeter,
   deploy,
   digitalTwin,
@@ -41,6 +44,7 @@ export const PARTS: readonly PartRow[] = [
   featureFlags,
   fixture,
   fuelStop,
+  gateway,
   holdoutScenarios,
   integrationSuite,
   lint,

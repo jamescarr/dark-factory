@@ -4,13 +4,17 @@
  * may see, by the rule in `sight.ts`: a number exists on screen only where a sensor reads it.
  */
 import type { Act } from './act';
+import { gauge } from './budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
+import { load } from './factory';
+import { halted } from './gateway';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
 import type { ActArgs } from './input';
 import type { ItemType } from './item';
 import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
+import { compare, holding } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { sensing, sensorState, sightOf, type Sample } from './sight';
@@ -238,6 +242,40 @@ export function itemTankReading(world: World, id: number): TankReading | null {
     if (station) size += station.settings[TANK.name] ?? TANKS.item;
   }
   return { level: tank.level, size: Math.max(size, tank.level) };
+}
+
+/** What a part is doing, in the words a tile shows. */
+export type PartState = 'idle' | 'working' | 'waiting' | 'full' | 'held' | 'failed';
+
+export interface StateReading {
+  readonly state: PartState;
+  /** How far the item furthest along has come in its work, from 0 to 1; 0 while nothing is in work. */
+  readonly progress: number;
+}
+
+/**
+ * What a placed part is doing now, first match wins. `failed`: its model's provider is out, or it
+ * serves the users while production is down by an incident that is found. `held`: a signal on its
+ * `hold` input stops it. `full`: an input queue holds all it can. `working`: an item is in work, a
+ * responder is on an incident, a sensor is reporting, a controller sends 1, or what it serves is up
+ * with features live. `waiting`: it holds items and none is in work. Else `idle`. Null when no such part is placed.
+ */
+export function partStateReading(world: World, id: number): StateReading | null {
+  const station = world.stations.get(id);
+  if (!station) return null;
+  const { row } = station;
+  let progress = 0;
+  for (const w of station.work) progress = Math.max(progress, Math.min(1, Math.max(0, (world.t - w.start) / Math.max(1, w.until - w.start))));
+  const state = (s: PartState): StateReading => ({ state: s, progress });
+  const serving = row.serves;
+  if (halted(world, station) || (serving && down(world, true))) return state('failed');
+  if (holding(station)) return state('held');
+  for (const queue of station.queues.values()) if (queue.size > 0 && queue.items.length >= queue.size) return state('full');
+  if (station.work.length > 0 || row.reports.length > 0) return state('working');
+  for (const incident of world.production.incidents.values()) if (incident.responder === id) return state('working');
+  if (serving && world.production.features > 0) return state('working');
+  if ((row.compares && compare(station) >= 1) || (row.gauges && gauge(world, station) >= 1)) return state('working');
+  return state(load(station) > 0 ? 'waiting' : 'idle');
 }
 
 /** An item that went down a wire into a queue. */

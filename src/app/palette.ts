@@ -9,12 +9,16 @@ import type { Grip } from './board';
 import { iconSvg } from './icon-draw';
 import { iconFor } from './icons';
 import { reveals } from './sensors';
+import { stripeSvg } from './stripe';
 
 /** Screen pixels a pressed mouse may move and still be a click on the button. */
 const DRAG_SLOP = 4;
 
 /** An entry's icon, in pixels across. */
 const ICON_SIZE = 16;
+
+/** The stripe of a role beside its heading, in pixels tall. */
+const HEADING_STRIPE = 12;
 
 /** Every role's heading. Typed by role, so a new role cannot ship without one; the order is the order shown. */
 const ROLES: Record<Role, string> = {
@@ -36,13 +40,13 @@ export function buildPalette(root: HTMLElement, rows: Iterable<PartRow>, pickUp:
   const title = document.createElement('h2');
   title.textContent = 'Parts';
   root.append(title);
-  for (const [role, label] of Object.entries(ROLES)) {
+  for (const [role, label] of Object.entries(ROLES) as [Role, string][]) {
     const group = offered.filter(row => row.role === role);
     if (group.length === 0) continue;
     const section = document.createElement('section');
     const heading = document.createElement('h3');
     const list = document.createElement('ul');
-    heading.textContent = label;
+    heading.append(stripeSvg(role, HEADING_STRIPE), label);
     for (const row of group) {
       const item = document.createElement('li');
       const button = document.createElement('button');

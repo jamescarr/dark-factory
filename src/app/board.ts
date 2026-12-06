@@ -7,7 +7,7 @@
  * when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
-import type { LineReading, TankReading } from '../engine/readings';
+import type { LineReading, StateReading, TankReading } from '../engine/readings';
 import { drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
 import { Flights, type Flying } from './flights';
 import {
@@ -69,6 +69,8 @@ export interface BoardHost {
   lines(limit: number): LineReading[];
   /** What a placed part's tank holds, or null when the part has no tank. */
   tank(part: number): TankReading | null;
+  /** What a placed part is doing, or null when no such part is placed. */
+  state(part: number): StateReading | null;
   /** What an item's tank holds, or null when no part has filled it. */
   itemTank(item: number): TankReading | null;
   /** The item the player points at or has chosen changed, or no item is any more. */
@@ -892,7 +894,7 @@ export class Board {
       drawWire(ctx, route(from, to, [...bodies.values(), { x: carry.at.x, y: carry.at.y, w: PART.w, h: PART.h }]), joined.carries, true, theme, k);
     }
     ctx.globalAlpha = GHOST_ALPHA;
-    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, theme, k);
+    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, theme, k);
     drawPorts(ctx, carry.at, row, link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES, true, theme, k);
     ctx.globalAlpha = 1;
   }
@@ -906,7 +908,7 @@ export class Board {
       // Port names reach past the body, so a part just off screen still draws.
       if (!row || px > far.x + PART.w || py > far.y || px + 2 * PART.w < x || py + PART.h < y) return;
       const selected = id === this.selectedPart;
-      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.theme, k);
+      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), this.theme, k);
       drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, selected || k >= LABEL_ZOOM, this.theme, k);
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);

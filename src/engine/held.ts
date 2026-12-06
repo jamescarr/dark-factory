@@ -3,8 +3,8 @@
  * at an output port nothing is wired to; only a held item can be the subject of an act. Nothing
  * here knows a part's kind: a worker is any part whose row says it is one.
  */
-import { halted } from './effect';
 import { startWork } from './factory';
+import { halted } from './gateway';
 import type { ActArgs } from './input';
 import type { Item, ItemType } from './item';
 import { holding } from './signal';

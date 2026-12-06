@@ -70,7 +70,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* one icon file for each row in the table under "### 4." below.
   *Done when:* no row in that table is on a role icon, and in the gallery at 16 px no two icons look alike.
   *Proof:* `bun run icons` → a `parts on a role icon:` line naming none of the table's rows, and `bad paths: 0`; PR body has the gallery.
-- [ ] **M1 — Machines: a tile with an icon, a light and a word** (after: 4)
+- [x] **M1 — Machines: a tile with an icon, a light and a word** (after: 4)
   *Change:* `src/app/body.ts` and what it reads. A part is a machine tile, still 192 by 72 so no saved layout moves. Left: the icon. Beside it: the kind, and under it one word of state (idle, working, waiting, full, held, failed). Top right: a light whose shape and color both say the state (hollow square idle, solid green square working, amber triangle waiting or full, red cross failed). Bottom edge: a meter that fills as the item in work nears done; the tank gauge keeps its place. The role is a stripe pattern on the left edge, one pattern per role, repeated beside the rail's group headings. Every state comes from the part's readings; add a part-state reading to the engine if none fits.
   *Done when:* on `?layout=loop` a player can tell in grayscale which parts are working, waiting and idle, and a part with a full input queue reads full.
   *Proof:* PR body shows `?layout=loop` running at 1440 px and 390 px, and the 1440 px shot again in grayscale.
@@ -165,7 +165,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* new row `digital twin` (gate on releases, lens `twin`, a high rent and no cost per item): it runs a release against copies of the outside services, so it sees what review cannot: a defect planted by a bad dependency, and operability defects. A release it fails goes back as changes, as `staging` does. Layout `live-twin`. Summary line: `planted defects caught:`.
   *Done when:* on a seed that deals a bad dependency, `live-twin` catches the planted defect before production and `live` does not.
   *Proof:* `bun run play --layout live-twin --days 60 --seed 1` → `planted defects caught:` above 0 and a smaller `incidents:` than `--layout live`.
-- [ ] **A4 — Gateway with fallback** (after: 13)
+- [x] **A4 — Gateway with fallback** (after: 13)
   *Change:* new row `gateway` (controller, with a rent): while it is placed, a run on a worker whose provider is out moves to another provider and goes on, at `premium` times the tokens and a lower reach (both in the row); and a run from an unchanged template bills tokens at a `cache` discount. Layout `live-gateway`. Summary line: `runs on fallback:`.
   *Done when:* on a seed that deals a provider outage, `live-gateway` stalls no run and `live` does; outside an outage it spends fewer tokens for each run than `live`.
   *Proof:* on the first seed from 1 up whose `outside events:` line names a provider outage within 180 days, `bun run play --layout live-gateway --days 180 --seed <n>` → `run minutes stalled: 0` and `runs on fallback:` above 0.
@@ -173,7 +173,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* `production` gains a signal input `scale`: while it reads 1 or more, headroom is multiplied by the factor in production's row and `cloud` is billed for the extra each day. New row `autoscaler` (controller): a signal input, settings `level` and `cooldown`; its output is 1 from the moment the input passes the level until `cooldown` minutes after it falls back. Layout `live-autoscaled`: a tap on production's load into an `autoscaler` into `scale`. Summary line: `minutes scaled up:`.
   *Done when:* on a seed that deals a traffic spike `live-autoscaled` has no outage from the spike and a larger cloud bill that month; with its input unwired the autoscaler does nothing.
   *Proof:* `bun run play --layout live-autoscaled --days 60 --seed 1` → `minutes scaled up:` above 0 and a smaller `outage minutes:` than `--layout live`.
-- [ ] **A6 — Chaos** (after: 13)
+- [x] **A6 — Chaos** (after: 13)
   *Change:* new row `chaos` (controller, setting `rate`): each night at the hour traffic is lowest it fires latent defects in production on purpose, each at a chance set by `rate`. A defect fired this way opens an incident like any other, at that hour's traffic. Layout `live-chaos`: `live-responder` with `chaos`. Summary line: `fired by chaos:`.
   *Done when:* over 180 days `live-chaos` ends with fewer latent defects than `live-responder`, and its outage minutes fall in the quiet hours.
   *Proof:* `bun run play --layout live-chaos --days 180 --seed 1` → `fired by chaos:` above 0 and a smaller `latent defects:` than `--layout live-responder`.
