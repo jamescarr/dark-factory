@@ -5,6 +5,7 @@
  */
 import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
+import { contextFor } from './codebase';
 import { STRATEGY, strategyOf } from './deploy';
 import { gatewayOf, priceOf } from './gateway';
 import type { Carries, Change, NewItem } from './item';
@@ -75,8 +76,9 @@ export interface Station {
    * `start` is the minute the item entered work and `until` the minute it is done; `round` counts from 1: the look a gate that reworks is on for the item.
    * `reach` is the share of its model's reach the run keeps: 1 at its own provider, less once a gateway has moved it.
    * `advice` is the reach the advisor wired to the worker sent when the run started: 0 with none.
+   * `context` is what the run carries of the codebase when it began; 0 for a part without a model.
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -349,10 +351,11 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
   const data: Record<string, number | string> = { op: 'made', id, type: spec.type, part, port };
   if (spec.type !== 'release') {
     data.difficulty = spec.difficulty;
+    data.size = spec.size;
     if (spec.need !== undefined) data.need = spec.need;
   }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, 1, spec.need));
+    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, 1, spec.need));
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else if (spec.type === 'release') {
     world.items.set(id, { id, type: 'release', changes: [] });
@@ -366,7 +369,8 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 
 /**
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
- * effort now. `clarity` is how much of the work was written down for the run: a hand prompt
+ * effort now and, for a part with a model, at the context the codebase gives the run (see
+ * `codebase.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
  * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
  * the price and the reach of the run (see `gateway.ts`), and an advisor wired to the part bills its
  * own tokens and lifts the run (see `advice.ts`). Returns the tokens the part billed, the advisor's not among them.
@@ -374,11 +378,12 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
   const effort = station.settings[EFFORT.name] ?? EFFORT.value;
-  const { minutes, tokens: base } = terms(row, effort, world.permanent.size);
+  const context = contextFor(world, row);
+  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context);
   const price = priceOf(world, station, own ? clarity : null);
   const tokens = base * price.rate;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0 });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context });
   emit(world, 'item', { op: 'started', id: item, part: id, tokens });
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
   for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);
