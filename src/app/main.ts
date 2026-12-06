@@ -16,7 +16,7 @@
  * ports and what each carries. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
  * A price is an input to the run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
- * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
+ * what a part's tank holds. Items that gave up are marked on the board and in the queue. The pieces of one plan share a bar; pointing at one, or choosing it with the keyboard, lights the rest of its plan, a join counts the pieces that have come, and a plan that has gone stale (where a sensor that reports delivery is placed) is amber and says stale. A production
  * band shows whether production is up and how many features are live, the last deploys with how each
  * went (live, or failed once its incident is found, which a placed monitor makes quick), each open
  * incident with its five stages and who has the stage, a Respond button (the same act as the
