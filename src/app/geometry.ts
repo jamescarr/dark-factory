@@ -56,6 +56,18 @@ export interface Rect {
   h: number;
 }
 
+/**
+ * A tile's kind is written from `left` (past the role's stripe and the icon) to `pad` short of the right edge, at the largest of
+ * `sizes` at which it fits, a letter being `char` of the size wide (JetBrains Mono), so no tile name is cut short at the default zoom.
+ */
+export const KIND = { left: 48, pad: 12, sizes: [13, 12, 11], char: 0.6 } as const;
+
+/** The size a tile writes `kind` at, in pixels: the largest of `KIND.sizes` it fits at, or the smallest when it fits none. */
+export function kindSize(kind: string): number {
+  const room = PART.w - KIND.left - KIND.pad;
+  return KIND.sizes.find(size => kind.length * size * KIND.char <= room) ?? Math.min(...KIND.sizes);
+}
+
 /** Screen pixels at each edge of the canvas that something else covers. */
 export interface Inset {
   left: number;
@@ -85,6 +97,21 @@ export function partAt(parts: Iterable<{ id: number; x: number; y: number }>, p:
 export function covering(parts: Iterable<{ id: number; x: number; y: number }>, at: Point, except?: number): number | null {
   for (const part of parts) {
     if (part.id !== except && part.x < at.x + PART.w && at.x < part.x + PART.w && part.y < at.y + PART.h && at.y < part.y + PART.h) return part.id;
+  }
+  return null;
+}
+
+/** World pixels a tile keeps clear on every side: no tile is placed or moved nearer another than this, so none touches. */
+export const TILE_GAP = CELL;
+
+/**
+ * The part whose body is nearer a body at `at` than `TILE_GAP`, overlapping it or not, or null when the place keeps its gap.
+ * `except` is a part being moved, which never crowds itself.
+ */
+export function crowding(parts: Iterable<{ id: number; x: number; y: number }>, at: Point, except?: number): number | null {
+  for (const part of parts) {
+    if (part.id === except) continue;
+    if (part.x < at.x + PART.w + TILE_GAP && at.x < part.x + PART.w + TILE_GAP && part.y < at.y + PART.h + TILE_GAP && at.y < part.y + PART.h + TILE_GAP) return part.id;
   }
   return null;
 }
@@ -125,6 +152,31 @@ export function nameRoom(ports: readonly PortRow[]): Room {
 }
 
 /**
+ * World pixels a part placed at the edge of what the canvas shows keeps inside it past each edge of its body: on a side with a work
+ * port, `line` holds the line of items at the port, its count and the stub of its wire; on a side with only signal ports, `signal`
+ * holds the stub; above and below, `lane` holds a wire that goes round the body. Placeholders until the balance bullet.
+ */
+export const MARGIN = { line: 96, signal: 48, lane: 36 } as const;
+
+/** How far a part's port names, its lines of items and the wires round it reach past each edge of its body: `nameRoom`, widened to `MARGIN`. */
+export function partRoom(ports: readonly PortRow[]): Room {
+  const names = nameRoom(ports);
+  const side = (dir: 'in' | 'out') => (ports.some(p => p.dir === dir && p.carries !== 'signal') ? MARGIN.line : ports.some(p => p.dir === dir) ? MARGIN.signal : 0);
+  const lane = ports.length > 0 ? MARGIN.lane : 0;
+  return {
+    left: Math.max(names.left, side('in')),
+    right: Math.max(names.right, side('out')),
+    top: Math.max(names.top, lane),
+    bottom: Math.max(names.bottom, lane),
+  };
+}
+
+/** The body of a part at `at` with `room` round it, in world pixels. */
+export function roomRect(at: Point, room: Room): Rect {
+  return { x: at.x - room.left, y: at.y - room.top, w: PART.w + room.left + room.right, h: PART.h + room.top + room.bottom };
+}
+
+/**
  * Where a part at `at` lands so that its body and the names in `room` lie inside what the canvas shows,
  * clear of `cover`: moved in by whole cells, and not at all when they already do. Where the canvas is too
  * narrow or too short for both, the left and the top edges are kept.
@@ -159,8 +211,13 @@ export function reveal(view: View, rect: Rect, width: number, height: number, co
   };
 }
 
-/** Wires. `stub` is how far a wire runs straight out of an output and into an input; `clear` is the room a wire keeps from a body it goes round; a wire whose ends are at least `forward` apart goes across with one elbow when nothing is in the way. Every bend is square. */
-export const WIRE = { stub: 24, clear: 12, forward: 48 } as const;
+/**
+ * Wires. `stub` is how far a wire runs straight out of an output and into an input, short of where the line of items at a
+ * port starts (`ITEM.lead`), so a wire that turns beside a tile never runs through another port's items or count; `clear` is
+ * the room a wire keeps from a body it goes round; a wire whose ends are at least `forward` apart goes across with one elbow
+ * when nothing is in the way. Every bend is square.
+ */
+export const WIRE = { stub: 12, clear: 12, forward: 48 } as const;
 
 /**
  * A port on the board: where its wire meets the body. Inputs sit on the left edge and outputs on the right, each side

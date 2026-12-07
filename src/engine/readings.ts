@@ -1154,20 +1154,29 @@ export function trendOf(now: number, before: number, noise = 0): Trend {
   return now - before > room ? 'rising' : before - now > room ? 'falling' : 'steady';
 }
 
+/** Which way awareness went over the span it names: from the start of `day - days` to the start of `day`. */
+export interface TrendReading {
+  readonly way: Trend;
+  /** The span the way is read over, in days. */
+  readonly days: number;
+  /** The day it is read as of: the day of the newest sample a sensor shows. */
+  readonly day: number;
+}
+
 /**
- * Which way awareness is going, as a sensor that reports the market says it: the day of the newest
+ * Which way awareness is going, as a sensor that reports the market says it, and over what span: the day of the newest
  * sample at least the sensor's lag old, against the same day `TREND.days` earlier. Null until a
  * sensor has reported the market for `TREND.days` days in a row, and while none has a sample old
- * enough. A word, never the number it is made from.
+ * enough. A word and its span, never the numbers it is made from.
  */
-export function awarenessTrend(world: World): Trend | null {
+export function awarenessTrend(world: World): TrendReading | null {
   const how = sensing(world).get('market');
   if (!how || watchedDays(world) < TREND.days) return null;
   const state = sensorState(world);
   const at = state ? sensed(world, state.samples.get('market'), 'aware', how.lag, 0)?.t : world.t;
   if (at === undefined) return null;
   const day = dayOf(at);
-  return trendOf(awareOn(world, day), awareOn(world, day - TREND.days), how.noise);
+  return { way: trendOf(awareOn(world, day), awareOn(world, day - TREND.days), how.noise), days: TREND.days, day };
 }
 
 /** The name of the act that launches the product. */

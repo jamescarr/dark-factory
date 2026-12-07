@@ -6,6 +6,9 @@
 /** Why the board will not put a tile where another tile already is. */
 export const TAKEN = 'another tile already covers that place';
 
+/** Why the board will not put a tile so near another that the two would touch. */
+export const CLOSE = 'another tile is too close';
+
 /** Why a zoom key moves nothing: the view is at its closest, or board text is at its least size on screen. */
 export const ZOOM = { closest: 'the board is as close as it gets', smallest: 'board text is already at its smallest size' } as const;
 

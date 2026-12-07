@@ -30,13 +30,12 @@
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
       <div class="work">
-        <section id="palette" class="palette rail" aria-label="Parts" hidden></section>
         <div class="stage">
           <canvas
             id="board"
             tabindex="0"
             role="application"
-            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous; selecting never moves the view, and C brings the selected part into it. I shows the next item, Shift and I the previous. Delete removes it, or a selected wire. A part selected in the rail shows its card; a click on the entry, Enter on it or Place on its card picks it up: click the board to place it, or move it with the arrow keys and press Enter to place it, and Escape puts it back. Hold Shift as you place it to keep one in hand for another. A part placed near another with one pair of free work ports wires itself and keeps room from it. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus or equals zooms in, minus zooms out, F frames every part. P goes to the parts, Q to your queue, B back to the board. On a new run the starting cash follows the board: Tab reaches it, and the arrow keys choose."
+            aria-label="Factory board. Arrow keys move the selected part, or pan with none selected or with Shift. N selects the next part, Shift and N the previous; its panel opens beside the board, selecting never moves the view, and C brings the selected part into it. I shows the next item, Shift and I the previous. Delete removes it, or a selected wire. A part selected in the rail shows its card; a click on the entry, Enter on it or Place on its card picks it up. Picked up with the keyboard it starts at a free spot near the middle of the board: move it with the arrow keys and press Enter to place it, or click the board to place it, and Escape puts it back. While a part is held, Enter places it wherever the focus is. Hold Shift as you place it to keep one in hand for another. A part is never placed touching another. A part placed near another with one pair of free work ports wires itself and keeps room from it. Drag from a port to another to wire them. To wire with the keyboard, select a part and use the Wire to control of its port in the panel. Plus or equals zooms in, minus zooms out, F frames every part. P goes to the parts, Q to your queue, B back to the board. On a new run the starting cash follows the board: Tab reaches it, and the arrow keys choose."
             aria-describedby="hint"
           ></canvas>
           <div class="opening">
@@ -49,13 +48,14 @@
           <p id="refusal" class="refusal" role="status" hidden></p>
           <div id="item-tip" class="tip" hidden></div>
           <p id="selection" class="sr-only" role="status"></p>
-          <section id="inspector" class="inspector" aria-label="Selected part" tabindex="-1" hidden></section>
           <section id="end" class="end" role="alertdialog" aria-labelledby="end-title" aria-describedby="end-detail" hidden>
             <h2 id="end-title"></h2>
             <p id="end-detail"></p>
             <button id="restart" type="button">Restart</button>
           </section>
         </div>
+        <section id="palette" class="palette rail" aria-label="Parts" hidden></section>
+        <section id="inspector" class="inspector" aria-label="Selected part" tabindex="-1" hidden></section>
         <aside id="side" class="side rail" aria-label="Panels">
           <div id="side-tabs" class="tabs" role="tablist" aria-label="Panels">
             <button id="tab-queue" type="button" role="tab" aria-selected="true" aria-controls="panel-queue">Queue</button>

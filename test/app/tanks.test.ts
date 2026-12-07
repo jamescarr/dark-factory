@@ -148,10 +148,10 @@ describe('gauges and marks on the board', () => {
     items: Array.from({ length: Math.min(count, ITEM.max) }, (_, i) => ({ id: i + 1, type: 'change' as const })),
   });
 
-  test('a line of items that gave up is counted in red, and says who it waits for', () => {
+  test('a line of items that gave up is counted in red, and one held for the player says so', () => {
     const { labels } = layItems([line('held', 'gave up', 3), line('leaving', 'gave up', 2), line('held', 'done', 4)], bodies, ports);
     expect(labels.map(l => [l.text, l.tone])).toEqual([
-      ['3 gave up, for you', 'failed'],
+      ['3 gave up', 'failed'],
       ['2 gave up', 'failed'],
       ['4 for you', 'waiting'],
     ]);

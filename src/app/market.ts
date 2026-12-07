@@ -1,11 +1,11 @@
 /**
  * The words of the Market tab: the segments a sensor on the market has found, awareness with the
- * way it is going, and what a launch would tell the world. Pure: readings in, strings out. It names
+ * way it is going over the span it names, and what a launch would tell the world. Pure: readings in, strings out. It names
  * no part kind and reads no hidden number: segments and awareness come from the readings a placed
- * sensor reports, the direction is a word, and what is new since the last launch is a count of the
+ * sensor reports, the direction is a word with its span, and what is new since the last launch is a count of the
  * features the player shipped.
  */
-import type { LaunchReading, Reading, Trend } from '../engine/readings';
+import type { LaunchReading, Reading, TrendReading } from '../engine/readings';
 import { ago, sentence, text } from './format';
 
 /** The reading that says how many subscribers each segment has: a line of `name count`, once a sensor reports the market. */
@@ -39,18 +39,18 @@ export function noSegments(seen: readonly Reading[]): string {
 }
 
 export interface AwarenessNote {
-  /** `1,200 aware, rising`, or empty while no sensor reports it. */
+  /** `1,200 aware, falling over 7 days`, or empty while no sensor reports it. */
   readonly line: string;
   /** How old the number is, for a screen reader and the title; empty with no number. */
   readonly age: string;
 }
 
-/** The people aware of the product, with the way it is going and how old the number is. */
-export function describeAwareness(seen: readonly Reading[], trend: Trend | null): AwarenessNote {
+/** The people aware of the product, with the way it is going over the span named beside the word, and how old the number is. */
+export function describeAwareness(seen: readonly Reading[], trend: TrendReading | null): AwarenessNote {
   const aware = seen.find(r => r.key === 'aware');
   if (!aware || typeof aware.value !== 'number') return { line: '', age: '' };
   const head = `${text(aware.value)} aware`;
-  return { line: trend === null ? head : `${head}, ${trend}`, age: aware.age === undefined ? '' : ago(aware.age) };
+  return { line: trend === null ? head : `${head}, ${trend.way} over ${text(trend.days)} days`, age: aware.age === undefined ? '' : ago(aware.age) };
 }
 
 /** How much is new since the last launch, in a sentence. */
