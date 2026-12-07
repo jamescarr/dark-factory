@@ -368,6 +368,10 @@ button[aria-pressed='true'] {
   color: var(--amber);
 }
 
+.clock .working {
+  color: var(--green);
+}
+
 .readings {
   display: flex;
   flex-wrap: wrap;
@@ -1251,15 +1255,18 @@ button[aria-pressed='true'] {
   border: 1px solid var(--border);
 }
 
+/* The incident's name stays on one line; what is known of its cause wraps under it when the two do not fit side by side. */
 .production .title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
 }
 
 .production .title strong {
   font-weight: 400;
   color: var(--bright);
+  white-space: nowrap;
 }
 
 .production .known {

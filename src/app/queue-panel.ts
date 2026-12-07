@@ -5,13 +5,14 @@
  * thing chosen in the list, and the part chosen on the board, narrow that. Above the buttons the
  * first verb names the part it goes to, and while more than one part could take it the player
  * chooses which, in that list or by choosing the part on the board, the later choice winning.
+ * A Need list names the need a new idea or a new ticket answers, by number, or none; it says nothing of which need earns anything.
  * A pressed verb says beside the buttons, at once, that it was queued. It names no act but the
  * first verb and no part kind. The buttons are built once and kept, so a click never lands on a
  * node that was swapped under it, and every text node is written only when it changes.
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
 import { describeWhy } from './note';
-import { FIRST_VERB, describeGaveUp, describeHand, describeOffer, describeWaiting, queuedNote, refused, verb, verbOrder, type WaitingNote } from './queue';
+import { FIRST_VERB, describeGaveUp, describeHand, describeOffer, describeWaiting, needChoices, queuedNote, refused, verb, verbOrder, withNeed, type WaitingNote } from './queue';
 
 export interface QueueHost {
   acts(): readonly ActReading[];
@@ -116,6 +117,10 @@ export class QueuePanel {
   private readonly targetRow = element('p', undefined, 'target');
   private readonly target = element('select');
   private targetKeys = '';
+  /** The need a new idea or ticket answers, as the player chose it in the Need list; null for none. */
+  private need: number | null = null;
+  private readonly needRow = element('p', undefined, 'target');
+  private readonly needList = element('select');
   /** The key of the row the player chose to act on, or none. */
   private chosen: string | null = null;
   private shown = '';
@@ -175,7 +180,16 @@ export class QueuePanel {
       this.aim = Number(this.target.value);
       this.render();
     });
-    root.replaceChildren(element('h2', 'Your queue'), hand, this.targetRow, buttons, this.detail, heading, this.list, this.empty);
+    this.needList.id = `${root.id}-need`;
+    this.needList.replaceChildren(...needChoices().map(choice => new Option(choice.label, choice.value)));
+    const needLabel = element('label', 'Need');
+    needLabel.htmlFor = this.needList.id;
+    this.needRow.append(needLabel, this.needList);
+    this.needList.addEventListener('change', () => {
+      this.need = this.needList.value === '' ? null : Number(this.needList.value);
+      this.render();
+    });
+    root.replaceChildren(element('h2', 'Your queue'), hand, this.targetRow, this.needRow, buttons, this.detail, heading, this.list, this.empty);
   }
 
   /** Draw again when the run, or what the player has chosen, changed. */
@@ -185,7 +199,7 @@ export class QueuePanel {
       this.boardPart = part;
       this.boardChoice = part;
     }
-    const stamp = `${this.host.stamp()}|${this.chosen ?? ''}|${part ?? ''}|${this.aim ?? ''}`;
+    const stamp = `${this.host.stamp()}|${this.chosen ?? ''}|${part ?? ''}|${this.aim ?? ''}|${this.need ?? ''}`;
     if (stamp === this.shown) return;
     this.shown = stamp;
     const hand = describeHand(this.host.acts());
@@ -265,7 +279,7 @@ export class QueuePanel {
     if (this.boardChoice !== null && targets.includes(this.boardChoice)) this.aim = this.boardChoice;
     this.boardChoice = null;
     const aim = this.aim !== null && targets.includes(this.aim) ? this.aim : null;
-    const offers = new Map(this.host.offers(rows, part).map(o => [o.act, o]));
+    const offers = new Map(this.host.offers(rows, part).map(o => [o.act, withNeed(o, this.need)]));
     if (aim !== null && aim !== part) {
       const aimed = this.host.offers(rows, aim).find(o => o.act === FIRST_VERB);
       if (aimed) offers.set(FIRST_VERB, aimed);
