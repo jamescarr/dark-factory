@@ -45,7 +45,9 @@
  * reason beside its control. The first verb of the queue names the part it goes to, and the player
  * chooses which while more than one could take it. The clock's speed is kept for this tab only.
  * A new run waits at Day 0 until a part is placed, an act is issued or
- * Play is pressed; a saved run opens as it was left.
+ * Play is pressed; a saved run opens as it was left. Until that first move the empty board offers
+ * the starting cash under its line, one radio option for each start the engine offers; choosing one
+ * is an input to the run and sets the balance at once.
  * P, Q and B take the focus to the parts, the queue and the board, opening a drawer when the rails are drawers. When cash goes below zero the
  * board locks under a panel with one button, which forgets the saved run and starts over.
  */
@@ -55,7 +57,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, actTargets, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, shelfReading, signalValueReading, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, actTargets, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, shelfReading, signalValueReading, startReadings, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
@@ -85,6 +87,7 @@ import { Readout, Strip } from './strip';
 import { Tabs } from './tabs';
 import { ROOT } from './tank';
 import { ItemTip } from './tip';
+import { StartChoice } from './starts';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
 import { partName, reachable, type Hookup, type PortRef } from './wiring';
 
@@ -100,6 +103,13 @@ const speedButtons = SPEEDS.map(s => $<HTMLButtonElement>(`speed-${s}`));
 const clockLabel = $('clock-state');
 const notice = $('notice');
 const hint = $('hint');
+/** The starting cash under the empty board's line. A choice the run refuses says why, and the option in force stays marked. */
+const starts = new StartChoice($('starts'), $('start-options'), name => {
+  const why = submit({ type: 'start', name });
+  if (why === null) return;
+  refuse(refusedSentence('Not chosen', why));
+  syncHint();
+});
 const refusalNote = $('refusal');
 const selectionStatus = $('selection');
 const strip = new Strip($('clock-day'), $('clock-time'), $('sensor-groups'));
@@ -132,7 +142,7 @@ if (!restored && layout) {
 const ticker = new Ticker();
 
 /** A new run on an empty board, not a layout, waits at Day 0 until its first move: a part placed, an act issued or Play pressed. */
-let waiting = !layout && run.world.t === 0 && run.inputs.length === 0;
+let waiting = !layout && run.world.t === 0 && !run.world.moved;
 
 let savedAt = restored ? `${run.world.t}/${run.inputs.length}` : '';
 let saveFailed = false;
@@ -217,10 +227,15 @@ function unwire(id: number): void {
   say('Wire removed.');
 }
 
-/** An empty board shows its hint and nothing else; the hint goes when a part is placed. */
+/**
+ * An empty board shows its line and nothing else but, while a new run waits for its first move, the
+ * starting cash under it. The line goes when a part is placed; the starting cash goes for good with
+ * the first move, and also once the run has taken any other input, since it would refuse a start then.
+ */
 function syncHint(): void {
   const empty = run.world.parts.size === 0;
   hint.hidden = !empty;
+  starts.render(startReadings(run.world), waiting && !run.world.moved);
   if (empty) canvas.setAttribute('aria-describedby', 'hint');
   else canvas.removeAttribute('aria-describedby');
 }
@@ -511,6 +526,7 @@ const fund = new FundControl(
 /** The run is over: nothing on the board takes input, and the end panel holds the focus. */
 function lock(): void {
   hint.hidden = true;
+  starts.render([], false);
   canvas.removeAttribute('aria-describedby');
   // Locked first, so the part put back below does not take the focus back to the shelf.
   for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'market', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
@@ -633,6 +649,8 @@ function syncClock(): void {
 
 function setPaused(paused: boolean): void {
   waiting = false;
+  // Play takes the starting cash away with the wait.
+  syncHint();
   ticker.paused = paused;
   syncPace();
   syncClock();
@@ -659,7 +677,8 @@ speedButtons.forEach((b, i) => b.addEventListener('click', () => setSpeed(SPEEDS
 
 document.addEventListener('keydown', e => {
   const target = e.target;
-  if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
+  // A radio option takes its arrow keys and Space; every other key still works from it.
+  if ((target instanceof HTMLInputElement && target.type !== 'radio') || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
   // A key the board or a panel already acted on is done.
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   // The zoom keys work from anywhere but a field, as long as the board takes input.
@@ -686,7 +705,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   // On a focused button Space already presses it; the speed keys still work there.
-  if (e.key === ' ' && !(target instanceof HTMLButtonElement)) {
+  if (e.key === ' ' && !(target instanceof HTMLButtonElement) && !(target instanceof HTMLInputElement)) {
     e.preventDefault();
     setPaused(!ticker.paused);
     return;
