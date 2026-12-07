@@ -39,7 +39,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ## Checklist
 
-- [ ] **S1 — Every tile keeps the room a wire needs from every other**
+- [x] **S1 — Every tile keeps the room a wire needs from every other**
   *Change:* `src/app/geometry.ts`, `src/app/wiring.ts`, `src/app/board.ts`. `crowding` keeps `ROOM.side` (96 px) between bodies side by side and `ROOM.stacked` (72 px) between bodies one above the other, in place of `TILE_GAP` for both, so the rule holds for every pair of tiles whether they wire to each other or not. Keep one source for the numbers: `crowding` reads `ROOM`, or `ROOM` moves to `geometry.ts` and `wiring.ts` imports it. A ghost inside that room reads `too close`, as it does today inside 24 px. A part that wires itself still settles by `settle`, now onto a spot that keeps the room from every tile, not only the one it wires to. A part already nearer another than the room, as a layout may start it, still moves anywhere no tile covers (`moveBlocked` keeps that exception).
   *Done when:* on a fresh run at 1440 px, placing `cost meter`, then `monitoring` with its ghost 48 px to the right of it, shows `too close` and places nothing; placing `monitoring` at 96 px or more to the right places it; dragging it back within 96 px is refused; and the same holds for a stacked pair at 72 px.
   *Proof:* PR body pastes, for each of the four tries, the save's recorded `x` and `y` for both parts (or `not placed`), and shows the ghost reading `too close` at 1440 px.

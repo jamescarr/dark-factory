@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { REACH, ROOM, hookup, partName, reachable, settle, startSpot, type PortEnd, type WireInfo } from '../../src/app/wiring';
-import { CELL, PART, bodyGaps } from '../../src/app/geometry';
+import { REACH, hookup, partName, reachable, settle, startSpot, type PortEnd, type WireInfo } from '../../src/app/wiring';
+import { CELL, PART, ROOM, bodyGaps, crowding } from '../../src/app/geometry';
 import { partRow, passPorts } from '../../src/engine/part';
 
 const gate = partRow({ kind: 'gate', role: 'gate', ports: passPorts('change', 4, true) });
@@ -160,6 +160,15 @@ describe('where a part that wires itself settles', () => {
     expect(settle('ship', { x: PART.w + CELL, y: 0 }, placed, rows, [], blocked)).toEqual({ x: PART.w + REACH.side, y: CELL });
     const noRow = (spot: { x: number; y: number }) => spot.x - PART.w < ROOM.side;
     expect(settle('ship', { x: PART.w + CELL, y: 0 }, placed, rows, [], noRow)).toEqual({ x: PART.w + CELL, y: PART.h + REACH.stacked });
+  });
+
+  test('it settles on a spot that keeps the room from every tile, not only the one it wires to', () => {
+    const parts = [...placed, { id: 2, kind: 'live', x: PART.w + REACH.side, y: -PART.h - CELL }];
+    const roomy = (spot: { x: number; y: number }) => crowding(parts, spot) === null;
+    const at = settle('ship', { x: PART.w + CELL, y: 0 }, parts, rows, [], roomy);
+    expect(at).toEqual({ x: PART.w + REACH.side, y: 2 * CELL });
+    expect(crowding(parts, at)).toBeNull();
+    expect(hookup('ship', at, parts, rows, [])?.part).toBe(1);
   });
 });
 

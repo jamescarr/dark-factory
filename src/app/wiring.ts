@@ -2,7 +2,7 @@
 import type { Carries } from '../engine/item';
 import type { PartRow, PortRow } from '../engine/part';
 import type { LineReading } from '../engine/readings';
-import { CELL, MARGIN, PART, bodyGap, bodyGaps, type Point } from './geometry';
+import { CELL, PART, ROOM, bodyGap, bodyGaps, type Point } from './geometry';
 
 export interface PortRef {
   readonly part: number;
@@ -65,14 +65,7 @@ export function reachable(
   return out;
 }
 
-/**
- * The room a part that wires itself keeps from the part it wires to, in world pixels between the two bodies, side by
- * side or one above the other. Port names show on demand, so side by side it is the room of a line of items and its
- * count (`MARGIN.line`); stacked, the room of a wire that runs between the two rows.
- */
-export const ROOM = { side: MARGIN.line, stacked: 72 } as const;
-
-/** How far a part being placed reaches to wire itself, between the two bodies along each axis: the room, rounded up to the grid. */
+/** How far a part being placed reaches to wire itself, between the two bodies along each axis: the room every tile keeps (`ROOM`), rounded up to the grid. */
 export const REACH = { side: Math.ceil(ROOM.side / CELL) * CELL, stacked: Math.ceil(ROOM.stacked / CELL) * CELL } as const;
 
 /** How many cells either way of the spot pointed at a part may settle to find its room. */
@@ -143,8 +136,8 @@ export function hookup(
  * beside its neighbour (further off along the row than up or down, in tile sizes) keeps `ROOM.side` across, and one
  * pointed above or below keeps `ROOM.stacked`; only where no such spot is open does it take the room the other way.
  * Of spots as near, one in the same row comes first, then one to the right, then one below. `open` says whether a spot
- * may be taken: it is free, and the names there show. A part that wires to nothing, or already has its room, stays at
- * `at`, and so does one with no open spot within `SETTLE_CELLS`.
+ * may be taken: it keeps its room from every tile, and the names there show. A part that wires to nothing, or already has
+ * its room from the part it wires to, stays at `at`, and so does one with no open spot within `SETTLE_CELLS`.
  */
 export function settle(
   kind: string,

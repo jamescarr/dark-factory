@@ -3,10 +3,11 @@
  * their ports. A part is picked up from the rail and placed here, where the pointer or the keyboard
  * puts its ghost, and is selected, dragged, moved and removed here, and a wire is drawn from one
  * port to another, selected and removed, by pointer or keyboard; every change goes out through the
- * host, which owns the run. A part is never placed or moved over another, nor so near one that the two
- * touch: the ghost there shows an outline and the word taken or too close. A part that wires itself settles
- * with room from the part it wires to, and one placed at the edge of what the canvas shows lands far enough
- * in that its port names, its lines of items and the wires round it show. One picked up with the keyboard
+ * host, which owns the run. A part is never placed or moved over another, nor nearer one than the room a wire
+ * needs between them (`ROOM`), wired to it or not: the ghost there shows an outline and the word taken or too close. A
+ * part that wires itself settles with room from the part it wires to, on a spot that keeps its room from every tile,
+ * and one placed at the edge of what the canvas shows lands far enough in that its port names, its lines of items and the
+ * wires round it show. One picked up with the keyboard
  * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
  * the part; with Shift held it stays in hand for another. While a part is held a second finger makes the press a pinch, which pans
  * and zooms the board and places nothing. A click on a tile selects it; a drag moves it and
@@ -154,7 +155,7 @@ const FRAME_MARGIN = 16;
 /** How solid the ghost of a part in hand is drawn. */
 const GHOST_ALPHA = 0.55;
 
-/** The word a ghost carries where it may not be placed, by the reason: over a place another tile covers, or too near one. */
+/** The word a ghost carries where it may not be placed, by the reason: over a place another tile covers, or nearer one than the room a tile keeps. */
 const BLOCKED_WORDS: Readonly<Record<string, string>> = { [TAKEN]: 'taken', [CLOSE]: 'too close' };
 /** How long a conflict flashes on a tile, in milliseconds of the wall clock. */
 const FLASH_MS = 1200;
@@ -489,7 +490,7 @@ export class Board {
   /**
    * Place the part in hand where it would land (see `landing`). The part is let go, also when the run refuses it (the host
    * says why), unless `keep` asks for it to stay in hand for another and the run took it. Over a place another tile covers,
-   * or too near one, nothing is placed, the board says why, and the part stays in hand.
+   * or nearer one than the room a tile keeps, nothing is placed, the board says why, and the part stays in hand.
    */
   private drop(keep: boolean): 'nowhere' | 'blocked' | 'kept' | 'placed' {
     const carry = this.carry;
@@ -507,13 +508,13 @@ export class Board {
     return 'placed';
   }
 
-  /** Why a tile may not stand at `at`: another tile covers the place, or is nearer it than the gap a tile keeps; null when it may. `except` is a part being moved. */
+  /** Why a tile may not stand at `at`: another tile covers the place, or is nearer it than the room a tile keeps (see `crowding`); null when it may. `except` is a part being moved. */
   private blocked(at: Point, except?: number): string | null {
     if (covering(this.host.parts(), at, except) !== null) return TAKEN;
     return crowding(this.host.parts(), at, except) !== null ? CLOSE : null;
   }
 
-  /** Why a placed part may not move from `from` to `to`, as `blocked` says; a part already too near another may still move anywhere no tile covers. */
+  /** Why a placed part may not move from `from` to `to`, as `blocked` says; a part already nearer another than its room, as a layout may start it, may still move anywhere no tile covers. */
   private moveBlocked(id: number, from: Point, to: Point): string | null {
     const why = this.blocked(to, id);
     return why === CLOSE && crowding(this.host.parts(), from, id) !== null ? null : why;
@@ -541,7 +542,7 @@ export class Board {
   /**
    * Where the part in hand would land now, and the wire it would draw there, or null while it is nowhere. It is pulled in
    * from the edge of what the canvas shows until its port names, its lines of items and the wires round it show, and then
-   * settles with room from the part it wires to (see `settle`) on a spot that shows the same and keeps its gap from every
+   * settles with room from the part it wires to (see `settle`) on a spot that shows the same and keeps its room from every
    * tile. Where it may not stand it draws no wire.
    */
   private landing(): Landing | null {
