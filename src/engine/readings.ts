@@ -5,6 +5,7 @@
  */
 import type { Act } from './act';
 import { gauge } from './budget';
+import { contextOf } from './codebase';
 import { spent } from './error-budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { load } from './factory';
@@ -12,6 +13,7 @@ import { halted } from './gateway';
 import { retired } from './versions';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
+import { knowledgeContext } from './knowledge';
 import { asking } from './questions';
 import { backlog } from './request';
 import type { ActArgs } from './input';
@@ -154,6 +156,24 @@ export function instrumentReadings(world: World): InstrumentReading[] {
     out.push({ part: id, kind: row.kind, groups: row.reports, lag: row.lag, noise: row.noise, monthly: row.rent + row.perGate * gates, perUser: row.perUser, readings: said });
   }
   return out;
+}
+
+/**
+ * What a sensor says of one number now, as `seenReadings` would show it: the newest sample at least the
+ * group's lag old, off by up to its noise. Null for a number no sensor reports, or one no sample is old
+ * enough for yet. A world with no `sensors` system says the truth where a sensor reports it.
+ */
+export function seenValue(world: World, key: string): number | null {
+  const group = sightOf(key);
+  if (group === 'always' || group === 'never') return null;
+  const how = sensing(world).get(group);
+  if (!how) return null;
+  const state = sensorState(world);
+  if (!state) {
+    const truth = readings(world).find(r => r.key === key)?.value;
+    return typeof truth === 'number' ? truth : null;
+  }
+  return sensed(world, state.samples.get(group), key, how.lag, how.noise)?.value ?? null;
 }
 
 /**
@@ -414,6 +434,45 @@ export function partTankReading(world: World, id: number): TankReading | null {
   return size === undefined ? null : { level: world.tanks.parts.get(id) ?? 0, size };
 }
 
+/** How full a worker's context is: what a run on it carries of the codebase, and the ceiling of its model, in the units of `codebase.ts`. */
+export interface ContextReading {
+  readonly context: number;
+  readonly ceiling: number;
+}
+
+/**
+ * What a placed part with a model carries of the codebase against its model's ceiling, as the codebase
+ * size a sensor says gives it (with what a knowledge base adds). Null when no such part is placed, its
+ * row has no model, or no sensor reports the codebase size: the gauge shows only what a sensor sees.
+ */
+export function contextReading(world: World, id: number): ContextReading | null {
+  const row = world.stations.get(id)?.row;
+  if (!row?.model) return null;
+  const size = seenValue(world, 'codebase size');
+  return size === null ? null : { context: contextOf(size) + knowledgeContext(world, row), ceiling: row.model.context };
+}
+
+/** A conflict a gate caught: the change, the part that caught it and the minute. */
+export interface CaughtConflict {
+  readonly item: number;
+  readonly part: number;
+  readonly t: number;
+}
+
+/** Every conflict a gate caught from minute `since` on, oldest first. */
+export function conflictReadings(world: World, since: number): CaughtConflict[] {
+  const events = world.log.events;
+  const out: CaughtConflict[] = [];
+  for (let i = events.length - 1; i >= 0 && events[i]!.t >= since; i--) {
+    const { data, t } = events[i]!;
+    switch (events[i]!.kind) {
+      case 'item':
+        if (data.op === 'caught' && data.conflict === true) out.push({ item: data.id as number, part: data.part as number, t });
+    }
+  }
+  return out.reverse();
+}
+
 /**
  * An item's tank, against what the parts that filled it poured in: the `tank` setting of each part
  * that has one, `TANKS.item` for each that drew from the root. Null until a part has filled it, and
@@ -597,6 +656,8 @@ export interface WaitingReading {
   readonly port: string;
   readonly state: string;
   readonly gate: number;
+  /** True for a failed change whose gate caught it as a conflict between changes; such a change is listed apart. */
+  readonly conflict: boolean;
   /** Oldest first. */
   readonly ids: readonly number[];
 }
@@ -615,10 +676,11 @@ function rows(world: World, ids: readonly number[], place: 'desk' | 'held', part
     if (!item) continue;
     const state = item.type === 'change' ? changeState(world, id, item) : '';
     const gate = state === 'failed' && item.type === 'change' ? (item.report?.gates?.[0] ?? 0) : 0;
-    let row = out.find(r => r.reading.what === item.type && r.reading.state === state && r.reading.gate === gate);
+    const conflict = state === 'failed' && item.type === 'change' && item.conflict === true && item.report?.fields.includes('correctness') === true && (item.report.gates?.length ?? 0) > 0;
+    let row = out.find(r => r.reading.what === item.type && r.reading.state === state && r.reading.gate === gate && r.reading.conflict === conflict);
     if (!row) {
       const list: number[] = [];
-      row = { reading: { what: item.type, arg: 'item', place, part, port, state, gate, ids: list }, ids: list };
+      row = { reading: { what: item.type, arg: 'item', place, part, port, state, gate, conflict, ids: list }, ids: list };
       out.push(row);
     }
     row.ids.push(id);
@@ -640,11 +702,11 @@ export function waitingReadings(world: World): WaitingReading[] {
   }
   for (const what of ['ticket', 'request'] as const) {
     const ids = asking(world).filter(id => world.items.get(id)?.type === what);
-    if (ids.length > 0) out.push({ what, arg: 'item', place: 'asked', part: 0, port: '', state: 'asked', gate: 0, ids });
+    if (ids.length > 0) out.push({ what, arg: 'item', place: 'asked', part: 0, port: '', state: 'asked', gate: 0, conflict: false, ids });
   }
   for (let stage = 1; stage < STAGES.length; stage++) {
     const ids = [...world.production.incidents.values()].filter(i => i.stage === stage && i.responder === null).map(i => i.id);
-    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, gate: 0, ids });
+    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, gate: 0, conflict: false, ids });
   }
   return out;
 }

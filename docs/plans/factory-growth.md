@@ -64,7 +64,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the tickets and changes of one plan share a mark; hover or focus on one lights its siblings; a `join` shows how many pieces have arrived ("3 of 5"); a plan that has gone stale is marked amber with the word stale.
   *Done when:* on `?layout=planned` a player can follow one plan from the planner to the join without opening a panel.
   *Proof:* PR body shows a plan's pieces on the floor and a join mid-count.
-- [ ] **US — Stocks on the floor** (after: 3, 15, 16, 18, 19)
+- [x] **US — Stocks on the floor** (after: 3, 15, 16, 18, 19)
   *Change:* the Readings tab shows codebase size, debt and knowledge freshness as gauges, each only while a sensor reports it. A worker tile shows how full its context is against its ceiling. A conflict flashes once on the `merge` tile and is listed in the queue when it bounces work to the player.
   *Done when:* on `?layout=loop` run to day 180 a player with `metrics` placed sees the codebase gauge higher than on day 30, and without `metrics` sees no gauge.
   *Proof:* PR body shows the gauges on day 30 and day 180, and the tab with no sensor placed.
