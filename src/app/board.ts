@@ -229,6 +229,7 @@ export class Board {
   private framed = false;
   /** The wall-clock time each part's flash ends, by part id: a gate caught a conflict there. */
   private readonly flashes = new Map<number, number>();
+  private flashEnd: ReturnType<typeof setTimeout> | undefined;
   /** A touch that began on an item, or none: lifted without moving, it picks the item. */
   private touch: { pointer: number; at: Point; item: number | null } | null = null;
   private carry: Carry | null = null;
@@ -332,7 +333,8 @@ export class Board {
     for (const { part } of caught) this.flashes.set(part, until);
     this.schedule();
     // The flash ends without anything else drawing: draw once more when it is over.
-    setTimeout(() => this.schedule(), FLASH_MS + 20);
+    clearTimeout(this.flashEnd);
+    this.flashEnd = setTimeout(() => this.schedule(), FLASH_MS + 20);
   }
 
   /** The clock started, stopped or changed speed, or the motion setting changed. */

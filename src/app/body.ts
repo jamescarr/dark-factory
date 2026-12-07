@@ -129,7 +129,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
     drawContextGauge(ctx, x + TEXT_X + 46, y + 13, marks.context, theme, k);
   }
   if (marks.conflict) {
-    const gap = 3;
+    const gap = 7;
     ctx.strokeStyle = theme.red;
     ctx.lineWidth = 2 / k;
     ctx.strokeRect(x - gap, y - gap, PART.w + 2 * gap, PART.h + 2 * gap);
