@@ -4,7 +4,8 @@
  * puts its ghost, and is selected, dragged, moved and removed here, and a wire is drawn from one
  * port to another, selected and removed, by pointer or keyboard; every change goes out through the
  * host, which owns the run. A part is never placed or moved over another, nor nearer one than the room a wire
- * needs between them (`ROOM`), wired to it or not: the ghost there shows an outline and the word taken or too close. A
+ * needs between them (`ROOM`), wired to it or not: the ghost there shows an outline and the word taken or too close, or
+ * no room where the edge of what the canvas shows pulls it in from a spot with room to one without. A
  * part that wires itself settles with room from the part it wires to, on a spot that keeps its room from every tile,
  * and one placed at the edge of what the canvas shows lands far enough in that its port names, its lines of items and the
  * wires round it show; one dragged toward that edge stops where they still show. One picked up with the keyboard
@@ -41,6 +42,7 @@ import {
   roomRect,
   route,
   snap,
+  squeezed,
   toWorld,
   zoomAt,
   type Inset,
@@ -54,7 +56,7 @@ import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Label, type Spot } from './items';
 import { piecesOf, planBars, planOf } from './plans';
-import { CLOSE, SAME_WAY, TAKEN, ZOOM } from './refusal';
+import { CLOSE, EDGE, SAME_WAY, TAKEN, ZOOM } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
 import { fullWires, hookup, reachable, settle, startSpot, type Hookup, type PortRef, type WireInfo } from './wiring';
 
@@ -156,8 +158,8 @@ const FRAME_MARGIN = 16;
 /** How solid the ghost of a part in hand is drawn. */
 const GHOST_ALPHA = 0.55;
 
-/** The word a ghost carries where it may not be placed, by the reason: over a place another tile covers, or nearer one than the room a tile keeps. */
-const BLOCKED_WORDS: Readonly<Record<string, string>> = { [TAKEN]: 'taken', [CLOSE]: 'too close' };
+/** The word a ghost carries where it may not be placed, by the reason: over a place another tile covers, nearer one than the room a tile keeps, or pulled in there by the edge. */
+const BLOCKED_WORDS: Readonly<Record<string, string>> = { [TAKEN]: 'taken', [CLOSE]: 'too close', [EDGE]: 'no room' };
 /** How long a conflict flashes on a tile, in milliseconds of the wall clock. */
 const FLASH_MS = 1200;
 const NO_STATES: ReadonlyMap<string, PortState> = new Map();
@@ -550,7 +552,7 @@ export class Board {
    * Where the part in hand would land now, and the wire it would draw there, or null while it is nowhere. It is pulled in
    * from the edge of what the canvas shows until its port names, its lines of items and the wires round it show, and then
    * settles with room from the part it wires to (see `settle`) on a spot that shows the same and keeps its room from every
-   * tile. Where it may not stand it draws no wire.
+   * tile. Where it may not stand it draws no wire; where only the pull from the edge put it there (see `squeezed`), that is the reason.
    */
   private landing(): Landing | null {
     const carry = this.carry;
@@ -563,7 +565,8 @@ export class Board {
     const rowOf = (kind: string) => this.host.row(kind);
     const pointed = inward(carry.at, room, this.view, this.width, this.height, cover);
     const at = settle(carry.kind, pointed, parts, rowOf, wires, spot => this.shows(spot, room, cover) && crowding(parts, spot) === null);
-    const blocked = this.blocked(at);
+    const why = this.blocked(at);
+    const blocked = why !== null && squeezed(parts, carry.at, at) ? EDGE : why;
     return { at, blocked, link: blocked === null ? hookup(carry.kind, at, parts, rowOf, wires) : null };
   }
 

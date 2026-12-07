@@ -39,7 +39,7 @@
  * the card. A ghost near a part it has exactly one pair of free work ports with shows that
  * wire, settled with room from that part and from every other tile, and placing it draws the wire too. Placing never moves the
  * view, and never puts a tile over another or nearer one than the room a wire needs, wired or not: there the ghost is
- * an outline with the word taken or too close, and a click there places nothing and keeps the part held. A part
+ * an outline with the word taken or too close (no room where the edge of the board pulled it in there), and a click there places nothing and keeps the part held. A part
  * the run refuses goes back, and the board says why. A click on a tile selects it and a drag moves it without
  * selecting it, stopping at the edge of the board where the part's port names, its lines of items and its wires still show.
  * Selecting a part never moves the view either: beside the board its panel opens at the foot of

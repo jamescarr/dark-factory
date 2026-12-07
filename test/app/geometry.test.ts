@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, dragStop, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, roomRect, snap, type Inset, type Point, type View } from '../../src/app/geometry';
+import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, dragStop, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, roomRect, snap, squeezed, type Inset, type Point, type Room, type View } from '../../src/app/geometry';
 import { passPorts, type PortRow } from '../../src/engine/part';
 import { onGrid } from '../../src/app/setting';
 import { RULES } from '../../src/engine/catalog';
@@ -195,6 +195,42 @@ describe('a part placed at the edge of what the canvas shows', () => {
     const landed = inward({ x: -100, y: 0 }, room, view, 800, 600, { ...NO_COVER, left: 120 });
     for (const [left] of ends(landed)) expect(left!).toBeGreaterThanOrEqual(view.x + 120);
     expect(inward({ x: 200, y: 100 }, room, view, 800, 600, NO_COVER)).toEqual({ x: 200, y: 100 });
+  });
+});
+
+describe('a part the edge pulls in beside another tile', () => {
+  // The home view of a 898 by 844 canvas, and a part whose longest output name reaches 150 px past its body.
+  const view: View = { x: -449, y: -422, k: 1 };
+  const room: Room = { left: 0, right: 150, top: MARGIN.lane, bottom: MARGIN.lane };
+  const land = (at: Point) => inward(at, room, view, 898, 844, NO_COVER);
+  const tile = { id: 1, x: -PART.w / 2, y: -288 };
+
+  test('pointed with the room beside a tile and pulled in nearer it, the edge put it there', () => {
+    for (const pointed of [{ x: tile.x + PART.w + ROOM.side, y: tile.y }, { x: tile.x + 2 * PART.w + 2 * ROOM.side, y: tile.y }]) {
+      const landed = land(pointed);
+      expect(crowding([tile], pointed)).toBeNull();
+      expect(crowding([tile], landed)).toBe(1);
+      expect(squeezed([tile], pointed, landed)).toBe(true);
+    }
+  });
+
+  test('pointed too close already, or where the room shows, the aim put it there', () => {
+    const close = { x: tile.x + PART.w + ROOM.side - 2 * CELL, y: tile.y };
+    expect(land(close)).not.toEqual(close);
+    expect(squeezed([tile], close, land(close))).toBe(false);
+    const left = { ...tile, x: tile.x - PART.w - ROOM.side };
+    const near = { x: left.x + PART.w + 2 * CELL, y: tile.y };
+    expect(land(near)).toEqual(near);
+    expect(crowding([left], near)).toBe(1);
+    expect(squeezed([left], near, land(near))).toBe(false);
+  });
+
+  test('pulled in onto a spot that keeps its room, nothing is in the way', () => {
+    const far = { ...tile, x: -432 };
+    const pointed = { x: tile.x + PART.w + ROOM.side, y: tile.y };
+    const landed = land(pointed);
+    expect(landed).not.toEqual(pointed);
+    expect(squeezed([far], pointed, landed)).toBe(false);
   });
 });
 
