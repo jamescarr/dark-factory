@@ -8,7 +8,8 @@
  * with room from the part it wires to, and one placed at the edge of what the canvas shows lands far enough
  * in that its port names, its lines of items and the wires round it show. One picked up with the keyboard
  * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
- * the part; with Shift held it stays in hand for another. A click on a tile selects it; a drag moves it and
+ * the part; with Shift held it stays in hand for another. While a part is held a second finger makes the press a pinch, which pans
+ * and zooms the board and places nothing. A click on a tile selects it; a drag moves it and
  * selects nothing. Selecting never moves the view. Wires never cross a tile, and port names and counts are written
  * last, on plates, so no wire or item covers one. Bodies come from one routine and know no part's
  * kind. It redraws only when something it shows changes.
@@ -791,13 +792,14 @@ export class Board {
     if (e.button !== 0) return;
     const carry = this.carry;
     if (carry) {
-      // With a part in hand a press places it, so the board does not select, drag or pan.
+      // With a part in hand the first press places it where it lifts, so the board does not select or drag. A second
+      // pointer makes it a pinch, which pans and zooms as it does with none held, and places nothing.
       if (carry.drag !== null) return;
-      carry.press = carry.press === null ? e.pointerId : null;
-      if (carry.press !== null) {
-        this.canvas.setPointerCapture(e.pointerId);
-        this.carryTo(e);
-      }
+      this.canvas.setPointerCapture(e.pointerId);
+      const first = this.pointers.size === 0;
+      this.pointers.set(e.pointerId, this.screen(e));
+      carry.press = first ? e.pointerId : null;
+      if (first) this.carryTo(e);
       return;
     }
     this.canvas.setPointerCapture(e.pointerId);
@@ -840,8 +842,18 @@ export class Board {
   private move(e: PointerEvent): void {
     const before = this.pointers.get(e.pointerId);
     const now = this.screen(e);
-    if (this.carry) {
-      if (this.carry.drag === null) this.carryTo(e);
+    const carry = this.carry;
+    if (carry) {
+      if (carry.drag !== null) return;
+      // A pointer pressed beside the one that places is a pinch: it pans and zooms, and the ghost keeps its place on the board.
+      if (before && carry.press !== e.pointerId) {
+        const others = [...this.pointers].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
+        this.pointers.set(e.pointerId, now);
+        this.panZoom(before, now, others);
+        return;
+      }
+      if (before) this.pointers.set(e.pointerId, now);
+      this.carryTo(e);
       return;
     }
     if (!before) {
@@ -882,12 +894,16 @@ export class Board {
       this.schedule();
       return;
     }
+    this.panZoom(before, now, others);
+  }
+
+  /** A pressed pointer moved from `before` to `now` while `others` are down: alone it pans, with one other it pans by the midpoint's move and zooms by the change in their distance. */
+  private panZoom(before: Point, now: Point, others: readonly Point[]): void {
     const other = others[0];
     if (!other || others.length > 1) {
       if (!other) this.setView(panBy(this.view, now.x - before.x, now.y - before.y));
       return;
     }
-    // Two pointers: pan by the midpoint's move, zoom by the change in their distance.
     const oldMid = { x: (before.x + other.x) / 2, y: (before.y + other.y) / 2 };
     const mid = { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 };
     const oldDist = Math.hypot(before.x - other.x, before.y - other.y);
