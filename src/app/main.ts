@@ -57,6 +57,7 @@ import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
 import { BACKLOG_KEPT, sourceIcon } from './backlog';
 import { Board, type Grip, type Pointed, type Selection } from './board';
+import { describeClock } from './clock';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
 import { FundControl } from './fund';
@@ -92,7 +93,7 @@ function $<T extends HTMLElement>(id: string): T {
 const canvas = $<HTMLCanvasElement>('board');
 const pauseButton = $<HTMLButtonElement>('pause');
 const speedButtons = SPEEDS.map(s => $<HTMLButtonElement>(`speed-${s}`));
-const pausedLabel = $('clock-state');
+const clockLabel = $('clock-state');
 const notice = $('notice');
 const hint = $('hint');
 const refusalNote = $('refusal');
@@ -603,13 +604,19 @@ function syncPace(): void {
 }
 reducedMotion.addEventListener('change', syncPace);
 
+/** The clock control says what the clock is doing (waiting for the first move, running at its speed, or paused) and offers the verb that changes it. */
+function syncClock(): void {
+  const note = describeClock(waiting ? 'waiting' : ticker.paused ? 'paused' : 'running', ticker.speed);
+  pauseButton.textContent = note.verb;
+  clockLabel.textContent = note.state;
+  clockLabel.className = note.tone;
+}
+
 function setPaused(paused: boolean): void {
   waiting = false;
   ticker.paused = paused;
   syncPace();
-  pauseButton.textContent = paused ? 'Resume' : 'Pause';
-  pausedLabel.textContent = 'Paused';
-  pausedLabel.hidden = !paused;
+  syncClock();
   saveClock({ speed: ticker.speed, paused });
   persist();
 }
@@ -618,14 +625,13 @@ function setPaused(paused: boolean): void {
 function wait(): void {
   ticker.paused = true;
   syncPace();
-  pauseButton.textContent = 'Play';
-  pausedLabel.textContent = 'Waiting for your first move';
-  pausedLabel.hidden = false;
+  syncClock();
 }
 
 function setSpeed(speed: Speed): void {
   ticker.speed = speed;
   speedButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === speed)));
+  syncClock();
   saveClock({ speed, paused: waiting ? false : ticker.paused });
 }
 

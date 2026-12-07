@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
-import type { WaitingReading } from '../../src/engine/readings';
-import { describeHand, describeOffer, describeWaiting, refused, verb, verbOrder } from '../../src/app/queue';
+import { offerReadings, waitingReadings, type WaitingReading } from '../../src/engine/readings';
+import { describeHand, describeOffer, describeWaiting, needChoices, refused, verb, verbOrder, withNeed } from '../../src/app/queue';
+import { NEEDS } from '../../src/engine/market';
+import { Run } from '../../src/engine/run';
+import { openRun } from '../open';
 
 const name = (part: number) => `worker mid ${part}`;
 const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', gate: 0, conflict: false, ids: [4], ...over });
@@ -60,5 +63,32 @@ describe('the words of the queue', () => {
     expect(describeHand([{ id: 1, act: 'prompt', left: 1 }, ...queued])).toEqual({ now: 'Prompt, 1 min left', next: 'Merge, Read result, Write ticket, +2' });
     // Issued since the last minute: not started yet, and named in hand all the same.
     expect(describeHand(queued.slice(0, 2))).toEqual({ now: 'Merge, not started', next: 'Read result' });
+  });
+});
+
+describe('the Need list', () => {
+  test('offers no need and each need as a plain number, and nothing else', () => {
+    expect(needChoices()).toEqual([{ value: '', label: 'no need' }, ...Array.from({ length: NEEDS }, (_, i) => ({ value: String(i), label: String(i + 1) }))]);
+  });
+
+  test('a new idea and a new ticket take the chosen need, and the ticket the run makes answers it', () => {
+    const run = openRun(new Run(RULES, 1));
+    const offer = (act: string) => offerReadings(run.world, waitingReadings(run.world), null).find(o => o.act === act)!;
+    expect(withNeed(offer('add idea'), 1).args).toEqual({ need: 1 });
+    const ticket = withNeed(offer('write ticket'), 2);
+    expect(describeOffer(ticket, [], name)).toBe('Write ticket: need 3, 30 min');
+    expect(run.submit({ type: 'act', act: ticket.act, args: ticket.args })).toBe(true);
+    while (run.world.hand.current !== null || run.world.hand.queue.length > 0) run.step();
+    const written = [...run.world.items.values()].find(item => item.type === 'ticket');
+    expect(written?.type === 'ticket' && written.need).toBe(2);
+  });
+
+  test('no need, another act, or an offer on something that waits is left as the engine made it', () => {
+    const bare = { act: 'write ticket', args: {}, minutes: 30 };
+    expect(withNeed(bare, null)).toBe(bare);
+    const fromRequest = { act: 'write ticket', args: { item: 7 }, minutes: 30 };
+    expect(withNeed(fromRequest, 4)).toBe(fromRequest);
+    const prompt = { act: 'prompt', args: { part: 1 }, minutes: 20 };
+    expect(withNeed(prompt, 4)).toBe(prompt);
   });
 });

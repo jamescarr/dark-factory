@@ -41,7 +41,7 @@ describe('the words of an incident', () => {
 
   test('what is known is the outside event, the release or nothing, and never more', () => {
     expect(describeIncident(incident({ event: 'expired certificate', inForce: true }), name).known).toBe('Expired certificate, in force');
-    expect(describeIncident(incident({ event: 'cost spike', inForce: false }), name).known).toBe('Cost spike, over');
+    expect(describeIncident(incident({ event: 'cost spike', inForce: false }), name).known).toBe('Cost spike has ended; the incident is still open');
     expect(describeIncident(incident({ release: 7, changes: 4 }), name).known).toBe('Release 7, 4 changes');
     expect(describeIncident(incident({ release: 7, changes: 1 }), name).known).toBe('Release 7, 1 change');
     expect(describeIncident(incident({}), name).known).toBe('Cause not known');

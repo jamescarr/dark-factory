@@ -39,7 +39,9 @@ function minutes(value: number): string {
 export function describeIncident(incident: IncidentReading, nameOf: (part: number) => string, why: string | null = null): IncidentNote {
   const known =
     incident.event !== ''
-      ? `${sentence(incident.event)}, ${incident.inForce ? 'in force' : 'over'}`
+      ? incident.inForce
+        ? `${sentence(incident.event)}, in force`
+        : `${sentence(incident.event)} has ended; the incident is still open`
       : incident.release > 0
         ? `Release ${incident.release}, ${incident.changes} ${incident.changes === 1 ? 'change' : 'changes'}`
         : 'Cause not known';

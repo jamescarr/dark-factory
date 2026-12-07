@@ -3,6 +3,7 @@
  * act would do now. Pure: readings in, strings out. It names no part kind; the verbs come from the
  * act names the engine registers, and Prompt is put first.
  */
+import { NEEDS } from '../engine/market';
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
 import { sentence, text } from './format';
 import { failedBy, gaveUp } from './items';
@@ -60,6 +61,7 @@ export function describeOffer(offer: OfferReading, waiting: readonly WaitingRead
     if (typeof id === 'number' && row.ids.includes(id)) parts.push(`${row.what} ${id}`);
   }
   if (typeof args.part === 'number') parts.push(typeof args.port === 'string' ? `${nameOf(args.part)} ${args.port}` : nameOf(args.part));
+  if (typeof args.need === 'number') parts.push(`need ${needLabel(args.need)}`);
   parts.push(`${text(offer.minutes)} min`);
   return `${sentence(offer.act)}: ${parts.join(', ')}`;
 }
@@ -84,4 +86,23 @@ export function describeHand(acts: readonly ActReading[]): { now: string; next: 
 /** What a panel says, beside its verbs, the moment one of them was taken. */
 export function queuedNote(act: string): string {
   return `${sentence(act)} queued.`;
+}
+
+/** The acts that, on nothing that waits, take the need the player names: a new idea and a new ticket. */
+const NEED_ACTS: Readonly<Record<string, true>> = { 'add idea': true, 'write ticket': true };
+
+/** A need as the player sees it: a plain number from 1. */
+function needLabel(need: number): string {
+  return String(need + 1);
+}
+
+/** The choices of the Need list: no need, then each need as a plain number. Nothing in it says which need earns anything. */
+export function needChoices(): { readonly value: string; readonly label: string }[] {
+  return [{ value: '', label: 'no need' }, ...Array.from({ length: NEEDS }, (_, need) => ({ value: String(need), label: needLabel(need) }))];
+}
+
+/** `offer` with the need the player chose, when its act takes one and it works on nothing that waits; otherwise `offer` as it is. */
+export function withNeed(offer: OfferReading, need: number | null): OfferReading {
+  if (need === null || !NEED_ACTS[offer.act] || offer.args.item !== undefined) return offer;
+  return { ...offer, args: { ...offer.args, need } };
 }
