@@ -63,7 +63,7 @@ describe('the registry', () => {
   });
 
   test('the three worker tiers have their own icons, told apart by their pips', () => {
-    const tiers = PARTS.filter(row => row.role === 'worker' && row.refines === null && !row.plans && !row.gardens).map(row => iconFor(row));
+    const tiers = PARTS.filter(row => row.role === 'worker' && row.refines === null && !row.plans && !row.gardens && row.answers === null).map(row => iconFor(row));
     expect(tiers.length).toBe(3);
     expect(new Set(tiers.map(icon => icon.d)).size).toBe(3);
     for (const icon of tiers) expect(icon).not.toBe(ROLE_ICONS.worker);
