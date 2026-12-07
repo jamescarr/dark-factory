@@ -113,6 +113,14 @@ export function crowding(parts: Iterable<{ id: number; x: number; y: number }>, 
   return null;
 }
 
+/**
+ * True when a part pointed at `pointed` keeps its room from every part there, and the edge of what the canvas shows pulled it in
+ * to `landed` (see `inward`), over or nearer a part than that room: the edge, not the player's aim, put it too close.
+ */
+export function squeezed(parts: readonly { id: number; x: number; y: number }[], pointed: Point, landed: Point): boolean {
+  return (pointed.x !== landed.x || pointed.y !== landed.y) && crowding(parts, landed) !== null && crowding(parts, pointed) === null;
+}
+
 /** The distance between two parts' bodies at `a` and `b`, in world pixels: zero when they touch or overlap. */
 export function bodyGap(a: Point, b: Point): number {
   const gap = bodyGaps(a, b);
