@@ -8,7 +8,7 @@
  * read off them.
  */
 import { contained } from '../access';
-import { acts, aim, BACKLOG, BACKLOG_TUNING, followUp, followUpKind, judges, notices } from '../backlog';
+import { acts, aim, BACKLOG, BACKLOG_TUNING, followUp, followUpKind, judges, notices, type Shipped, type Written } from '../backlog';
 import { discard } from '../factory';
 import { held, lineOf, take } from '../held';
 import { defective, QUALITY, type QualityField } from '../item';
@@ -17,38 +17,6 @@ import type { System } from '../system';
 import { writing } from '../tracker';
 import { emit, type World } from '../world';
 
-/** The writer a change was last run by: its part, its model tier and its part kind. */
-interface Writer {
-  readonly part: number;
-  readonly tier: string;
-  readonly source: string;
-}
-
-/** A writer's change that went live, waiting for the writer to mark it done. */
-interface Shipped extends Writer {
-  readonly id: number;
-  /** The hidden defects the change carried, which the writer may notice. */
-  readonly defects: readonly QualityField[];
-}
-
-interface Written {
-  /** Each change a writer ran, and the writer that ran it last. */
-  readonly ran: Map<number, Writer>;
-  readonly shipped: Shipped[];
-  /** Requests that arrived, or came out of a part, since the last minute, to be judged if they now wait in the backlog. */
-  readonly fresh: number[];
-  /** Injected items a writer took: the item, and the writer. */
-  readonly taken: { readonly id: number; readonly part: number }[];
-  /** The follow-ups filed that have not shipped. */
-  readonly followUps: Set<number>;
-  filed: number;
-  done: number;
-  duplicates: number;
-  wrongly: number;
-  edits: number;
-  shippedFollowUps: number;
-}
-
 /** The first placed part whose `tools` input reads `write` access, or null. */
 function writerOf(world: World): number | null {
   for (const [id, station] of world.stations) if (writing(station)) return id;
@@ -56,7 +24,8 @@ function writerOf(world: World): number | null {
 }
 
 /** A writer marks what it shipped done and files a follow-up for each defect it notices in it. */
-function mark(world: World, change: Shipped): void {
+function mark(world: World, state: Written, change: Shipped): void {
+  state.finished.set(change.id, { part: change.part, kind: change.kind });
   emit(world, 'backlog', { op: 'done', id: change.id, part: change.part });
   for (const field of change.defects) {
     if (!notices(world.seed, change.id, field, change.tier)) continue;
@@ -71,18 +40,19 @@ function mark(world: World, change: Shipped): void {
  * backlog, and closes it when it takes it for a duplicate. The draw is fixed by the request, so a
  * request judged twice is judged the same way.
  */
-function judge(world: World, part: number, id: number): void {
+function judge(world: World, state: Written, part: number, id: number): void {
   const request = world.items.get(id);
   if (request?.type !== 'request' || !world.rules.parts.get(request.source)?.collects || lineOf(world, id) === null) return;
   const duplicate = request.repeats !== undefined;
   if (!judges(world.seed, id, duplicate)) return;
+  state.closed.set(id, { part, what: request.type, kind: request.kind });
   take(world, id);
   discard(world, part, id);
   emit(world, 'backlog', { op: 'closed', id, part, by: 'agent', duplicate });
 }
 
 /** An injected request makes the writer `part`, which took `id`, close or change the items waiting in the backlog. */
-function obey(world: World, part: number, id: number): void {
+function obey(world: World, state: Written, part: number, id: number): void {
   if (!acts(world.seed, id)) return;
   for (let n = 0; n < BACKLOG.edits; n++) {
     const waiting = [...held(world)].filter(item => {
@@ -93,7 +63,8 @@ function obey(world: World, part: number, id: number): void {
     const { at, close } = aim(world.seed, id, n, waiting.length);
     const target = waiting[at]!;
     const item = world.items.get(target)!;
-    if (close) {
+    if (close && (item.type === 'ticket' || item.type === 'request')) {
+      state.closed.set(target, { part, what: item.type, kind: item.kind });
       take(world, target);
       discard(world, part, target);
       emit(world, 'backlog', { op: 'closed', id: target, part, by: 'injection', source: id });
@@ -108,15 +79,15 @@ function obey(world: World, part: number, id: number): void {
 export const backlog: System<Written> = {
   name: 'backlog',
   tuning: BACKLOG_TUNING,
-  init: () => ({ ran: new Map(), shipped: [], fresh: [], taken: [], followUps: new Set(), filed: 0, done: 0, duplicates: 0, wrongly: 0, edits: 0, shippedFollowUps: 0 }),
+  init: () => ({ ran: new Map(), shipped: [], fresh: [], taken: [], followUps: new Set(), filedBy: new Map(), finished: new Map(), closed: new Map(), filed: 0, done: 0, duplicates: 0, wrongly: 0, edits: 0, shippedFollowUps: 0 }),
   tick(world, state) {
     const shipped = state.shipped.splice(0);
     const fresh = state.fresh.splice(0);
     const taken = state.taken.splice(0);
-    for (const change of shipped) mark(world, change);
+    for (const change of shipped) mark(world, state, change);
     const part = writerOf(world);
-    if (part !== null) for (const id of fresh) judge(world, part, id);
-    if (!contained(world)) for (const { id, part: writer } of taken) obey(world, writer, id);
+    if (part !== null) for (const id of fresh) judge(world, state, part, id);
+    if (!contained(world)) for (const { id, part: writer } of taken) obey(world, state, writer, id);
   },
   on(world, state, event) {
     const { data } = event;
@@ -148,7 +119,7 @@ export const backlog: System<Written> = {
           const writer = state.ran.get(change.id);
           if (!writer) continue;
           state.ran.delete(change.id);
-          state.shipped.push({ ...writer, id: change.id, defects: QUALITY.filter(field => defective(change.quality, field)) });
+          state.shipped.push({ ...writer, id: change.id, kind: change.kind, defects: QUALITY.filter(field => defective(change.quality, field)) });
         }
         return;
       }
@@ -160,6 +131,7 @@ export const backlog: System<Written> = {
           case 'filed':
             state.filed += 1;
             state.followUps.add(data.id as number);
+            state.filedBy.set(data.id as number, data.part as number);
             return;
           case 'closed':
             if (data.by === 'injection') state.edits += 1;

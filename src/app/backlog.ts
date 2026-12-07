@@ -4,14 +4,14 @@
  * in, strings out. It names no part kind; a request's source is whatever the engine says it is.
  * Nothing here reads a hidden field, because the readings it takes carry none.
  */
-import type { BacklogReading, BuiltRequest, OfferReading, WaitingReading } from '../engine/readings';
-import { text } from './format';
+import type { BacklogReading, BuiltRequest, OfferReading, QuestionReading, StatusReading, ToolsReading, WaitingReading } from '../engine/readings';
+import { sentence, text } from './format';
 
 /** The acts that work on a request, in the order of their buttons. An act the run does not have is left out. */
 export const BACKLOG_VERBS: readonly string[] = ['write ticket', 'refine', 'drop request'];
 
 /** Placeholder until the balance bullet: how many waiting requests the tab lists, and how many shipped ones. */
-export const BACKLOG_KEPT = { waiting: 40, shipped: 20 } as const;
+export const BACKLOG_KEPT = { waiting: 40, shipped: 20, questions: 12, items: 30 } as const;
 
 /** What the engine calls the source of a request the player filed themselves. */
 export const OWN_IDEA = 'hand';
@@ -42,12 +42,74 @@ export interface RequestNote {
   readonly detail: string;
 }
 
-export function describeRequest(request: BacklogReading): RequestNote {
+/** What a part is called on screen. */
+export type Namer = (part: number) => string;
+
+/** `, filed by worker mid 3` for an item an agent filed, else nothing. `filedBy` is 0 for an item nobody filed. */
+function filing(filedBy: number, name: Namer): string {
+  return filedBy > 0 ? `, filed by ${name(filedBy)}` : '';
+}
+
+export function describeRequest(request: BacklogReading, filedBy = 0, name: Namer = () => ''): RequestNote {
   return {
     id: request.id,
     title: `Request ${request.id}, ${request.kind}`,
-    detail: `${from(request.source)}, wanted ${percent(request.wanted)}, ${waited(request.waited).toLowerCase()}`,
+    detail: `${from(request.source)}, wanted ${percent(request.wanted)}, ${waited(request.waited).toLowerCase()}${filing(filedBy, name)}`,
   };
+}
+
+/** The status word of an item of the backlog, and the worker it is about. */
+function standing(status: StatusReading, name: Namer): string {
+  const by = name(status.part);
+  switch (status.status) {
+    case 'ready':
+      return 'Ready';
+    case 'taken':
+      return `Taken by ${by}`;
+    case 'asked':
+      return `Waiting on an answer, asked by ${by}`;
+    case 'done':
+      return `Done, marked by ${by}`;
+    case 'closed':
+      return `Closed by ${by}`;
+  }
+}
+
+/** One item of the backlog that is not a ready request: its number and kind, and where it stands. */
+export function describeStatus(status: StatusReading, name: Namer): RequestNote {
+  return {
+    id: status.id,
+    title: `${sentence(status.what)} ${status.id}, ${status.kind}`,
+    detail: `${standing(status, name)}${filing(status.filedBy, name)}`,
+  };
+}
+
+/** The items the Items list shows: every one but a ready request, which the Ready list shows, and the items the player is asked about, which the Questions list shows. */
+export function itemsOf(statuses: readonly StatusReading[], questions: readonly QuestionReading[]): StatusReading[] {
+  const asked = new Set(questions.map(q => q.item));
+  return statuses.filter(s => !(s.status === 'ready' && s.what === 'request') && !(s.status === 'asked' && asked.has(s.id)));
+}
+
+/** The filing part of each ready request, by the request's number, for the ones an agent filed. */
+export function filers(statuses: readonly StatusReading[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const s of statuses) if (s.filedBy > 0) out.set(s.id, s.filedBy);
+  return out;
+}
+
+/** What a question says, in the third person, and nothing else: who asks, about which field of which item. */
+export function describeQuestion(question: QuestionReading, name: Namer): string {
+  return `${sentence(name(question.part))} asks about the ${question.field} of ${question.what} ${question.item}`;
+}
+
+/** The part of a worker tile that names its connectors: `write`, or `comment+chat`. Empty when none is wired. */
+export function toolsWord(tools: ToolsReading | null): string {
+  return tools === null ? '' : tools.access.join('+');
+}
+
+/** The part of a worker tile that counts its open questions: `2 asked`. Empty when it has none. */
+export function askingWord(tools: ToolsReading | null): string {
+  return tools === null || tools.asking === 0 ? '' : `${text(tools.asking)} asked`;
 }
 
 /** One shipped feature: the request it came from, and what it was worth when a sensor has said so. */
@@ -64,6 +126,11 @@ export function describeShipped(built: BuiltRequest): RequestNote & { readonly w
 export function narrow(waiting: readonly WaitingReading[], id: number | null): WaitingReading[] {
   if (id === null) return [];
   return waiting.filter(row => row.what === 'request' && row.ids.includes(id)).map(row => ({ ...row, ids: [id] }));
+}
+
+/** The waiting rows narrowed to the one item `id` that a worker has a question open about: only the row that holds it, holding it alone. */
+export function narrowAsked(waiting: readonly WaitingReading[], id: number): WaitingReading[] {
+  return waiting.filter(row => row.place === 'asked' && row.ids.includes(id)).map(row => ({ ...row, ids: [id] }));
 }
 
 /** The offer of an act that names this very request. An act that could also run on nothing is offered on nothing when the request is taken; that is not an offer on the request. */

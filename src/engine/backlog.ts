@@ -24,6 +24,59 @@ import { BUG, DEBT, FULL_CLARITY, QUALITY, type Kind, type QualityField } from '
 import { valueOf, wantedOf, type Filing } from './request';
 import type { World } from './world';
 
+/** The writer a change was last run by: its part, its model tier and its part kind. */
+export interface Writer {
+  readonly part: number;
+  readonly tier: string;
+  readonly source: string;
+}
+
+/** A writer's change that went live, waiting for the writer to mark it done. */
+export interface Shipped extends Writer {
+  readonly id: number;
+  readonly kind: Kind;
+  /** The hidden defects the change carried, which the writer may notice. */
+  readonly defects: readonly QualityField[];
+}
+
+/** An item a writer closed: the part that closed it, and what the player knew of it before it went. */
+export interface Closed {
+  readonly part: number;
+  readonly what: 'request' | 'ticket';
+  readonly kind: Kind;
+}
+
+/** The `backlog` system's state. */
+export interface Written {
+  /** Each change a writer ran, and the writer that ran it last. */
+  readonly ran: Map<number, Writer>;
+  readonly shipped: Shipped[];
+  /** Requests that arrived, or came out of a part, since the last minute, to be judged if they now wait in the backlog. */
+  readonly fresh: number[];
+  /** Injected items a writer took: the item, and the writer. */
+  readonly taken: { readonly id: number; readonly part: number }[];
+  /** The follow-ups filed that have not shipped. */
+  readonly followUps: Set<number>;
+  /** The part that filed each follow-up, by the request's number. */
+  readonly filedBy: Map<number, number>;
+  /** The part that marked each item done, and its kind, by number, in the order they were marked. */
+  readonly finished: Map<number, { readonly part: number; readonly kind: Kind }>;
+  /** Each item a writer closed, by number, in the order they were closed. */
+  readonly closed: Map<number, Closed>;
+  filed: number;
+  done: number;
+  duplicates: number;
+  wrongly: number;
+  edits: number;
+  shippedFollowUps: number;
+}
+
+/** The `backlog` system's state, or undefined when the rules have no such system. */
+export function writtenOf(world: World): Written | undefined {
+  const index = world.rules.systems.findIndex(system => system.name === 'backlog');
+  return index < 0 ? undefined : (world.state[index] as Written);
+}
+
 export const BACKLOG = {
   /** The share of the requests that repeat an earlier one that a writer closes. */
   detects: 0.6,

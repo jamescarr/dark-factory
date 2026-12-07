@@ -8,7 +8,7 @@
  * way the engine says it could be issued now. The page is one viewport and never scrolls: a top bar
  * holds the clock, the speed controls and what is always shown (balance, hours left, dark days and
  * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
- * behind tabs: Queue, Backlog, Production, News, Readings, Money and Score. The Backlog tab lists each request that waits, with the icon of its source, its kind, how much users seem to want it and how long it has waited, and the verbs that work on one: write a ticket, refine, drop; the features shipped from requests show what each was truly worth only where analytics has revealed it. A line in the top bar tells the last few outside events, newest first,
+ * behind tabs: Queue, Backlog, Production, News, Readings, Money and Score. The Backlog tab lists each request that waits, with the icon of its source, its kind, how much users seem to want it and how long it has waited, and the verbs that work on one: write a ticket, refine, drop; the features shipped from requests show what each was truly worth only where analytics has revealed it. The questions workers have posted for the player come first, each with an Answer button and nothing else; the other items of the backlog say whether they are ready, taken by a worker, waiting on an answer, done or closed by an agent, and which agent filed them. A worker's tile names the access of the connectors wired to it and counts the items waiting on answers. A line in the top bar tells the last few outside events, newest first,
  * and the News tab keeps the last thirty, each with a button to the incident it opened while that is open. Readings draws each placed sensor as an
  * instrument: its icon and name, its readings with how old each is, how rough it reads and what it
  * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. The
@@ -46,11 +46,11 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, signalValueReading, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
-import { sourceIcon } from './backlog';
+import { BACKLOG_KEPT, sourceIcon } from './backlog';
 import { Board, type Grip, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
@@ -348,6 +348,7 @@ const board: Board = new Board(canvas, {
   tank: id => partTankReading(run.world, id),
   state: id => partStateReading(run.world, id),
   context: id => contextReading(run.world, id),
+  tools: id => toolsReading(run.world, id),
   control: id => controlReading(run.world, id),
   name: nameOf,
   signal: id => {
@@ -378,6 +379,8 @@ const queue = new QueuePanel($('queue'), {
 const backlog = new BacklogPanel($('backlog'), {
   requests: () => backlogReadings(run.world),
   shipped: () => builtRequests(run.world),
+  questions: () => questionReadings(run.world),
+  statuses: () => statusReadings(run.world, BACKLOG_KEPT.items),
   waiting: () => waitingReadings(run.world),
   offers: rows => offerReadings(run.world, rows, null),
   refusal: (act, rows) => offerRefusal(run.world, act, rows, null),

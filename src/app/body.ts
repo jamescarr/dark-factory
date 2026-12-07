@@ -63,14 +63,21 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
   return `${text.slice(0, cut)}…`;
 }
 
-/** What a tile shows of the stocks: how full a worker's context is, or null; and whether a conflict was just caught here. */
+/**
+ * What a tile shows beyond its state: how full a worker's context is, or null; whether a conflict was
+ * just caught here; the access of the connectors wired to a worker's `tools` input, as one word
+ * (`write`, `comment+chat`), empty when none is; and how many of its items wait on answers, as the
+ * words `2 asked`, empty when none do.
+ */
 export interface Marks {
   readonly context: ContextReading | null;
   readonly conflict: boolean;
+  readonly access: string;
+  readonly asking: string;
 }
 
-/** A tile with no stock to show. */
-export const NO_MARKS: Marks = { context: null, conflict: false };
+/** A tile with nothing beyond its state to show. */
+export const NO_MARKS: Marks = { context: null, conflict: false, access: '', asking: '' };
 
 /** The word a tile says while a conflict flashes on it. */
 export const CONFLICT_WORD = 'conflict';
@@ -106,10 +113,19 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
     ctx.fillStyle = stateColor(state.state, theme);
     ctx.font = `11px ${theme.mono}`;
     ctx.fillText(state.state, x + TEXT_X, y + 50);
-    if (note) {
-      ctx.fillStyle = state.state === 'held' ? stateColor('held', theme) : theme.muted;
+    // What holds the part comes before how many questions it has open.
+    const line = note ?? (marks.asking === '' ? null : marks.asking);
+    if (line) {
+      ctx.fillStyle = note ? (state.state === 'held' ? stateColor('held', theme) : theme.muted) : theme.amber;
       ctx.font = `10px ${theme.mono}`;
-      ctx.fillText(fit(ctx, note, PART.w - TEXT_X - PAD - (tank ? GAUGE.part.w + 34 : 0)), x + TEXT_X, y + 63);
+      ctx.fillText(fit(ctx, line, PART.w - TEXT_X - PAD - (tank ? GAUGE.part.w + 34 : 0)), x + TEXT_X, y + 63);
+    }
+    if (marks.access !== '' && !marks.conflict) {
+      ctx.fillStyle = theme.muted;
+      ctx.font = `11px ${theme.mono}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(fit(ctx, marks.access, PART.w - TEXT_X - PAD - 54), x + PART.w - PAD, y + 50);
+      ctx.textAlign = 'left';
     }
     drawLight(ctx, x + PART.w - PAD - LIGHT / 2, y + 14, state.state, theme, k);
     ctx.fillStyle = theme.muted;
