@@ -89,6 +89,11 @@ export function effortOf(settings: Readonly<Record<string, number>>): number {
   return settings[EFFORT.name] ?? settings[DEPTH.name] ?? EFFORT.value;
 }
 
+/** How wide a part's draws spread at this effort, as a multiple of the medium level's: wider the lower the effort. */
+export function spreadOf(effort: number): number {
+  return LEVELS[effort]!.spread;
+}
+
 /** Time, tokens and spread, as multiples of the medium level, by effort setting. */
 const LEVELS = [
   { time: ROLL.lowTime, tokens: ROLL.lowTokens, spread: ROLL.lowSpread },

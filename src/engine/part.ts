@@ -99,6 +99,12 @@ export interface ScreensRow {
   readonly catches: number;
 }
 
+/** What a part that answers support does; see `support.ts`. */
+export interface AnswersRow {
+  /** The share of answers, at medium effort, that file a bug that is none or let a real one go, from 0 to 1. */
+  readonly misfile: number;
+}
+
 export interface PartRow {
   readonly kind: string;
   readonly role: Role;
@@ -238,6 +244,11 @@ export interface PartRow {
   /** Is sure to catch a conflict between changes, as a correctness defect, in every change it looks at; see `conflict.ts`. */
   readonly seesConflicts: boolean;
   /**
+   * Answers the support requests waiting for an answer, for tokens drawn from the root tank and time,
+   * and files the real bugs among them at its `done` output as bug requests; see `support.ts`.
+   */
+  readonly answers: AnswersRow | null;
+  /**
    * Takes no work in. Each `every` minutes, when it has a free place, it writes itself one small debt
    * ticket marked as its own and runs it like any worker; the change goes out of `done`, and once
    * merged pays debt down; see `debt.ts`, `systems/debt.ts` and `systems/flow.ts`.
@@ -265,7 +276,7 @@ export interface PartRow {
 
 /** True when a part's runs are dice rolls that make a change for a model tier of the market: it has a model and neither refines, plans nor gardens. */
 export function rolls(row: PartRow): row is PartRow & { readonly model: ModelRow } {
-  return row.model !== null && !row.refines && !row.plans && !row.gardens;
+  return row.model !== null && !row.refines && !row.plans && !row.gardens && !row.answers;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -329,6 +340,7 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     joins: false,
     connects: false,
     chats: false,
+    answers: null,
     seesConflicts: false,
     gardens: false,
     knows: null,
@@ -621,6 +633,13 @@ export function checkRow(row: PartRow): void {
     }
     if (row.capacity !== 0) bad('a part that joins works nothing: it holds');
   }
+  if (row.answers) {
+    if (row.role !== 'worker' || row.model === null || row.refines || row.plans || row.gardens) bad('a part that answers support is a worker with a model that neither refines, plans nor gardens');
+    if (row.ports.length !== 1 || outs.get('done')?.carries !== 'request') bad('a part that answers support has no input and one output, done, that carries request');
+    if (!(row.answers.misfile >= 0 && row.answers.misfile <= 1)) bad('the share of answers that misfile is between 0 and 1');
+    if (!(row.capacity >= 1)) bad('a part that answers support works at least one request at a time');
+    if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that answers support bills tokens for each answer');
+  }
   if (settings.has(DEPTH.name) && !row.refines) bad(`only a part that refines has a ${DEPTH.name} setting`);
   if (row.measures) {
     const { tokens, every } = row.measures;
@@ -724,7 +743,7 @@ export function checkRow(row: PartRow): void {
     if (row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
       bad('a part with a model takes tickets and changes');
     }
-    const made = row.refines || row.plans ? 'ticket' : 'change';
+    const made = row.answers ? 'request' : row.refines || row.plans ? 'ticket' : 'change';
     if (outs.get('done')?.carries !== made) bad(`a part with a model sends ${made}s out of done`);
   }
 }

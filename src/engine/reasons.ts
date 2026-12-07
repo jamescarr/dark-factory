@@ -76,7 +76,7 @@ export const REASONS = {
   notARequest: 'the item is not a request',
   requestClear: 'the request is already clear',
   noRequestHeld: 'no request is held',
-  noQuestion: 'no question waits for the player',
+  nothingToAnswer: 'no question or support request waits for an answer',
   noQuestionAbout: 'no question about that item waits for the player',
   requestsClear: 'every held request is already clear',
   noSuchWorkKind: 'that kind of work does not exist',
