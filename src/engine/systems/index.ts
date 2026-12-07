@@ -2,6 +2,7 @@
 import type { AnySystem } from '../system';
 import { advice } from './advice';
 import { backlog } from './backlog';
+import { ceiling } from './ceiling';
 import { chaos } from './chaos';
 import { codebase } from './codebase';
 import { competitors } from './competitors';
@@ -45,6 +46,7 @@ import { work } from './work';
 export const SYSTEMS: readonly AnySystem[] = [
   advice,
   backlog,
+  ceiling,
   chaos,
   codebase,
   competitors,

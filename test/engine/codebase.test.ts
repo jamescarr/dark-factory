@@ -92,7 +92,7 @@ describe('a run past its ceiling', () => {
     expect(overrun(mid.context, mid.context)).toBe(0);
     expect(total(mid.context)).toBe(total(undefined));
     expect(total(contextOf(0))).toBe(total(undefined));
-    expect(total(mid.context * 2)).toBeLessThan(total(mid.context));
-    expect(total(mid.context * 3)).toBeLessThan(total(mid.context * 2));
+    expect(total(mid.context * 1.25)).toBeLessThan(total(mid.context));
+    expect(total(mid.context * 1.5)).toBeLessThan(total(mid.context * 1.25));
   });
 });

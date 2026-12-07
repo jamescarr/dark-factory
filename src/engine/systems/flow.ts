@@ -144,7 +144,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   const attempt = prior ? prior.attempt + 1 : 1;
   const { difficulty, need, size, kind, modules, clarity: spec } = taken;
   const report = prior ? prior.report : null;
-  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.context, burden: entry.burden, aid: entry.aid, report };
+  const of: RunOf = { item: taken.id, attempt, difficulty: harder(difficulty, size), effort: entry.effort, clarity: entry.clarity, spec, context: entry.session.context, compactions: entry.session.compactions, loss: entry.session.loss, burden: entry.burden, aid: entry.aid, report };
   // A rework that removes the failing checks leaves the change as it was; the report it ignored rides along, hidden.
   const removing = prior !== null && report !== null && removes(world.seed, of);
   // A bad dependency puts a defect in the change that the lens it names cannot see. A rework that left the change as it was rolled nothing.
@@ -198,6 +198,7 @@ function run(world: World, id: number, model: ModelRow, entry: Station['work'][n
   if (entry.advice > 0) data.advice = entry.advice;
   if (entry.burden > 1) data.burden = entry.burden;
   if (of.aid) data.aid = of.aid;
+  if (entry.session.compactions > 0) data.compactions = entry.session.compactions;
   for (const field of QUALITY) data[field] = quality[field];
   emit(world, 'run', data);
 }

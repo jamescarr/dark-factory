@@ -5,6 +5,7 @@
  *   mean   = best, less `fall` for every point of difficulty above the model's reach, and less
  *            the codebase's `fall` for every whole ceiling of context past the model's `context`,
  *            and less the debt's `fall` for every whole price the debt adds to the run;
+ *            and the correctness of a run that compacted its context loses a seeded share of itself for each compaction (see `ceiling.ts`);
  *            a field's mean also takes the `shift` of the model version the run is on, when it has one,
  *            and the fit's mean also takes the `aid` of the knowledge the run began with (see `knowledge.ts`)
  *   spread = spread, scaled by the effort level
@@ -61,6 +62,11 @@ export const ROLL = {
 } as const;
 
 const WORK: Readonly<Record<Size, number>> = { small: 1, medium: ROLL.mediumWork, large: ROLL.largeWork };
+/** How many times the minutes and tokens of a small ticket's run a ticket of this size takes: also how many sessions a notes file splits it into (see `ceiling.ts`). */
+export function workOf(size: Size): number {
+  return WORK[size];
+}
+
 const HARDER: Readonly<Record<Size, number>> = { small: 0, medium: ROLL.mediumHarder, large: ROLL.largeHarder };
 
 /** The difficulty a run on a ticket of this size is rolled at: the ticket's own, and harder the bigger the work. */
@@ -115,6 +121,7 @@ export function terms(row: PartRow, effort: number, checks = 0, context: number 
 
 const KEYS = Object.fromEntries(QUALITY.map(field => [field, drawKey(`run.${field}`)])) as Record<QualityField, DrawKey>;
 const REMOVES = drawKey('run.removes');
+const COMPACT = drawKey('run.compact');
 
 export interface RunOf {
   readonly item: number;
@@ -126,8 +133,11 @@ export interface RunOf {
   readonly clarity: number;
   /** How much of the work the ticket wrote down, in [0, 1]; absent for a ticket with nothing left out. No field of the result may exceed it either. */
   readonly spec?: number;
-  /** The run's context, in the units of its model's `context` ceiling; 0 or absent for none. */
+  /** The context the run carries against its model's `context` ceiling, in the units of `codebase.ts`; 0 or absent for none (see `ceiling.ts`). */
   readonly context?: number;
+  /** How many times the run compacted its context, and the most of its correctness a compaction may drop; 0 or absent for none. */
+  readonly compactions?: number;
+  readonly loss?: number;
   /** The run's burden of debt, as a multiple of the price with none; 1 or absent for none. */
   readonly burden?: number;
   /** What the knowledge adds to the mean of the fit, or takes off it when it has gone stale; 0 or absent for none. */
@@ -160,5 +170,6 @@ export function roll(seed: number, model: ModelRow, run: RunOf): Quality {
     const u = draw(seed, KEYS[field], run.item, run.attempt);
     out[field] = Math.min(cap, Math.max(0, mean + (run.shift?.[field] ?? 0) + (field === 'fit' ? (run.aid ?? 0) : 0) + lift + (2 * u - 1) * spread));
   }
+  for (let i = 0; i < (run.compactions ?? 0); i++) out.correctness *= 1 - (run.loss ?? 0) * draw(seed, COMPACT, run.item, run.attempt, i);
   return out;
 }
