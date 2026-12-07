@@ -16,7 +16,7 @@ export const integrationSuite = partRow({
   time: 20,
   cost: 4,
   account: 'ci',
-  rent: 60,
+  rent: 150,
   lens: 'integration suite',
   catchRates: { correctness: 0.4, fit: 0.2, operability: 0.7, maintainability: 0.1 },
   falsePositiveRate: 0.05,

@@ -13,7 +13,7 @@ export const advisor = partRow({
   icon: 'advisor',
   says: "A stronger model lifts a weaker worker's runs.",
   ports: [{ name: 'advice', dir: 'out', carries: 'signal' }],
-  rent: 100,
+  rent: 250,
   settings: [TIER],
   advises: true,
 });

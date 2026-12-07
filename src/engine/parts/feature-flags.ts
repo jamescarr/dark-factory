@@ -6,6 +6,6 @@ export const featureFlags = partRow({
   role: 'controller',
   icon: 'feature-flags',
   says: 'Turns a feature off without a release.',
-  rent: 40,
+  rent: 100,
   cuts: { mitigate: 0.5 },
 });
