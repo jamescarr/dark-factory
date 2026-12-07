@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, snap, type Inset } from '../../src/app/geometry';
+import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, dragStop, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, roomRect, snap, type Inset, type Point, type View } from '../../src/app/geometry';
 import { passPorts, type PortRow } from '../../src/engine/part';
 import { onGrid } from '../../src/app/setting';
 import { RULES } from '../../src/engine/catalog';
@@ -195,5 +195,77 @@ describe('a part placed at the edge of what the canvas shows', () => {
     const landed = inward({ x: -100, y: 0 }, room, view, 800, 600, { ...NO_COVER, left: 120 });
     for (const [left] of ends(landed)) expect(left!).toBeGreaterThanOrEqual(view.x + 120);
     expect(inward({ x: 200, y: 100 }, room, view, 800, 600, NO_COVER)).toEqual({ x: 200, y: 100 });
+  });
+});
+
+describe('a part dragged toward the edge of what the canvas shows', () => {
+  const room = partRoom([
+    { name: 'in', dir: 'in', carries: 'change', queue: 2 },
+    { name: 'done', dir: 'out', carries: 'change' },
+  ]);
+  const view: View = { x: -96, y: -48, k: 1 };
+  const from = { x: 192, y: 192 };
+  /** True when a body at `at`, its names, lines and wires, lies inside an 800 by 600 canvas, clear of `cover`. */
+  const inside = (at: Point, cover: Inset = NO_COVER, seen: View = view) => {
+    const rect = roomRect(at, room);
+    return (
+      rect.x >= seen.x + cover.left / seen.k &&
+      rect.x + rect.w <= seen.x + (800 - cover.right) / seen.k &&
+      rect.y >= seen.y + cover.top / seen.k &&
+      rect.y + rect.h <= seen.y + (600 - cover.bottom) / seen.k
+    );
+  };
+  const far = [
+    { x: 2400, y: 0 },
+    { x: -2400, y: 0 },
+    { x: 0, y: -2400 },
+    { x: 0, y: 2400 },
+  ];
+
+  test('stops at the last spot toward each edge where the room round its body still shows, by whole cells', () => {
+    for (const out of far) {
+      const to = { x: from.x + out.x, y: from.y + out.y };
+      const stop = dragStop(from, to, room, view, 800, 600, NO_COVER);
+      expect(inside(stop)).toBe(true);
+      expect(inside({ x: stop.x + Math.sign(out.x) * CELL, y: stop.y + Math.sign(out.y) * CELL })).toBe(false);
+      expect(Math.abs(stop.x - to.x) % CELL).toBe(0);
+      expect(Math.abs(stop.y - to.y) % CELL).toBe(0);
+      // Along the other axis it goes where it is dragged.
+      if (out.x === 0) expect(stop.x).toBe(to.x);
+      else expect(stop.y).toBe(to.y);
+    }
+  });
+
+  test('goes where it is dragged while its room shows there', () => {
+    expect(dragStop(from, { x: 240, y: 216 }, room, view, 800, 600, NO_COVER)).toEqual({ x: 240, y: 216 });
+  });
+
+  test('keeps its room clear of a panel over the canvas, and reaches the edge at any zoom', () => {
+    const cover = { ...NO_COVER, right: 240 };
+    const covered = dragStop({ x: 0, y: 192 }, { x: 2400, y: 192 }, room, view, 800, 600, cover);
+    expect(inside(covered, cover)).toBe(true);
+    expect(inside({ ...covered, x: covered.x + CELL }, cover)).toBe(false);
+    const zoomed = { ...view, k: 0.5 };
+    const wide = dragStop(from, { x: 4800, y: 192 }, room, zoomed, 800, 600, NO_COVER);
+    expect(inside(wide, NO_COVER, zoomed)).toBe(true);
+    expect(inside({ ...wide, x: wide.x + CELL }, NO_COVER, zoomed)).toBe(false);
+    expect(wide.x).toBeGreaterThan(dragStop(from, { x: 4800, y: 192 }, room, view, 800, 600, NO_COVER).x);
+  });
+
+  test('a part that began past the edge moves only back toward the middle, and from there as any other', () => {
+    const outside = { x: 1200, y: 192 };
+    expect(inside(outside)).toBe(false);
+    expect(dragStop(outside, { x: 960, y: 192 }, room, view, 800, 600, NO_COVER)).toEqual({ x: 960, y: 192 });
+    expect(dragStop(outside, { x: 1440, y: 192 }, room, view, 800, 600, NO_COVER)).toEqual(outside);
+    expect(dragStop(outside, from, room, view, 800, 600, NO_COVER)).toEqual(from);
+    const left = { x: -2400, y: 192 };
+    expect(dragStop(outside, left, room, view, 800, 600, NO_COVER)).toEqual(dragStop(from, left, room, view, 800, 600, NO_COVER));
+  });
+
+  test('in a canvas narrower than a body and its room, it keeps the left edge, as a part placed there does', () => {
+    for (const x of [2400, -2400]) {
+      const to = { x, y: 192 };
+      expect(dragStop({ x: 0, y: 192 }, to, room, view, 300, 600, NO_COVER)).toEqual(inward(to, room, view, 300, 600, NO_COVER));
+    }
   });
 });

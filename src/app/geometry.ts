@@ -200,6 +200,17 @@ export function inward(at: Point, room: Room, view: View, width: number, height:
   };
 }
 
+/**
+ * Where a part dragged from `from` toward `to` stops so that its body and the names, lines of items and wires in `room` stay
+ * inside what the canvas shows, clear of `cover`: at `to` where they show there, else at the last spot toward that edge where
+ * they do (see `inward`). A part that began past that spot, as a layout may start it, moves only back toward the middle.
+ */
+export function dragStop(from: Point, to: Point, room: Room, view: View, width: number, height: number, cover: Inset): Point {
+  const kept = inward(to, room, view, width, height, cover);
+  const stop = (at: number, edge: number, start: number) => (at > edge ? Math.max(edge, Math.min(at, start)) : Math.min(edge, Math.max(at, start)));
+  return { x: stop(to.x, kept.x, from.x), y: stop(to.y, kept.y, from.y) };
+}
+
 /** The view moved by the least amount that brings `rect` inside the canvas, clear of `cover` and `margin` screen pixels from every edge. */
 export function reveal(view: View, rect: Rect, width: number, height: number, cover: Inset, margin: number): View {
   const left = view.x + (cover.left + margin) / view.k;
