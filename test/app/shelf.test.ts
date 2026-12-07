@@ -6,7 +6,7 @@ import { unlocked } from '../../src/engine/milestone';
 import { newsReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { describeNews } from '../../src/app/incidents';
-import { described, lockedLine, matches, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
+import { cardLines, entryName, gripOf, lockedLine, matches, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
 import { reveals } from '../../src/app/sensors';
 import { openRun } from '../open';
 
@@ -84,13 +84,53 @@ describe('where a part stands on the shelf', () => {
     expect(rentCell(60, 'locked')).toBe('locked');
   });
 
-  test('an entry is described by what the part says, what a sensor reveals, and its rent with its unit or what unlocks it', () => {
+  test('an entry is named by its kind and its rent with its unit, new or locked, so the unit is heard on every entry', () => {
+    expect(entryName({ kind: 'some part', rent: 60 }, 'ready')).toBe('Some part, $60 a month');
+    expect(entryName({ kind: 'some part', rent: 0 }, 'ready')).toBe('Some part, no rent');
+    expect(entryName({ kind: 'some part', rent: 1200 }, 'new')).toBe('Some part, new, $1,200 a month');
+    expect(entryName({ kind: 'some part', rent: 60 }, 'locked')).toBe('Some part, locked');
+  });
+});
+
+describe('the card of a selected part', () => {
+  test('a sensor says what it does, what it shows, its role in one word and its rent with its unit', () => {
     const sensor = rows.find(row => row.reports.length > 0 && row.rent > 0)!;
-    expect(described(sensor, false)).toBe(`${sensor.says} ${reveals(sensor)} $${sensor.rent} a month.`);
+    expect(cardLines(sensor, false)).toEqual({ role: 'Sensor', says: sensor.says, reveals: reveals(sensor), rent: `$${sensor.rent} a month`, unlock: '' });
+    expect(cardLines(sensor, false).reveals).toMatch(/^Shows .+\.$/);
+  });
+
+  test('a part that reports nothing shows no reveals line, and one with no rent says so', () => {
     const free = rows.find(row => row.reports.length === 0 && row.rent === 0)!;
-    expect(described(free, false)).toBe(`${free.says} No rent.`);
+    const card = cardLines(free, false);
+    expect(card.reveals).toBe('');
+    expect(card.rent).toBe('No rent');
+  });
+
+  test('a locked part shows what unlocks it, and the line goes once it may be placed', () => {
     const reward = RULES.parts.get('support desk')!;
-    expect(described(reward, true)).toBe(`${reward.says} After 100 subscribers.`);
+    expect(cardLines(reward, true).unlock).toBe('After 100 subscribers.');
+    expect(cardLines(reward, false).unlock).toBe('');
+  });
+
+  test('every role is one word on a card', () => {
+    for (const row of rows) expect(cardLines(row, false).role).toMatch(/^[A-Z][a-z]+$/);
+  });
+});
+
+describe('what a press on an entry does besides selecting it', () => {
+  test('a key holds the part, wherever the rails are', () => {
+    expect(gripOf('key', false)).toBe('key');
+    expect(gripOf('key', true)).toBe('key');
+  });
+
+  test('a mouse beside the board holds the part under the pointer', () => {
+    expect(gripOf('mouse', false)).toBe('click');
+  });
+
+  test('a tap, or a click where the rails are drawers, only selects it', () => {
+    expect(gripOf('touch', false)).toBeNull();
+    expect(gripOf('touch', true)).toBeNull();
+    expect(gripOf('mouse', true)).toBeNull();
   });
 });
 

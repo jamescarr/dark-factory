@@ -27,11 +27,15 @@
  * reads production as a player may know it: an outage nobody has found yet shows as up. A score
  * panel reads the scores the placed sensors let the player see; each block of the strip keeps a few
  * readings in its line and folds the rest.
- * A part is placed where the player points: choosing it in the rail picks it up, a ghost follows the
- * pointer over the board on the grid, a click places it and Escape puts it back, and a drag from the
- * rail does the same in one gesture. With the keyboard, Enter on a rail entry picks it up at the
+ * A part is placed where the player points. One entry of the rail is selected at a time, by a click
+ * or a tap on it or by the arrow keys, and its card at the foot of the rail says what the part does;
+ * the card's Place, a click with a mouse beside the board or Enter on the entry picks the part up, a
+ * ghost follows the pointer over the board on the grid, a click places it and Escape puts it back,
+ * and a drag from the rail does the same in one gesture. A tap only selects, so the card is read in
+ * the open drawer. Picked up with the keyboard, the part starts at the
  * centre of the view, the arrow keys move it a cell and Enter places it; Shift held as it is placed
- * keeps one in hand. A ghost near a part it has exactly one pair of free work ports with shows that
+ * keeps one in hand. A part put back returns the focus to its entry, and Escape with none held closes
+ * the card. A ghost near a part it has exactly one pair of free work ports with shows that
  * wire, settled with room from that part, and placing it draws the wire too. Placing never moves the
  * view, and never puts a tile over another: over a taken place the ghost is
  * an outline with the word taken, and a click there places nothing and keeps the part held. A part
@@ -398,7 +402,13 @@ const board: Board = new Board(canvas, {
   pointed: point,
   place: (kind, x, y, link, held) => placeAt(kind, x, y, link, held),
   refuse: (action, reason) => refuse(refusedSentence(REFUSED[action], reason)),
-  putBack: kind => say(`Put ${kind} back.`),
+  putBack: kind => {
+    say(`Put ${kind} back.`);
+    // The focus returns to the part's entry, in its drawer on a narrow screen; not once the run is over.
+    if (canvas.inert) return;
+    drawers.open($('palette'));
+    palette.back(kind);
+  },
 });
 
 const queue = new QueuePanel($('queue'), {
@@ -502,11 +512,12 @@ const fund = new FundControl(
 function lock(): void {
   hint.hidden = true;
   canvas.removeAttribute('aria-describedby');
+  // Locked first, so the part put back below does not take the focus back to the shelf.
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'market', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
   board.putBack();
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'market', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -541,12 +552,19 @@ function paint(): void {
   palette.render();
 }
 
-/** What the player already picked up from the shelf: a part placed in the run was. The rest are new again after a reload. */
+/** What the player already picked up from the shelf: a part placed in the run was. The rest are new again after a reload, also one only selected. */
 const placedKinds = run.inputs.flatMap(({ command }) => (command.type === 'place' ? [command.kind] : []));
 const palette = new Palette(
   $('palette'),
   RULES.parts.values(),
-  { unlocked: kind => unlocked(run.world, kind), open: () => run.world.unlocks.open, pickUp, say },
+  {
+    unlocked: kind => unlocked(run.world, kind),
+    open: () => run.world.unlocks.open,
+    drawers: () => drawers.active,
+    held: () => board.carrying !== null,
+    pickUp,
+    say,
+  },
   placedKinds,
 );
 
@@ -659,6 +677,11 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     board.select(null);
     canvas.focus();
+    return;
+  }
+  // With no part held and no selection on the board to close, Escape closes the part's card.
+  if (e.key === 'Escape' && palette.close()) {
+    e.preventDefault();
     return;
   }
   // On a focused button Space already presses it; the speed keys still work there.
