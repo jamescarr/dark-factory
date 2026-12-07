@@ -1,12 +1,13 @@
 /**
- * The news: one line in the top bar with the last few outside events, newest first, and the News
- * tab with the last thirty. An event opens an incident, so each row has a button that takes the
- * player to that incident in the production band while it is open. Rows are built once per event
+ * The news: one line in the top bar with the last few pieces of outside news, newest first, and the
+ * News tab with the last thirty. An outside event opens an incident, so its row has a button that
+ * takes the player to that incident in the production band while it is open; a model version or a
+ * competitor opens none and its row has no button. Rows are built once per piece of news
  * and kept, and every text node is written only when it changes. Nothing here is hidden truth: an
  * outside event is announced when it lands, so no sensor is needed. It names no part kind.
  */
 import type { NewsReading } from '../engine/readings';
-import { keepOutside, lineOf, type OutsideNote } from './news';
+import { describeOutside, keepOutside, lineOf, type OutsideNote } from './news';
 
 export interface NewsHost {
   /** Whether an incident is still open. */
@@ -23,7 +24,8 @@ export interface NewsHost {
 
 interface Row {
   readonly item: HTMLLIElement;
-  readonly button: HTMLButtonElement;
+  /** The link to the incident the event opened; null for news that opened none. */
+  readonly button: HTMLButtonElement | null;
   label: string;
 }
 
@@ -36,7 +38,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, content?: string
 
 export class NewsPanel {
   private readonly list = element('ol', undefined, 'events');
-  private readonly rows = new Map<number, Row>();
+  private readonly rows = new Map<string, Row>();
   private order = '';
   /** Newest first. */
   private kept: OutsideNote[] = [];
@@ -51,7 +53,7 @@ export class NewsPanel {
     private readonly line: HTMLButtonElement,
     private readonly host: NewsHost,
   ) {
-    this.list.setAttribute('aria-label', 'Outside events, newest first');
+    this.list.setAttribute('aria-label', 'Outside news, newest first');
     root.replaceChildren(element('h2', 'News'), this.list);
     root.hidden = true;
     line.hidden = true;
@@ -62,10 +64,10 @@ export class NewsPanel {
   tell(news: readonly NewsReading[]): void {
     this.kept = keepOutside(this.kept, news);
     for (const item of news) {
-      if (item.what !== 'landed') continue;
+      const note = describeOutside(item);
+      if (!note) continue;
       this.told += 1;
-      const note = this.kept.find(n => n.incident === item.incident);
-      if (this.primed && note) this.host.say(`${note.when}: ${note.text}`);
+      if (this.primed) this.host.say(`${note.when}: ${note.text}`);
     }
   }
 
@@ -91,14 +93,15 @@ export class NewsPanel {
     this.line.replaceChildren(...parts.map(part => element('span', part)));
   }
 
-  /** One row for each kept event, newest first; the incident button says whether the incident is still open. */
+  /** One row for each kept piece of news, newest first; the incident button says whether the incident is still open. */
   private reconcile(): void {
     for (const note of this.kept) {
-      let row = this.rows.get(note.incident);
+      let row = this.rows.get(note.key);
       if (!row) {
         row = this.row(note);
-        this.rows.set(note.incident, row);
+        this.rows.set(note.key, row);
       }
+      if (!row.button) continue;
       const open = this.host.open(note.incident);
       const label = open ? `Incident ${note.incident}` : `Incident ${note.incident}, closed`;
       if (label === row.label) continue;
@@ -107,16 +110,20 @@ export class NewsPanel {
       row.button.setAttribute('aria-disabled', String(!open));
       row.button.title = open ? `Incident ${note.incident} is open` : `Incident ${note.incident} is closed`;
     }
-    const order = this.kept.map(n => n.incident).join(',');
+    const order = this.kept.map(n => n.key).join(',');
     if (order === this.order) return;
     this.order = order;
-    const ids = new Set(this.kept.map(n => n.incident));
-    for (const id of [...this.rows.keys()]) if (!ids.has(id)) this.rows.delete(id);
-    this.list.replaceChildren(...this.kept.map(n => this.rows.get(n.incident)!.item));
+    const keys = new Set(this.kept.map(n => n.key));
+    for (const key of [...this.rows.keys()]) if (!keys.has(key)) this.rows.delete(key);
+    this.list.replaceChildren(...this.kept.map(n => this.rows.get(n.key)!.item));
   }
 
   private row(note: OutsideNote): Row {
     const item = element('li');
+    if (note.incident === 0) {
+      item.append(element('time', note.when), ' ', element('span', note.text, 'what'));
+      return { item, button: null, label: '' };
+    }
     const button = element('button');
     button.type = 'button';
     const row: Row = { item, button, label: '' };

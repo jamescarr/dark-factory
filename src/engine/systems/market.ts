@@ -118,6 +118,8 @@ export const MARKET = {
 export type MarketTuning = typeof MARKET;
 
 interface Stock {
+  /** The segment this is the stock of. */
+  readonly name: string;
   aware: number;
   signedUp: number;
   active: number;
@@ -179,6 +181,12 @@ export interface Market {
   readonly lifts: number[];
   /** The most subscribers the run has had at the end of any day, all segments together. */
   peak: number;
+  /** The aware at the start of each day so far, all segments together, indexed by day. */
+  readonly byDay: number[];
+  /** Features that shipped since the last launch. */
+  fresh: number;
+  /** Days in a row, as of the last day's start, that a sensor has reported the market. */
+  watching: number;
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -239,6 +247,26 @@ export function unusedFeatures(world: World): readonly number[] {
   return marketState(world)?.unused ?? [];
 }
 
+/** How many features shipped since the last launch; 0 in a world with no market. */
+export function freshFeatures(world: World): number {
+  return marketState(world)?.fresh ?? 0;
+}
+
+/** How many launches have gone out. */
+export function launchCount(world: World): number {
+  return marketState(world)?.lifts.length ?? 0;
+}
+
+/** The people aware of the product at the start of `day`, all segments together; the first day's when `day` is before it, 0 where the run has not been. The truth: a player learns of it from `analytics`. */
+export function awareOn(world: World, day: number): number {
+  return marketState(world)?.byDay[Math.max(0, day)] ?? 0;
+}
+
+/** Days in a row a sensor has reported the market, as of the last day's start; 0 in a world with no market. */
+export function watchedDays(world: World): number {
+  return marketState(world)?.watching ?? 0;
+}
+
 export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MARKET): System<Market> {
   rows.forEach(checkSegment);
 
@@ -267,7 +295,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       sunset: 0,
       past: 0,
       lostWaiting: 0,
-      stocks: rows.map(() => ({ aware: 0, signedUp: 0, active: 0, paying: 0, fit: 0, defects: 0, counted: 0, taken: 0, waiting: new Set() })),
+      stocks: rows.map(row => ({ name: row.name, aware: 0, signedUp: 0, active: 0, paying: 0, fit: 0, defects: 0, counted: 0, taken: 0, waiting: new Set() })),
       visits: 0,
       churned: 0,
       heard: [],
@@ -282,6 +310,9 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       launched: new Array<number>(NEEDS).fill(0),
       lifts: [],
       peak: 0,
+      byDay: [],
+      fresh: 0,
+      watching: 0,
     }),
     on(world, state, event) {
       switch (event.kind) {
@@ -325,6 +356,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
               quality: change.quality.correctness,
               upkeep: tuning.upkeepPerMonth * (2 - change.quality.maintainability),
             });
+            state.fresh += 1;
             // Each segment that has the need takes the feature up while it has room this month.
             let over = false;
             rows.forEach((row, i) => {
@@ -355,6 +387,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
             lift += heard;
           });
           state.launched = now;
+          state.fresh = 0;
           state.lifts.push(Math.round(lift));
           return;
         }
@@ -406,6 +439,10 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
         });
         state.down = 0;
         state.awareness.push(total(state, 'aware'));
+      }
+      if (minuteOfDay(world.t) === 0) {
+        state.byDay[dayOf(world.t)] = total(state, 'aware');
+        state.watching = sensing(world).has('market') ? state.watching + 1 : 0;
       }
       if (minuteOfDay(world.t) !== 0 || state.shipped.size === 0) return;
 

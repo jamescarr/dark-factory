@@ -11,9 +11,10 @@ export type Namer = (part: number) => string;
 
 const SIDE = { over: 'over', at: 'at', under: 'under' } as const;
 
-/** The one line a tile shows under its state word, or null when the part has nothing to say. A held part names what holds it. */
+/** The one line a tile shows under its state word, or null when the part has nothing to say. A part held by a model version that stopped names the version; a part held by a signal names what holds it. */
 export function tileLine(control: ControlReading | null, name: Namer): string | null {
   if (!control) return null;
+  if (control.stopped !== null) return `version ${text(control.stopped)} stopped`;
   if (control.heldBy.length > 0) return `held by ${control.heldBy.map(name).join(', ')}`;
   if (control.live) return `sends out of ${control.live}`;
   const { level } = control;
@@ -31,6 +32,7 @@ function levelSentence(level: LevelReading): string {
 export function inspectorLines(control: ControlReading | null, name: Namer): string[] {
   if (!control) return [];
   const out: string[] = [];
+  if (control.stopped !== null) out.push(`Held: version ${text(control.stopped)} of its model has stopped. It runs again once it is swapped to a version that is out.`);
   if (control.heldBy.length > 0) out.push(`Held by ${control.heldBy.map(name).join(', ')}: it starts no new work until the signal drops.`);
   if (control.live) out.push(`Work goes out of ${control.live} now.`);
   if (control.level) out.push(levelSentence(control.level));

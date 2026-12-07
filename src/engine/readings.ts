@@ -10,8 +10,9 @@ import { spent } from './error-budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { load } from './factory';
 import { halted } from './gateway';
-import { retired } from './versions';
+import { retired, VERSION } from './versions';
 import { handReadings } from './hand';
+import { launching } from './effect';
 import { cutter, down, outage, stageMinutes } from './incident';
 import { knowledgeContext } from './knowledge';
 import { asking } from './questions';
@@ -26,6 +27,7 @@ import { HOLD, LEVEL, compare, holding, triggered } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
+import { awareOn, featuresOf, freshFeatures, launchCount, watchedDays } from './systems/market';
 import type { World } from './world';
 import { worthState } from './worth';
 
@@ -510,6 +512,8 @@ export interface ControlReading {
   readonly level: LevelReading | null;
   /** The signal inputs that read 1 or more now, in port order. */
   readonly on: readonly string[];
+  /** The version of its model the part runs on, while that version has stopped and so holds the part; null otherwise. */
+  readonly stopped: number | null;
 }
 
 /**
@@ -553,7 +557,8 @@ export function controlReading(world: World, id: number): ControlReading | null 
     level = { level: at, input, side: input === null ? null : input > at ? 'over' : input < at ? 'under' : 'at' };
   }
   const on = row.ports.filter(p => p.dir === 'in' && p.carries === 'signal' && (station.signals.get(p.name) ?? 0) >= 1).map(p => p.name);
-  return { heldBy, live: row.switches ? selected(station.signals) : null, level, on };
+  const stopped = retired(world, station) ? (station.settings[VERSION.name] ?? null) : null;
+  return { heldBy, live: row.switches ? selected(station.signals) : null, level, on, stopped };
 }
 
 /** What a part is doing, in the words a tile shows. */
@@ -904,11 +909,17 @@ export function incidentReadings(world: World, known = false): IncidentReading[]
 
 /** Something the player is told as it happens: an outside event landing, an incident opening, being found or closing, a release going live. */
 export interface NewsReading {
-  readonly what: 'landed' | 'opened' | 'found' | 'closed' | 'live' | 'unlocked' | 'dropped';
+  readonly what: 'landed' | 'opened' | 'found' | 'closed' | 'live' | 'unlocked' | 'dropped' | 'model' | 'competitor';
   /** The incident it is about; 0 for a release. */
   readonly incident: number;
-  /** The kind of outside event, for `landed`. */
+  /** The kind of outside event, for `landed` and `competitor`; what happened to a model version (`new`, `notice` or `retired`), for `model`. */
   readonly event: string;
+  /** The model tier a version is of, for `model`; empty otherwise. */
+  readonly tier: string;
+  /** The version that came out, was announced to stop or stopped, for `model`; 0 otherwise. */
+  readonly version: number;
+  /** The day a version was announced to stop, for `model` with `notice`; 0 otherwise. */
+  readonly stop: number;
   /** The release that went live, for `live`; the release that crashed, for `found` on an incident a crashed deploy opened. 0 otherwise. */
   readonly release: number;
   /** The changes in that release. */
@@ -965,7 +976,7 @@ export function newsReadings(world: World, since: number): NewsReading[] {
   for (let i = from; i < events.length; i++) {
     const { t, kind, data } = events[i]!;
     const news = (what: NewsReading['what'], over: Partial<NewsReading>): void => {
-      out.push({ what, incident: 0, event: '', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: dayOf(t), minute: minuteOfDay(t), ...over });
+      out.push({ what, incident: 0, event: '', tier: '', version: 0, stop: 0, release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: dayOf(t), minute: minuteOfDay(t), ...over });
     };
     switch (kind) {
       case 'incident': {
@@ -991,6 +1002,15 @@ export function newsReadings(world: World, since: number): NewsReading[] {
       case 'deploy':
         if (data.op === 'live') news('live', { release: data.id as number, changes: data.changes as number });
         break;
+      case 'version':
+        // A silent update (`drift`) is announced to no one.
+        if (data.op === 'new' || data.op === 'notice' || data.op === 'retired') {
+          news('model', { event: data.op, tier: data.tier as string, version: data.version as number, stop: data.op === 'notice' ? dayOf(data.stop as number) : 0 });
+        }
+        break;
+      case 'competitor':
+        news('competitor', { event: data.event as string });
+        break;
       case 'item':
         if (data.op === 'dropped') news('dropped', { part: data.part as number, item: data.type as string, thing: data.id as number });
         break;
@@ -1003,4 +1023,68 @@ export function newsReadings(world: World, since: number): NewsReading[] {
     }
   }
   return out;
+}
+
+/**
+ * How awareness moves. The direction compares a day with the same day `days` earlier, so a sensor
+ * reading it has `days` of samples to average: `perDay` of them a day (one every 30 minutes, see
+ * `SENSORS.step`), which wears its noise down by the square root of their number. A move counts
+ * when it is at least `share` of the count, or at least what is left of the sensor's noise after
+ * that, whichever is larger. Placeholders until the balance bullet.
+ */
+export const TREND = { days: 7, share: 0.01, perDay: 48 } as const;
+
+export type Trend = 'rising' | 'steady' | 'falling';
+
+/** Which way awareness went from `before` to `now`, as a sensor of this `noise` can tell: by at least one person. */
+export function trendOf(now: number, before: number, noise = 0): Trend {
+  const room = Math.max(1, before * Math.max(TREND.share, noise / Math.sqrt(TREND.days * TREND.perDay)));
+  return now - before > room ? 'rising' : before - now > room ? 'falling' : 'steady';
+}
+
+/**
+ * Which way awareness is going, as a sensor that reports the market says it: the day of the newest
+ * sample at least the sensor's lag old, against the same day `TREND.days` earlier. Null until a
+ * sensor has reported the market for `TREND.days` days in a row, and while none has a sample old
+ * enough. A word, never the number it is made from.
+ */
+export function awarenessTrend(world: World): Trend | null {
+  const how = sensing(world).get('market');
+  if (!how || watchedDays(world) < TREND.days) return null;
+  const state = sensorState(world);
+  const at = state ? sensed(world, state.samples.get('market'), 'aware', how.lag, 0)?.t : world.t;
+  if (at === undefined) return null;
+  const day = dayOf(at);
+  return trendOf(awareOn(world, day), awareOn(world, day - TREND.days), how.noise);
+}
+
+/** The name of the act that launches the product. */
+export const LAUNCH_ACT = 'launch';
+
+/** What the player knows before a launch: what shipped since the last one, whether one is under way, and whether one could go now. */
+export interface LaunchReading {
+  /** Features that shipped since the last launch. */
+  readonly fresh: number;
+  /** Launches so far. */
+  readonly launches: number;
+  /** Features in the product. */
+  readonly features: number;
+  /** The day a launch under way ends; null while none is. */
+  readonly until: number | null;
+  /** Working minutes the act takes. */
+  readonly minutes: number;
+  /** Why a launch cannot be issued now; null when it can. */
+  readonly refusal: Reason | null;
+}
+
+export function launchReading(world: World): LaunchReading {
+  const under = launching(world);
+  return {
+    fresh: freshFeatures(world),
+    launches: launchCount(world),
+    features: featuresOf(world).length,
+    until: under ? dayOf(world.production.launch!.until) : null,
+    minutes: world.rules.acts.get(LAUNCH_ACT)?.minutes(world, {}) ?? 0,
+    refusal: actRefusal(world, LAUNCH_ACT, {}),
+  };
 }

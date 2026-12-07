@@ -68,7 +68,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* the Readings tab shows codebase size, debt and knowledge freshness as gauges, each only while a sensor reports it. A worker tile shows how full its context is against its ceiling. A conflict flashes once on the `merge` tile and is listed in the queue when it bounces work to the player.
   *Done when:* on `?layout=loop` run to day 180 a player with `metrics` placed sees the codebase gauge higher than on day 30, and without `metrics` sees no gauge.
   *Proof:* PR body shows the gauges on day 30 and day 180, and the tab with no sensor placed.
-- [ ] **UM — Market and launches** (after: 4, 26, 27, 28, 29)
+- [x] **UM — Market and launches** (after: 4, 26, 27, 28, 29)
   *Change:* a Market tab: the segments `analytics` has found, awareness with its direction, a marketing budget control, and a Launch verb that says how much is new since the last launch. Model events and competitor moves arrive on the news line; a worker on a retired model version reads held, with the reason.
   *Done when:* a player raises the marketing budget, launches, and sees awareness rise and fall back.
   *Proof:* PR body shows the tab before a launch, at its peak and thirty days after.

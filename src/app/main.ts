@@ -46,7 +46,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
@@ -59,6 +59,7 @@ import { iconFor } from './icons';
 import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
+import { MarketPanel } from './market-panel';
 import { barReadings, ending, priceOf, written } from './money';
 import { NewsPanel } from './news-panel';
 import { writeNote } from './note';
@@ -416,6 +417,19 @@ const opening = newsReadings(run.world, 0);
 production.tell(opening);
 news.tell(opening);
 
+const market = new MarketPanel($('market'), {
+  seen: () => seenReadings(run.world),
+  trend: () => awarenessTrend(run.world),
+  launch: () => launchReading(run.world),
+  budget: () => run.world.marketing.budget,
+  setBudget: value => submit({ type: 'marketing', value }),
+  writer: () => run.world.marketing.writer,
+  setWriter: tier => submit({ type: 'writer', tier }),
+  issueLaunch: () => submit({ type: 'act', act: LAUNCH_ACT, args: {} }),
+  stamp: () => `${run.world.t}/${run.inputs.length}`,
+  say,
+});
+
 const price = new PriceControl($('price'), PRICE, {
   value: () => priceOf(seenReadings(run.world)),
   set: value => {
@@ -449,7 +463,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'market', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -479,6 +493,7 @@ function paint(): void {
   backlog.render();
   production.render();
   news.render();
+  market.render();
   endPanel.render(ending(seen));
   palette.render();
 }
