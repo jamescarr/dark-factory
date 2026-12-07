@@ -4,8 +4,9 @@
  * for the column. It reads the rows and nothing else, so a row added to the catalog shows up with
  * no change here. A group folds. A filter box narrows the list as the player types, and `/` takes
  * the focus to it; while it holds text every group with a match is open and cannot be folded. A
- * part the company has not unlocked is a dashed outline that reads `locked` in place of its rent and
- * cannot be picked up; once unlocked it reads `new` until it is first selected or picked up.
+ * part the company has not unlocked is a dashed outline that reads `locked` in place of its rent,
+ * is named by what unlocks it, and cannot be picked up; once unlocked it reads `new` until it is
+ * first selected or picked up.
  *
  * One entry at a time is selected: a click or a tap on it, or the arrow keys, Home or End moving the
  * focus to it. The selected entry is marked in the focus color and by a bar at its left edge, and
@@ -19,9 +20,11 @@
  * click with a mouse beside the board also
  * holds the part; a tap, or a click where the rails are drawers, only selects it, and a mouse drag
  * off the entry carries the part to the board in one gesture. Enter on an entry holds it at the middle
- * of the view. Escape with no part held closes the card before it closes a drawer. With the keyboard
- * the entries are one stop in the Tab order (Up from the first goes back to the filter), and Enter in
- * the filter picks up the unlocked part it keeps whose kind is nearest what was typed (see `pickOf`).
+ * of the view; on a locked entry it says what unlocks the part, holds nothing and leaves the focus on
+ * the entry. Escape with no part held closes the card before it closes a drawer. With the keyboard
+ * the entries, locked ones too, are one stop in the Tab order that the arrow keys, Home and End move
+ * through (Up from the first goes back to the filter), and Enter in the filter picks up the unlocked
+ * part it keeps whose kind is nearest what was typed (see `pickOf`).
  */
 import type { PartRow, Role } from '../engine/part';
 import type { ShelfReading } from '../engine/readings';
@@ -408,7 +411,7 @@ export class Palette {
     rent.textContent = rentCell(offer.rent, now);
     if (locked) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
-    button.setAttribute('aria-label', entryName(offer, now));
+    button.setAttribute('aria-label', entryName(offer, now, row.unlock));
   }
 
   private entry(row: PartRow): Entry {

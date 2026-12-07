@@ -49,11 +49,12 @@ export function rentCell(rent: number, now: Standing): string {
 
 /**
  * What a screen reader hears as an entry's name: the kind, `new` while it is new, and its rent with
- * its unit, or `locked`. The column's head is for the eye, so the unit is heard on every entry.
+ * its unit, or `locked` and what unlocks it (`unlock` is the row's milestone): `Chaos, locked, after
+ * 100 subscribers`. The column's head is for the eye, so the unit is heard on every entry.
  */
-export function entryName(row: Pick<PartRow, 'kind' | 'rent'>, now: Standing): string {
+export function entryName(row: Pick<PartRow, 'kind' | 'rent'>, now: Standing, unlock: string): string {
   const kind = sentence(row.kind);
-  if (now === 'locked') return `${kind}, locked`;
+  if (now === 'locked') return `${kind}, locked, ${unlockClause(unlock)}`;
   return `${kind}, ${now === 'new' ? 'new, ' : ''}${rentLine(row.rent)}`;
 }
 
