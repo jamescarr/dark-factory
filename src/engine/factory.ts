@@ -400,7 +400,9 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
  * `codebase.ts`) and the burden debt gives it (see `debt.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
  * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
  * the price and the reach of the run (see `gateway.ts`), and an advisor wired to the part bills its
- * own tokens and lifts the run (see `advice.ts`). Returns the tokens the part billed, the advisor's not among them.
+ * own tokens and lifts the run (see `advice.ts`). A part whose context has not changed since its last run
+ * saves what `saved` says, and a compactor bills for the compactions (see `ceiling.ts`); the cache is keyed on
+ * the context of the codebase and the knowledge, not on the ticket. Returns the tokens the part billed, the advisor's and the compactor's not among them.
  */
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
@@ -423,7 +425,7 @@ export function startWork(world: World, id: number, station: Station, item: numb
   }
   emit(world, 'item', started);
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
-  if (session.tokens > 0) cost(world, 'tokens', session.tokens, session.by);
+  if (session.tokens > 0 && row.account === 'tokens') cost(world, 'tokens', session.tokens, session.by);
   for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);
   return tokens;
 }
