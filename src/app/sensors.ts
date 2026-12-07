@@ -11,6 +11,7 @@ import { signalReading, type Group } from '../engine/sight';
 import { dollars, span } from './format';
 import { iconFor, type Icon } from './icons';
 import { stripReadings } from './money';
+import { isStock, stockGauges, type StockGauge } from './stocks';
 import { partName } from './wiring';
 
 /** What a group lets the player see, as a noun phrase. Typed by group, so a new group cannot ship without its words. */
@@ -59,7 +60,9 @@ export interface Instrument {
   /** Its spread, or empty when it is exact. */
   readonly spread: string;
   readonly bill: string;
-  /** Its readings with units and ages, in the order the engine gives them. */
+  /** The stocks it reports, each as a gauge; a stock it has no number for yet has none. */
+  readonly stocks: readonly StockGauge[];
+  /** Its other readings with units and ages, in the order the engine gives them. */
   readonly readings: readonly Reading[];
 }
 
@@ -77,7 +80,8 @@ export function instruments(list: readonly InstrumentReading[], rowOf: (kind: st
       late: `${span(it.lag)} late`,
       spread: spread(it.noise),
       bill: bill(it.monthly, it.perUser),
-      readings: stripReadings(it.readings),
+      stocks: stockGauges(it.readings),
+      readings: stripReadings(it.readings).filter(r => !isStock(r.key)),
     });
   }
   return out;

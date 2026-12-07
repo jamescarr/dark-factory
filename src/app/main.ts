@@ -11,7 +11,10 @@
  * behind tabs: Queue, Backlog, Production, News, Readings, Money and Score. The Backlog tab lists each request that waits, with the icon of its source, its kind, how much users seem to want it and how long it has waited, and the verbs that work on one: write a ticket, refine, drop; the features shipped from requests show what each was truly worth only where analytics has revealed it. A line in the top bar tells the last few outside events, newest first,
  * and the News tab keeps the last thirty, each with a button to the incident it opened while that is open. Readings draws each placed sensor as an
  * instrument: its icon and name, its readings with how old each is, how rough it reads and what it
- * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. A
+ * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. The
+ * stocks a sensor reports (codebase size, debt, knowledge freshness) are gauges there; a worker's tile shows its
+ * context against its ceiling while a sensor reports the codebase, and a tile flashes once when a gate
+ * catches a conflict on it, which a queue row also names while the change waits for the player. A
  * signal wire shows the number it carries at its midpoint, and the inspector lists a sensor's signal
  * ports and what each carries. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
  * A price is an input to the run, so it is saved and replayed with it. The root token tank has a funding control beside the
@@ -43,7 +46,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, backlogReadings, builtRequests, conditionReadings, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
@@ -343,6 +346,7 @@ const board: Board = new Board(canvas, {
   lines: limit => lineReadings(run.world, limit),
   tank: id => partTankReading(run.world, id),
   state: id => partStateReading(run.world, id),
+  context: id => contextReading(run.world, id),
   control: id => controlReading(run.world, id),
   name: nameOf,
   signal: id => {
@@ -636,6 +640,7 @@ function frame(now: number): void {
       production.tell(told);
       news.tell(told);
       board.fly(arrivalReadings(run.world, from));
+      board.conflicts(conflictReadings(run.world, from));
       board.invalidate();
     }
   }

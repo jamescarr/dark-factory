@@ -40,9 +40,9 @@ export interface WaitingNote {
 export function describeWaiting(row: WaitingReading, nameOf: (part: number) => string): WaitingNote {
   const count = row.ids.length;
   const head = count === 1 ? `${sentence(row.what)} ${row.ids[0]}` : `${count} ${PLURAL[row.what]}`;
-  const state = row.state === '' ? '' : `, ${STATE_WORDS[row.state] ?? row.state}${row.state === 'failed' ? `${row.gate > 0 ? ' ' : ', '}${failedBy(row.gate, nameOf)}` : ''}`;
+  const state = row.state === '' ? '' : `, ${row.conflict ? 'conflict caught' : (STATE_WORDS[row.state] ?? row.state)}${row.state === 'failed' ? `${row.gate > 0 ? ' ' : ', '}${failedBy(row.gate, nameOf)}` : ''}`;
   const where = row.place === 'desk' ? 'Your desk' : row.place === 'production' ? 'Production' : row.place === 'asked' ? 'Waiting on your answer' : `${nameOf(row.part)}, ${row.port}`;
-  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}/${row.gate}`, what: row.what, title: `${head}${state}`, where, count, gaveUp: gaveUp(row) };
+  return { key: `${row.place}/${row.part}/${row.port}/${row.what}/${row.state}/${row.gate}${row.conflict ? '/conflict' : ''}`, what: row.what, title: `${head}${state}`, where, count, gaveUp: gaveUp(row) };
 }
 
 /** What is announced when the items `fresh` of a gave-up `row` have just landed there. */

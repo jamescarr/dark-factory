@@ -4,7 +4,7 @@ import type { WaitingReading } from '../../src/engine/readings';
 import { describeHand, describeOffer, describeWaiting, refused, verb, verbOrder } from '../../src/app/queue';
 
 const name = (part: number) => `worker mid ${part}`;
-const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', gate: 0, ids: [4], ...over });
+const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', gate: 0, conflict: false, ids: [4], ...over });
 
 describe('the words of the queue', () => {
   test('Prompt is the first verb on screen whatever order the acts are registered in', () => {
