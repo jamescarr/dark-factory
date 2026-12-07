@@ -16,7 +16,7 @@ export const guardrail = partRow({
   time: 1,
   cost: 0.2,
   account: 'ci',
-  rent: 60,
+  rent: 120,
   lens: 'guardrail',
   falsePositiveRate: 0.05,
   screens: { catches: 0.8 },

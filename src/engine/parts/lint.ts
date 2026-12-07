@@ -14,7 +14,7 @@ export const lint = partRow({
   time: 2,
   cost: 0.5,
   account: 'ci',
-  rent: 10,
+  rent: 20,
   lens: 'lint',
   catchRates: { correctness: 0.25, fit: 0, operability: 0.05, maintainability: 0.7 },
   falsePositiveRate: 0.002,

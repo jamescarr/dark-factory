@@ -11,6 +11,6 @@ export const notesFile = partRow({
   role: 'controller',
   icon: 'notes-file',
   says: 'Lets a long job hand off between sessions.',
-  rent: 20,
+  rent: 60,
   notes: { context: 5, minutes: 0.1 },
 });

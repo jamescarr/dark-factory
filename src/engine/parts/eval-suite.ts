@@ -10,7 +10,7 @@ export const evalSuite = partRow({
   role: 'sensor',
   icon: 'eval-suite',
   says: 'Measures each model tier on a fixed set of tickets.',
-  rent: 20,
+  rent: 80,
   reports: ['models'],
   lag: 60,
   noise: 0.02,

@@ -14,6 +14,6 @@ export const chatConnector = partRow({
   icon: 'chat-connector',
   says: 'Lets a wired worker ask a requester, and work on while it waits.',
   ports: [{ name: TOOLS.name, dir: 'out', carries: 'signal' }],
-  rent: 20,
+  rent: 50,
   chats: true,
 });

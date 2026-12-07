@@ -10,7 +10,7 @@ export const costMeter = partRow({
     { name: 'burn', dir: 'out', carries: 'signal' },
     { name: 'cost per merge', dir: 'out', carries: 'signal' },
   ],
-  rent: 30,
+  rent: 60,
   reports: ['spend'],
   lag: 240,
   noise: 0.03,

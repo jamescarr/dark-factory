@@ -10,7 +10,7 @@ export const analytics = partRow({
     { name: 'subscribers', dir: 'out', carries: 'signal' },
     { name: 'visits', dir: 'out', carries: 'signal' },
   ],
-  rent: 50,
+  rent: 100,
   reports: ['market'],
   lag: 180,
   noise: 0.1,

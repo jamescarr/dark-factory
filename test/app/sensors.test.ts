@@ -134,7 +134,7 @@ describe('an instrument says how late, how rough and what it bills, from its row
   test('a sensor that bills for its gates says the bill for the gates placed now', () => {
     const empty = instrumentReadings(runWith('mutation testing').run.world)[0]!;
     const gated = instrumentReadings(runWith('mutation testing', 'unit tests', 'lint').run.world)[0]!;
-    expect(empty.monthly).toBe(60);
+    expect(empty.monthly).toBe(RULES.parts.get('mutation testing')!.rent);
     expect(gated.monthly).toBeGreaterThan(empty.monthly);
     expect(bill(gated.monthly, gated.perUser)).toBe(`$${gated.monthly} a month`);
   });
