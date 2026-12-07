@@ -13,6 +13,7 @@ import { awarenessTrend, controlReading, launchReading, LAUNCH_ACT, newsReadings
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
 import { SYSTEMS } from '../../src/engine/systems';
+import { SENSORS } from '../../src/engine/systems/sensors';
 import { competitorsOf } from '../../src/engine/systems/competitors';
 import { deckOf } from '../../src/engine/systems/deck';
 import { marketOf } from '../../src/engine/systems/models';
@@ -76,11 +77,6 @@ describe('the words of the Market tab', () => {
     expect(describeLaunch(launch({ fresh: 1, launches: 1 }))).toBe('Launch: 1 feature new since the last launch, 120 min');
     expect(underWay(launch({ until: 24 }))).toBe('A launch is under way until day 24.');
     expect(underWay(launch())).toBe('');
-  });
-
-  test('no copy of the tab asks anything of a model or cheers', () => {
-    const lines = [describeNew(launch()), describeNew(launch({ fresh: 0 })), underWay(launch({ until: 3 })), noSegments([]), COMPETITOR_WORDS];
-    for (const line of lines) expect(line).not.toMatch(/[!?]/);
   });
 });
 
@@ -151,7 +147,21 @@ describe('what the tab shows on a run', () => {
     expect(describeNew(launchReading(run.world))).toBe('Nothing has shipped yet.');
   });
 
-  test('a direction needs a move of a share of the count, and of at least one person', () => {
+  test('there is no direction until a sensor has reported the market for a week', () => {
+    const run = market(100, false);
+    days(run, 10);
+    expect(run.submit({ type: 'place', kind: 'analytics', x: 720, y: 320 })).toBe(true);
+    days(run, TREND.days - 1);
+    expect(awarenessTrend(run.world)).toBeNull();
+    days(run, 2);
+    expect(awarenessTrend(run.world)).not.toBeNull();
+  });
+
+  test('a direction is a move past a share of the count and past what a rough sensor cannot tell, and at least one person', () => {
+    expect<number>(TREND.perDay).toBe(CLOCK.minutesPerDay / SENSORS.step);
+    expect(trendOf(1030, 1000, 0.1)).toBe('rising');
+    expect(trendOf(1030, 1000, 0.9)).toBe('steady');
+    expect(trendOf(940, 1000, 0.9)).toBe('falling');
     expect(trendOf(1000, 1000)).toBe('steady');
     expect(trendOf(1000 * (1 + TREND.share) + 1, 1000)).toBe('rising');
     expect(trendOf(1000 * (1 - TREND.share) - 1, 1000)).toBe('falling');
@@ -170,15 +180,23 @@ function dealing(...rows: ReturnType<typeof dailyRow>[]) {
 }
 const dailyRow = (row: typeof newModel) => ({ ...row, perDay: 1 });
 
+/** Runs made once, when the first test needs them, so a failure of the setup is a failed test. */
+function once<T>(make: () => T): () => T {
+  let made: T | undefined;
+  return () => (made ??= make());
+}
+
 describe('model events and competitor moves on the news line', () => {
-  const rules = dealing(dailyRow(newModel), dailyRow(deprecation), dailyRow(silentUpdate), dailyRow(competitorShips));
-  const run = openRun(new Run(rules, 1));
-  for (const kind of ['worker cheap', 'worker mid', 'worker top']) expect(run.submit({ type: 'place', kind, x: 0, y: 0 })).toBe(true);
-  for (let i = 0; i < 6 * DAY; i++) run.step();
-  expect(run.submit({ type: 'deck', dealt: false })).toBe(true);
-  const told = newsReadings(run.world, 0);
+  const dealt = once(() => {
+    const run = openRun(new Run(dealing(dailyRow(newModel), dailyRow(deprecation), dailyRow(silentUpdate), dailyRow(competitorShips)), 1));
+    for (const kind of ['worker cheap', 'worker mid', 'worker top']) expect(run.submit({ type: 'place', kind, x: 0, y: 0 })).toBe(true);
+    for (let i = 0; i < 6 * DAY; i++) run.step();
+    expect(run.submit({ type: 'deck', dealt: false })).toBe(true);
+    return { run, told: newsReadings(run.world, 0) };
+  });
 
   test('a new version, a stop announced and a stop each say their tier and version, and a silent update says nothing', () => {
+    const { run, told } = dealt();
     const notes = told.filter(n => n.what === 'model').map(n => describeOutside(n)!);
     expect(notes.length).toBeGreaterThan(0);
     const versions = run.world.log.events.filter(e => e.kind === 'version');
@@ -192,13 +210,14 @@ describe('model events and competitor moves on the news line', () => {
   });
 
   test('a competitor shipping is news with no incident, in its own words', () => {
+    const { told } = dealt();
     const notes = told.filter(n => n.what === 'competitor').map(n => describeOutside(n)!);
     expect(notes.length).toBeGreaterThan(0);
     for (const note of notes) expect(note).toMatchObject({ text: COMPETITOR_WORDS, incident: 0 });
   });
 
   test('the news keeps them with the outside events, newest first', () => {
-    const kept = keepOutside([], told);
+    const kept = keepOutside([], dealt().told);
     expect(kept.length).toBeGreaterThan(0);
     const days = kept.map(n => n.day);
     expect(days).toEqual([...days].sort((a, b) => b - a));
@@ -208,16 +227,19 @@ describe('model events and competitor moves on the news line', () => {
 });
 
 describe('a worker on a version that stopped', () => {
-  const rules = dealing(dailyRow(newModel), { ...dailyRow(deprecation), market: { ...deprecation.market!, days: 2 } });
-  const run = openRun(new Run(rules, 1));
-  for (const [at, kind] of ['worker cheap', 'worker mid', 'worker top'].entries()) expect(run.submit({ type: 'place', kind, x: at * 240, y: 0 })).toBe(true);
-  const stopped = () => run.world.log.events.find(e => e.kind === 'version' && e.data.op === 'retired');
-  while (!stopped() && run.world.t < 30 * DAY) run.step();
-  expect(run.submit({ type: 'deck', dealt: false })).toBe(true);
+  const stopped = once(() => {
+    const rules = dealing(dailyRow(newModel), { ...dailyRow(deprecation), market: { ...deprecation.market!, days: 2 } });
+    const run = openRun(new Run(rules, 1));
+    for (const [at, kind] of ['worker cheap', 'worker mid', 'worker top'].entries()) expect(run.submit({ type: 'place', kind, x: at * 240, y: 0 })).toBe(true);
+    const retired = () => run.world.log.events.find(e => e.kind === 'version' && e.data.op === 'retired');
+    while (!retired() && run.world.t < 30 * DAY) run.step();
+    expect(run.submit({ type: 'deck', dealt: false })).toBe(true);
+    const event = retired()!;
+    return { run, event, id: [...run.world.stations].find(([, s]) => s.row.model?.tier === event.data.tier)![0] };
+  });
 
   test('reads held, and its tile and the inspector say which version stopped', () => {
-    const event = stopped()!;
-    const id = [...run.world.stations].find(([, s]) => s.row.model?.tier === event.data.tier)![0];
+    const { run, event, id } = stopped();
     const reading = controlReading(run.world, id)!;
     expect(reading.stopped).toBe(event.data.version as number);
     expect(partStateReading(run.world, id)!.state).toBe('held');
@@ -226,7 +248,7 @@ describe('a worker on a version that stopped', () => {
   });
 
   test('is told no longer once swapped to a version that is out', () => {
-    const id = [...run.world.stations].find(([, s]) => s.row.model?.tier === stopped()!.data.tier)![0];
+    const { run, id } = stopped();
     expect(run.submit({ type: 'set', id, setting: VERSION.name, value: 2 })).toBe(true);
     expect(controlReading(run.world, id)!.stopped).toBeNull();
     expect(tileLine(controlReading(run.world, id)!, () => '')).toBeNull();

@@ -27,7 +27,7 @@ import { HOLD, LEVEL, compare, holding, triggered } from './signal';
 import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
-import { awareOn, featuresOf, freshFeatures, launchCount } from './systems/market';
+import { awareOn, featuresOf, freshFeatures, launchCount, watchedDays } from './systems/market';
 import type { World } from './world';
 import { worthState } from './worth';
 
@@ -1025,30 +1025,37 @@ export function newsReadings(world: World, since: number): NewsReading[] {
   return out;
 }
 
-/** How awareness moves: how many days back its trend looks, and the share of what it was it must move by to count. Placeholders until the balance bullet. */
-export const TREND = { days: 7, share: 0.01 } as const;
+/**
+ * How awareness moves. The direction compares a day with the same day `days` earlier, so a sensor
+ * reading it has `days` of samples to average: `perDay` of them a day (one every 30 minutes, see
+ * `SENSORS.step`), which wears its noise down by the square root of their number. A move counts
+ * when it is at least `share` of the count, or at least what is left of the sensor's noise after
+ * that, whichever is larger. Placeholders until the balance bullet.
+ */
+export const TREND = { days: 7, share: 0.01, perDay: 48 } as const;
 
 export type Trend = 'rising' | 'steady' | 'falling';
 
-/** Which way awareness went from `before` to `now`: it must move by `TREND.share` of `before`, and by at least one person. */
-export function trendOf(now: number, before: number): Trend {
-  const room = Math.max(1, before * TREND.share);
+/** Which way awareness went from `before` to `now`, as a sensor of this `noise` can tell: by at least one person. */
+export function trendOf(now: number, before: number, noise = 0): Trend {
+  const room = Math.max(1, before * Math.max(TREND.share, noise / Math.sqrt(TREND.days * TREND.perDay)));
   return now - before > room ? 'rising' : before - now > room ? 'falling' : 'steady';
 }
 
 /**
  * Which way awareness is going, as a sensor that reports the market says it: the day of the newest
- * sample at least the sensor's lag old, against the same count `TREND.days` earlier. Null while no
- * such sensor is placed or none has a sample old enough. A word, never the number it is made from.
+ * sample at least the sensor's lag old, against the same day `TREND.days` earlier. Null until a
+ * sensor has reported the market for `TREND.days` days in a row, and while none has a sample old
+ * enough. A word, never the number it is made from.
  */
 export function awarenessTrend(world: World): Trend | null {
   const how = sensing(world).get('market');
-  if (!how) return null;
+  if (!how || watchedDays(world) < TREND.days) return null;
   const state = sensorState(world);
   const at = state ? sensed(world, state.samples.get('market'), 'aware', how.lag, 0)?.t : world.t;
   if (at === undefined) return null;
   const day = dayOf(at);
-  return trendOf(awareOn(world, day), awareOn(world, day - TREND.days));
+  return trendOf(awareOn(world, day), awareOn(world, day - TREND.days), how.noise);
 }
 
 /** The name of the act that launches the product. */

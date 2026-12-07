@@ -185,6 +185,8 @@ export interface Market {
   readonly byDay: number[];
   /** Features that shipped since the last launch. */
   fresh: number;
+  /** Days in a row, as of the last day's start, that a sensor has reported the market. */
+  watching: number;
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -260,6 +262,11 @@ export function awareOn(world: World, day: number): number {
   return marketState(world)?.byDay[Math.max(0, day)] ?? 0;
 }
 
+/** Days in a row a sensor has reported the market, as of the last day's start; 0 in a world with no market. */
+export function watchedDays(world: World): number {
+  return marketState(world)?.watching ?? 0;
+}
+
 export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MARKET): System<Market> {
   rows.forEach(checkSegment);
 
@@ -305,6 +312,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       peak: 0,
       byDay: [],
       fresh: 0,
+      watching: 0,
     }),
     on(world, state, event) {
       switch (event.kind) {
@@ -432,7 +440,10 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
         state.down = 0;
         state.awareness.push(total(state, 'aware'));
       }
-      if (minuteOfDay(world.t) === 0) state.byDay[dayOf(world.t)] = total(state, 'aware');
+      if (minuteOfDay(world.t) === 0) {
+        state.byDay[dayOf(world.t)] = total(state, 'aware');
+        state.watching = sensing(world).has('market') ? state.watching + 1 : 0;
+      }
       if (minuteOfDay(world.t) !== 0 || state.shipped.size === 0) return;
 
       const day = dayOf(world.t);
