@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { PART, WIRE, distanceToPath, nearestPort, portPoints, route, type Point, type Rect } from '../../src/app/geometry';
+import { PART, PORT_NAME, TEXT, WIRE, distanceToPath, nameSpots, nearestPort, portPoints, route, type Point, type Rect } from '../../src/app/geometry';
+import { fullWires } from '../../src/app/wiring';
 import { passPorts } from '../../src/engine/part';
+import type { LineReading } from '../../src/engine/readings';
+import { PARTS } from '../../src/engine/parts';
 
 const body = (x: number, y: number): Rect => ({ x, y, w: PART.w, h: PART.h });
 
@@ -43,6 +46,31 @@ describe('ports on a body', () => {
   });
 });
 
+describe('port names', () => {
+  test('on a side with room each sits over its own port, inputs to the left of the body and outputs to the right', () => {
+    const ports = passPorts('change', 4, true);
+    const at = { x: 100, y: 200 };
+    const points = portPoints(at, ports);
+    const names = nameSpots(at, ports);
+    names.forEach((n, i) => {
+      expect(n.name).toBe(points[i]!.name);
+      expect(n.y).toBe(points[i]!.y - PORT_NAME.lift);
+      expect(n.dir === 'in' ? n.x < at.x : n.x > at.x + PART.w).toBe(true);
+    });
+  });
+
+  test('on the most crowded side of any part no two touch, and they keep the order of their ports', () => {
+    for (const row of PARTS) {
+      for (const dir of ['in', 'out'] as const) {
+        const ys = nameSpots({ x: 0, y: 0 }, row.ports)
+          .filter(n => n.dir === dir)
+          .map(n => n.y);
+        for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeGreaterThan(TEXT.world);
+      }
+    }
+  });
+});
+
 describe('a wire forward', () => {
   test('across at one height is a straight line, and otherwise one elbow halfway', () => {
     expect(route({ x: 0, y: 10 }, { x: 200, y: 10 }, [])).toEqual([{ x: 0, y: 10 }, { x: 200, y: 10 }]);
@@ -55,7 +83,7 @@ describe('a wire forward', () => {
   });
 });
 
-/** True when every leg of the path runs along an axis: a belt turns only square corners. */
+/** True when every leg of the path runs along an axis: a wire turns only square corners. */
 function square(path: readonly Point[]): boolean {
   return path.every((p, i) => i === 0 || p.x === path[i - 1]!.x || p.y === path[i - 1]!.y);
 }
@@ -137,5 +165,20 @@ describe('picking a wire', () => {
     expect(distanceToPath(path, { x: 50, y: 7 })).toBe(7);
     expect(distanceToPath(path, { x: 104, y: 50 })).toBe(4);
     expect(distanceToPath(path, { x: -3, y: 4 })).toBe(5);
+  });
+});
+
+describe('a wire into a full queue', () => {
+  const queued = (part: number, port: string, count: number, size: number): LineReading => ({ part, port, place: 'queued', count, size, items: [] });
+  const wire = (id: number, to: number, carries: 'change' | 'signal' = 'change') => ({ id, to, toPort: 'in', carries });
+
+  test('is a work wire whose target queue holds all it can', () => {
+    const lines = [queued(2, 'in', 3, 3), queued(3, 'in', 2, 3), queued(4, 'in', 3, 3)];
+    expect([...fullWires(lines, [wire(1, 2), wire(2, 3), wire(3, 5)])]).toEqual([1]);
+  });
+
+  test('is never a signal wire, and a line that is not a queue makes no wire full', () => {
+    const lines: LineReading[] = [queued(2, 'in', 3, 3), { part: 4, port: '', place: 'in work', count: 1, size: 1, items: [] }];
+    expect([...fullWires(lines, [wire(1, 2, 'signal'), wire(2, 4)])]).toEqual([]);
   });
 });

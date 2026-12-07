@@ -16,7 +16,7 @@ import { PART, type Point, type Rect } from './geometry';
  * Placeholders until the balance bullet, in world pixels except `max`, a count of glyphs per line.
  * `lead` is the room between a port and its line of items, past the port's name at `char` pixels a letter.
  */
-export const ITEM = { size: 7, gap: 3, lead: 14, char: 6, max: 8, reach: 8, inset: 12, strip: 12 } as const;
+export const ITEM = { size: 7, gap: 3, lead: 14, char: 7, max: 8, reach: 8, inset: 12, strip: 12 } as const;
 
 const STEP = ITEM.size + ITEM.gap;
 

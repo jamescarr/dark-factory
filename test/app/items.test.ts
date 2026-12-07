@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Flights, FLIGHT } from '../../src/app/flights';
-import { PART, fitView, pointAlong, type Rect } from '../../src/app/geometry';
+import { MIN_ZOOM, PART, TEXT, fitView, pointAlong, zoomAt, type Rect } from '../../src/app/geometry';
 import { ITEM, describeItem, itemAt, layItems, leadOf, type PlacedPort } from '../../src/app/items';
 import type { LineReading } from '../../src/engine/readings';
 
@@ -140,13 +140,21 @@ describe('along a path and framing parts', () => {
     expect(pointAlong(path, 2)).toEqual({ x: 100, y: 100 });
   });
 
-  test('a frame centres what it shows, never magnifies past 1:1 and never shrinks past the zoom limit', () => {
+  test('a frame centres what fits, never magnifies past 1:1, and never shrinks board text under its least size', () => {
     const small = fitView([{ x: 0, y: 0, w: 100, h: 100 }], 800, 600, 16);
     expect(small.k).toBe(1);
     expect((50 - small.x) * small.k).toBe(400);
     expect((50 - small.y) * small.k).toBe(300);
-    const wide = fitView([{ x: 0, y: 0, w: 800, h: 100 }], 400, 600, 0);
-    expect(wide.k).toBe(0.5);
-    expect(fitView([{ x: 0, y: 0, w: 100000, h: 100 }], 400, 600, 0).k).toBe(0.4);
+    const wide = fitView([{ x: 0, y: 0, w: 800, h: 100 }], 400, 600, 16);
+    expect(wide.k).toBe(MIN_ZOOM);
+    expect(TEXT.world * wide.k).toBeGreaterThanOrEqual(TEXT.screen);
+    expect((50 - wide.y) * wide.k).toBe(300);
+  });
+
+  test('zooming out stops where the smallest board text is its least size on screen', () => {
+    let view = { x: 0, y: 0, k: 1 };
+    for (let i = 0; i < 20; i++) view = zoomAt(view, { x: 400, y: 300 }, 0.5);
+    expect(view.k).toBe(MIN_ZOOM);
+    expect(TEXT.world * view.k).toBeGreaterThanOrEqual(TEXT.screen);
   });
 });
