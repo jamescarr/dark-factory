@@ -7,5 +7,6 @@ import { liveResponderWrite } from './live-responder-write';
  */
 export const liveResponderSandboxed: Layout = {
   name: 'live-responder-sandboxed',
+  compared: true,
   inputs: [...liveResponderWrite.inputs, { type: 'place', kind: 'sandbox', x: 1200, y: 400 }],
 };

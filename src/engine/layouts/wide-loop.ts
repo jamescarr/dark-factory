@@ -36,4 +36,4 @@ export function wideLoopOf(queued: boolean): Command[] {
 }
 
 /** The `loop` layout with eight workers in front of one unit-tests gate: their runs overlap, so changes conflict on a codebase of one module. */
-export const wideLoop: Layout = { name: 'wide-loop', inputs: wideLoopOf(false) };
+export const wideLoop: Layout = { name: 'wide-loop', compared: true, inputs: wideLoopOf(false) };

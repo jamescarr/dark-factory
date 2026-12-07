@@ -134,6 +134,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'model events': 'never',
   'modules': 'delivery',
   'month': 'always',
+  'most subscribers': 'market',
   'outage minutes': 'health',
   'outage minutes from agents': 'health',
   'outage minutes today': 'health',
