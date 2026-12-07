@@ -1,7 +1,13 @@
 import type { Bot } from '../bot';
-import type { Command } from '../input';
+import { dayOf } from '../clock';
+import { headroom } from '../effect';
 import { handwork, type Handwork } from '../handwork';
+import type { Command } from '../input';
 import { reached, unlocked } from '../milestone';
+import { asking } from '../questions';
+import { readings } from '../readings';
+import { LAUNCH } from '../systems/launches';
+import { retired, swapTarget, VERSION } from '../versions';
 import type { World } from '../world';
 import { bare, FIRST_PARTS } from './first-parts';
 
@@ -16,9 +22,25 @@ const TUNING = {
   /** After the six needs are answered, tickets go on in turn until the company has merged ten changes and `tickets` are written in all. */
   more: 'ten merges',
   tickets: 24,
-  /** The root tank is topped up by `root` dollars whenever it falls below `rootFloor`. */
+  /** The root tank is topped up by `root` dollars whenever it falls below `rootFloor`, or below `gauged` times what a fuel stop on the board stops at. */
   rootFloor: 500,
   root: 1000,
+  gauged: 2,
+  /** The worker's `mix` setting: mostly fixes, so the requests users send in do not flood the product with features it cannot keep up. */
+  mix: 3,
+  /** The clarity under which the worker asks before it starts: above what refinement makes, so it asks about every refined ticket. */
+  askBelow: 0.85,
+  /** Minutes between the doc gardener's passes: one a month. */
+  gardenEvery: 43200,
+  /** Dollars a month it spends on marketing once the worker takes from the backlog, and the tier that writes it. */
+  budget: 300,
+  writer: 'mid',
+  /** Days between launches; a launch waits while production could not take the traffic it brings. */
+  launchEvery: 120,
+  /** Every `planEvery` days it writes `reliability` reliability tickets, and one more for each `perIncident` incidents opened since the last time. */
+  planEvery: 7,
+  reliability: 1,
+  perIncident: 1,
 };
 
 /** The parts the loop adds to the board, in the order it places them. */
@@ -26,6 +48,9 @@ const LOOP = ['unit tests', 'review', 'merge', 'monitoring', 'responder'] as con
 
 /** The parts that pay once the company has merged ten changes, in the order it places them. */
 const UPGRADE = ['threshold', 'fuel stop', 'holdout scenarios'] as const;
+
+/** The parts that turn what users ask for into work the worker takes itself, in the order it places them. */
+const PULL = ['feedback collector', 'refinement', 'tracker connector', 'error budget'] as const;
 
 const wire = (from: number, fromPort: string, to: number, toPort: string): Command => ({ type: 'wire', from, fromPort, to, toPort });
 
@@ -53,6 +78,16 @@ function find(world: World, has: (kind: string) => boolean): number {
 /** The id of the first placed part of this kind. */
 const idOf = (world: World, kind: string): number => find(world, k => k === kind);
 
+/** The worker it placed first. */
+const workerOf = (world: World): number => find(world, kind => world.rules.parts.get(kind)!.role === 'worker');
+
+/** The root tank level under which a fuel stop on the board stops the worker; 0 with none placed. */
+function gaugedAt(world: World): number {
+  let level = 0;
+  for (const station of world.stations.values()) if (station.row.gauges) level = Math.max(level, (station.settings.floor ?? 0) * world.tanks.filled);
+  return level;
+}
+
 /**
  * What the loop adds once ten changes have merged and its parts are unlocked: `monitoring`'s alert
  * goes through a `threshold` to hold `deploy` while an incident is open, a `fuel stop` holds the
@@ -60,7 +95,7 @@ const idOf = (world: World, kind: string): number => find(world, k => k === kind
  * a check a run removed is still caught.
  */
 function upgrade(world: World): Command[] {
-  const worker = find(world, kind => world.rules.parts.get(kind)!.role === 'worker');
+  const worker = workerOf(world);
   const deploy = find(world, kind => world.rules.parts.get(kind)!.deploys);
   const review = idOf(world, 'review');
   const merge = idOf(world, 'merge');
@@ -85,7 +120,7 @@ function upgrade(world: World): Command[] {
 
 /** The loop: dispatch, verify (unit tests, then review), rework, merge, deploy on a schedule, and a responder fed by monitoring. */
 function build(world: World): Command[] {
-  const worker = find(world, kind => world.rules.parts.get(kind)!.role === 'worker');
+  const worker = workerOf(world);
   const deploy = find(world, kind => world.rules.parts.get(kind)!.deploys);
   const production = find(world, kind => world.rules.parts.get(kind)!.serves);
   const first = world.nextPartId;
@@ -109,14 +144,43 @@ function build(world: World): Command[] {
 }
 
 /**
- * Builds a product that fits, by hand, and then wires a loop. It places a worker, a deploy and
- * production, answers the hobbyists' minimum needs one ticket at a time, and prompts, reads, merges,
- * deploys and responds by hand. Once the subscribers' month pays the rent of the loop too and every
- * part of the loop is unlocked, it wires the loop in one minute, keeps its two tanks funded, and from then on writes the other segments'
- * tickets, in turn until ten changes have merged and two dozen are written, and hands each to the worker's queue. It never responds by hand again. When
- * the parts that pay at ten merges are unlocked it adds them in one minute: `monitoring` through a `threshold` to hold `deploy`,
- * a `fuel stop` on the worker, and `holdout scenarios` before `merge`.
+ * Work from what users ask for: the `feedback collector`'s requests and the support desk's bug
+ * reports go through `refinement`, whose tickets wait in the backlog; a `tracker connector` with
+ * `comment` access lets the worker take them itself and ask about each before it starts; an `error
+ * budget` holds refinement while the month's outage allowance is spent, so new work waits while
+ * production is unsteady. Marketing starts at the same minute.
  */
+function pull(world: World): Command[] {
+  const worker = workerOf(world);
+  const first = world.nextPartId;
+  const [collector, refinement, tracker, budget] = PULL.map((_, i) => first + i) as [number, number, number, number];
+  return [
+    { type: 'place', kind: 'feedback collector', x: 0, y: 480 },
+    { type: 'place', kind: 'refinement', x: 240, y: 480 },
+    { type: 'place', kind: 'tracker connector', x: 240, y: 240 },
+    { type: 'place', kind: 'error budget', x: 480, y: 720 },
+    wire(collector, 'requests', refinement, 'requests'),
+    wire(idOf(world, 'support desk'), 'done', refinement, 'requests'),
+    wire(tracker, 'tools', worker, 'tools'),
+    wire(budget, 'spent', refinement, 'hold'),
+    { type: 'set', id: tracker, setting: 'access', value: 1 },
+    { type: 'set', id: worker, setting: 'ask below', value: TUNING.askBelow },
+    { type: 'set', id: worker, setting: 'mix', value: TUNING.mix },
+    { type: 'writer', tier: TUNING.writer },
+    { type: 'marketing', value: TUNING.budget },
+  ];
+}
+
+/** A doc gardener beside the worker, into the same unit tests, passing once a month. */
+function garden(world: World): Command[] {
+  const gardener = world.nextPartId;
+  return [
+    { type: 'place', kind: 'doc gardener', x: 240, y: 720 },
+    wire(gardener, 'done', idOf(world, 'unit tests'), 'in'),
+    { type: 'set', id: gardener, setting: 'every', value: TUNING.gardenEvery },
+  ];
+}
+
 export const shipsFit: Bot = {
   name: 'ships-fit',
   start: () => {
@@ -124,32 +188,79 @@ export const shipsFit: Bot = {
     let written = 0;
     let wired = false;
     let upgraded = false;
+    let desk = false;
+    let pulled = false;
+    let gardened = false;
+    let launched = -Infinity;
+    let planned = -1;
+    let owed = 0;
+    let counted = 0;
     return world => {
       if (bare(world)) return [...FIRST_PARTS];
-      const out: Command[] = [];
       if (wired && !upgraded && UPGRADE.every(kind => unlocked(world, kind))) {
         upgraded = true;
-        out.push(...upgrade(world));
+        return upgrade(world);
+      }
+      if (wired && !desk && unlocked(world, 'support desk')) {
+        desk = true;
+        return [{ type: 'place', kind: 'support desk', x: 720, y: 480 }];
+      }
+      if (upgraded && desk && !pulled && written >= TUNING.tickets && PULL.every(kind => unlocked(world, kind))) {
+        pulled = true;
+        return pull(world);
+      }
+      if (pulled && !gardened && unlocked(world, 'doc gardener')) {
+        gardened = true;
+        return garden(world);
       }
       if (!wired && subscribers(world) * world.price >= rentWithLoop(world) && LOOP.every(kind => unlocked(world, kind))) {
         wired = true;
         return build(world);
       }
+      const out: Command[] = [];
       if (wired) {
         if (world.tanks.reserve < TUNING.reserveFloor) out.push({ type: 'fund', tank: 'reserve', amount: TUNING.reserve });
-        if (world.tanks.root < TUNING.rootFloor) out.push({ type: 'fund', tank: 'root', amount: TUNING.root });
+        if (world.tanks.root < Math.max(TUNING.rootFloor, TUNING.gauged * gaugedAt(world))) out.push({ type: 'fund', tank: 'root', amount: TUNING.root });
       }
-      // Once the loop is wired the other segments' tickets go on in turn, until ten changes have merged and enough are written.
-      const next =
-        written < needs.length && (wired || written < TUNING.byHand.length)
-          ? needs[written]!
-          : wired && (!reached(world, TUNING.more) || written < TUNING.tickets)
-            ? TUNING.wired[written % TUNING.wired.length]!
-            : null;
-      const how: Handwork = { ticket: next === null ? null : { need: next }, respond: !wired, ship: true, dispatch: wired };
-      const command = handwork(world, how);
-      if (command?.type === 'act' && command.act === 'write ticket') written += 1;
-      if (command) out.push(command);
+      // A worker whose model version has stopped moves to the newest one still running.
+      for (const [id, station] of world.stations) {
+        const value = retired(world, station) ? swapTarget(world, station, false) : null;
+        if (value !== null) out.push({ type: 'set', id, setting: VERSION.name, value });
+      }
+      if (!pulled) {
+        const next =
+          written < needs.length && (wired || written < TUNING.byHand.length)
+            ? needs[written]!
+            : wired && (!reached(world, TUNING.more) || written < TUNING.tickets)
+              ? TUNING.wired[written % TUNING.wired.length]!
+              : null;
+        const how: Handwork = { ticket: next === null ? null : { need: next }, respond: !wired, ship: true, dispatch: wired };
+        const command = handwork(world, how);
+        if (command?.type === 'act' && command.act === 'write ticket') written += 1;
+        if (command) out.push(command);
+        return out;
+      }
+      if (world.hand.queue.length > 0 || world.hand.current !== null) return out;
+      const day = dayOf(world.t);
+      if (day - launched >= TUNING.launchEvery && subscribers(world) * LAUNCH.traffic <= headroom(world)) {
+        launched = day;
+        out.push({ type: 'act', act: 'launch', args: {} });
+        return out;
+      }
+      if (day % TUNING.planEvery === 0 && planned !== day) {
+        planned = day;
+        const opened = Number(readings(world).find(reading => reading.key === 'incidents')!.value);
+        owed += opened - counted;
+        counted = opened;
+        const tickets = TUNING.reliability + Math.floor(owed / TUNING.perIncident);
+        owed %= TUNING.perIncident;
+        for (let i = 0; i < tickets; i++) out.push({ type: 'act', act: 'write ticket', args: { kind: 'reliability' } });
+        return out;
+      }
+      if (asking(world).length > 0) {
+        const command = handwork(world, { ticket: null, respond: false, ship: false, dispatch: true });
+        if (command) out.push(command);
+      }
       return out;
     };
   },
