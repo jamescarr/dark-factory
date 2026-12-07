@@ -3,7 +3,12 @@ import type { Carries } from '../engine/item';
 import type { PortRow } from '../engine/part';
 
 export const CELL = 24;
-export const MIN_ZOOM = 0.4;
+/**
+ * Board type: `world` is the smallest size the board writes text at, in world pixels, and `screen` the least
+ * any text on the board may measure on screen. The view zooms out only as far as keeps the one at the other.
+ */
+export const TEXT = { world: 11, screen: 11 } as const;
+export const MIN_ZOOM = TEXT.screen / TEXT.world;
 export const MAX_ZOOM = 1.5;
 
 export interface Point {
@@ -132,6 +137,35 @@ export function portPoints(at: Point, ports: readonly PortRow[]): PortPoint[] {
   });
 }
 
+/** A port's name is written `gap` past its port, outside the body, `lift` above its wire, and no nearer than `pitch` to the next name on its side. */
+export const PORT_NAME = { gap: 6, lift: 4, pitch: TEXT.world + 1 } as const;
+
+/** Where a port's name is written, with its baseline at (x, y): an input's name ends at x, to the left of the body, and an output's starts there. */
+export interface NameSpot extends Point {
+  readonly name: string;
+  readonly dir: 'in' | 'out';
+}
+
+/**
+ * Where each port's name is written, in row order. Evenly spread ports put each name over its own port's wire;
+ * a side whose ports are nearer than the names have room for fans them out round its middle, so no two touch.
+ */
+export function nameSpots(at: Point, ports: readonly PortRow[]): NameSpot[] {
+  const total = { in: 0, out: 0 };
+  for (const port of ports) total[port.dir]++;
+  const seen = { in: 0, out: 0 };
+  return ports.map(port => {
+    const n = seen[port.dir]++;
+    const step = Math.max(PART.h / (total[port.dir] + 1), PORT_NAME.pitch);
+    return {
+      name: port.name,
+      dir: port.dir,
+      x: at.x + (port.dir === 'out' ? PART.w + PORT_NAME.gap : -PORT_NAME.gap),
+      y: at.y + PART.h / 2 + (n - (total[port.dir] - 1) / 2) * step - PORT_NAME.lift,
+    };
+  });
+}
+
 /** The port nearest `p` within `radius`; the first of equals. */
 export function nearestPort<T extends Point>(ports: Iterable<T>, p: Point, radius: number): T | null {
   let best: T | null = null;
@@ -151,7 +185,7 @@ function within(b: Rect, p: Point): boolean {
   return p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
 }
 
-/** True when an axis-aligned segment comes within `WIRE.clear` of a body: the room a belt needs beside it. */
+/** True when an axis-aligned segment comes within `WIRE.clear` of a body: the room a wire keeps beside it. */
 function grazes(a: Point, b: Point, r: Rect): boolean {
   return (
     Math.min(a.x, b.x) < r.x + r.w + WIRE.clear &&

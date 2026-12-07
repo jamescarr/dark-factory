@@ -40,10 +40,9 @@ import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
 import { piecesOf, planBars, planOf } from './plans';
-import { BELT, advancePhase, beltSpeed, stoppedWires } from './belt';
 import { TAKEN } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
-import { hookup, reachable, type Hookup, type PortRef, type WireInfo } from './wiring';
+import { fullWires, hookup, reachable, type Hookup, type PortRef, type WireInfo } from './wiring';
 
 export interface BoardPart {
   readonly id: number;
@@ -112,10 +111,9 @@ export interface Pointed {
   readonly key: boolean;
 }
 
-/** How the clock runs: whether it does, how many game minutes each wall second, and whether the player asked for no motion. */
+/** How the clock runs: whether it does, and whether the player asked for no motion, which keeps items from riding their wires. */
 export interface Pace {
   readonly running: boolean;
-  readonly minutesPerSecond: number;
   readonly reduced: boolean;
 }
 
@@ -126,12 +124,9 @@ const PINCH_RATE = 0.01;
 const KEY_PAN = 48;
 /** Scale factor of one `+` or `-` key press. */
 const KEY_ZOOM = 1.25;
-/**
- * The dot grid: a dot at every cell corner, every `major` cells a larger and brighter one. Dots are squares
- * `dot` and `majorDot` screen pixels across. Zoomed out until a cell is under `denseBelow` screen pixels, only the major dots are drawn.
- */
-const GRID = { major: 5, dot: 1.5, majorDot: 2.5, alpha: 0.2, majorAlpha: 0.4, denseBelow: 12 } as const;
-/** A frame after a longer wait than this counts as this long, so belts and items never jump. */
+/** The dot grid: a dot at every cell corner, every `major` cells a larger and brighter one. Dots are squares `dot` and `majorDot` screen pixels across. */
+const GRID = { major: 5, dot: 1.5, majorDot: 2.5, alpha: 0.2, majorAlpha: 0.4 } as const;
+/** A frame after a longer wait than this counts as this long, so items never jump. */
 const MAX_STEP_SECONDS = 0.25;
 /** Screen pixels a press may move and still be a click. */
 const TAP_SLOP = 4;
@@ -152,9 +147,6 @@ const GHOST_ALPHA = 0.55;
 
 /** The word a ghost over a taken place carries. */
 const TAKEN_WORD = 'taken';
-
-/** Port names are written at this zoom and above, and always on the selected part. */
-const LABEL_ZOOM = 0.7;
 /** How long a conflict flashes on a tile, in milliseconds of the wall clock. */
 const FLASH_MS = 1200;
 const NO_STATES: ReadonlyMap<string, PortState> = new Map();
@@ -236,9 +228,9 @@ export class Board {
   /** A touch that began on an item, or none: lifted without moving, it picks the item. */
   private touch: { pointer: number; at: Point; item: number | null } | null = null;
   private carry: Carry | null = null;
-  private pace: Pace = { running: false, minutesPerSecond: 0, reduced: false };
-  /** How far each belt's chevrons have slid, by wire. */
-  private readonly phases = new Map<number, number>();
+  private pace: Pace = { running: false, reduced: false };
+  /** The part the mouse or pen is over, whose port names are written; null under touch, while pressed and off the canvas. */
+  private hover: number | null = null;
   /** Wall milliseconds the clock has run while it ran. Flights are timed by it, so a paused board holds its items where they are. */
   private flow = 0;
   private drawnAt = 0;
@@ -266,6 +258,7 @@ export class Board {
     canvas.addEventListener('pointercancel', e => this.cancel(e));
     canvas.addEventListener('pointerleave', e => {
       canvas.classList.remove('over-part', 'over-port', 'over-wire', 'over-item');
+      this.hoverOn(null);
       const carry = this.carry;
       if (carry?.pointed && carry.drag === null && carry.press === null && e.pointerType !== 'touch') {
         carry.at = null;
@@ -322,9 +315,9 @@ export class Board {
     this.schedule();
   }
 
-  /** Show these items travelling down their wires. */
+  /** Show these items travelling down their wires; under reduced motion they land without riding. */
   fly(arrivals: readonly Flying[]): void {
-    if (arrivals.length === 0) return;
+    if (arrivals.length === 0 || this.pace.reduced) return;
     this.flights.launch(arrivals, this.flow);
     this.schedule();
   }
@@ -363,6 +356,13 @@ export class Board {
     return this.carry?.kind ?? null;
   }
 
+  /** The pointer is now over this part, or over none: its port names are written while it is. */
+  private hoverOn(part: number | null): void {
+    if (part === this.hover) return;
+    this.hover = part;
+    this.schedule();
+  }
+
   /** The world point at the middle of the canvas. */
   private centre(): Point {
     return toWorld(this.view, { x: this.width / 2, y: this.height / 2 });
@@ -389,6 +389,7 @@ export class Board {
     if (!this.host.row(kind)) return;
     this.endCarry();
     if (this.selection) this.select(null);
+    this.hoverOn(null);
     const drag = typeof grip === 'object' ? grip.drag : null;
     this.carry = { kind, at: grip === 'key' ? this.ghostAt(this.centre()) : null, drag, press: null, pointed: false };
     this.canvas.classList.add('placing');
@@ -614,8 +615,7 @@ export class Board {
     for (const wire of this.host.wires()) {
       const path = this.path(wire, bodies, ports);
       const d = path ? distanceToPath(path, world) : Infinity;
-      // A belt is as wide as its rails; a signal wire is a thin line.
-      const reach = Math.max(WIRE_REACH / this.view.k, wire.carries === 'signal' ? 0 : BELT.half);
+      const reach = WIRE_REACH / this.view.k;
       if (d <= reach && d <= far) {
         best = wire.id;
         far = d;
@@ -668,6 +668,7 @@ export class Board {
       return;
     }
     this.canvas.setPointerCapture(e.pointerId);
+    this.hoverOn(null);
     const at = this.screen(e);
     const first = this.pointers.size === 0;
     this.pointers.set(e.pointerId, at);
@@ -715,12 +716,15 @@ export class Board {
       const bodies = this.bodies();
       const ports = this.ports(bodies);
       const item = itemAt(this.spots, world, this.itemReach());
-      const overPort = item === null && nearestPort(ports, world, this.reach()) !== null;
-      const overPart = item === null && partAt(this.host.parts(), world) !== null;
+      const port = nearestPort(ports, world, this.reach());
+      const under = partAt(this.host.parts(), world);
+      const overPort = item === null && port !== null;
+      const overPart = item === null && under !== null;
       this.canvas.classList.toggle('over-item', item !== null);
       this.canvas.classList.toggle('over-port', overPort);
       this.canvas.classList.toggle('over-part', overPart && !overPort);
       this.canvas.classList.toggle('over-wire', item === null && !overPort && !overPart && this.wireAt(world, bodies, ports) !== null);
+      if (e.pointerType !== 'touch') this.hoverOn(port?.part ?? under);
       if (item) this.look(item.id, false);
       else if (this.looking && !this.looking.key) this.look(null, false);
       return;
@@ -890,14 +894,14 @@ export class Board {
     const link = this.carryLink();
     const lines = this.host.lines(ITEM.max);
     this.plates = [];
-    const belts = this.drawWires(bodies, ports, lines, seconds);
+    this.drawWires(bodies, ports, lines);
     this.drawParts(far, this.portStates(bodies, ports, link));
     // A signal wire's number is drawn over the tiles, so a short wire still shows it.
     for (const plate of this.plates) drawSignalValue(this.ctx, plate.at, plate.shown, this.theme, this.view.k);
     const flying = this.drawItems(bodies, ports, lines);
     this.drawPull(bodies, ports);
     this.drawGhost(bodies, ports, link);
-    this.animating = this.pace.running && (belts || flying);
+    this.animating = this.pace.running && flying;
     if (this.animating) this.schedule();
   }
 
@@ -909,10 +913,8 @@ export class Board {
     const last = Math.ceil(far.x / CELL);
     const top = Math.floor(y / CELL);
     const bottom = Math.ceil(far.y / CELL);
-    const dense = CELL * k < GRID.denseBelow;
     ctx.fillStyle = this.gridColor;
     for (const major of [false, true]) {
-      if (dense && !major) continue;
       const size = (major ? GRID.majorDot : GRID.dot) / k;
       ctx.globalAlpha = major ? GRID.majorAlpha : GRID.alpha;
       ctx.beginPath();
@@ -948,25 +950,18 @@ export class Board {
     return states;
   }
 
-  /** Draws every wire, its chevrons `seconds` further on unless its queue is full. True when any belt is moving. */
-  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[], seconds: number): boolean {
+  /** Draws every wire, amber where its queue is full, and keeps the numbers signal wires carry to write over the tiles. */
+  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): void {
     const chosen = this.selection && 'wire' in this.selection ? this.selection.wire : null;
     const wires = [...this.host.wires()];
-    const stopped = stoppedWires(lines, wires);
-    const speed = this.pace.running && !this.pace.reduced ? beltSpeed(this.pace.minutesPerSecond) : 0;
-    let moving = false;
+    const full = fullWires(lines, wires);
     for (const wire of wires) {
       const path = this.path(wire, bodies, ports);
       if (!path) continue;
-      const halt = stopped.has(wire.id);
-      const phase = advancePhase(this.phases.get(wire.id) ?? 0, seconds, speed, halt);
-      this.phases.set(wire.id, phase);
-      if (speed > 0 && !halt && wire.carries !== 'signal') moving = true;
-      drawWire(this.ctx, path, wire.carries, wire.id === chosen, this.theme, this.view.k, { phase, stopped: halt });
+      drawWire(this.ctx, path, wire.carries, wire.id === chosen, full.has(wire.id), this.theme, this.view.k);
       const said = wire.carries === 'signal' ? this.host.signal(wire.id) : null;
       if (said !== null) this.plates.push({ at: pointAlong(path, 0.5), shown: said });
     }
-    return moving;
   }
 
   /** Every item where it is, the counts beside the lines, and the items still travelling down their wires. True when some are still travelling. */
@@ -1014,7 +1009,7 @@ export class Board {
     const target = this.pullTarget(pull, bodies, ports);
     const end: Point = target ?? pull.at;
     const [from, to] = pull.origin.dir === 'out' ? [pull.origin, end] : [end, pull.origin];
-    drawWire(this.ctx, route(from, to, [...bodies.values()]), pull.origin.carries, true, this.theme, this.view.k);
+    drawWire(this.ctx, route(from, to, [...bodies.values()]), pull.origin.carries, true, false, this.theme, this.view.k);
   }
 
   /** The part in hand, half faded where it would go, and the wire it would draw there. */
@@ -1033,7 +1028,7 @@ export class Board {
     const theirs = link && ports.find(p => p.part === link.part && p.name === link.port);
     if (link && joined && theirs) {
       const [from, to] = link.ghostDir === 'out' ? [joined, theirs] : [theirs, joined];
-      drawWire(ctx, route(from, to, [...bodies.values(), { x: carry.at.x, y: carry.at.y, w: PART.w, h: PART.h }]), joined.carries, true, theme, k);
+      drawWire(ctx, route(from, to, [...bodies.values(), { x: carry.at.x, y: carry.at.y, w: PART.w, h: PART.h }]), joined.carries, true, false, theme, k);
     }
     ctx.globalAlpha = GHOST_ALPHA;
     drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, null, NO_MARKS, theme, k);
@@ -1079,7 +1074,7 @@ export class Board {
       const tools = this.host.tools(id);
       const marks = { context: this.host.context(id), conflict: until !== undefined && until > now, access: toolsWord(tools), asking: askingWord(tools) };
       drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), marks, this.theme, k);
-      drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, selected || k >= LABEL_ZOOM, this.theme, k);
+      drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, selected || id === this.hover, this.theme, k);
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);
     const dragged = drag && this.host.part(drag.id);

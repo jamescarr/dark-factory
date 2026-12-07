@@ -1,6 +1,7 @@
-/** Which ports a wire may join, and what to call a part. No DOM. */
+/** Which ports a wire may join, which wires feed a full queue, and what to call a part. No DOM. */
 import type { Carries } from '../engine/item';
 import type { PartRow, PortRow } from '../engine/part';
+import type { LineReading } from '../engine/readings';
 import { CELL, PART, bodyGap, type Point } from './geometry';
 
 export interface PortRef {
@@ -22,6 +23,16 @@ export interface WireInfo {
   readonly to: number;
   readonly toPort: string;
   readonly carries: Carries;
+}
+
+/** The work wires whose input queue holds all it can. */
+export function fullWires(lines: readonly LineReading[], wires: Iterable<Pick<WireInfo, 'id' | 'to' | 'toPort' | 'carries'>>): Set<number> {
+  const out = new Set<number>();
+  for (const wire of wires) {
+    if (wire.carries === 'signal') continue;
+    if (lines.some(l => l.place === 'queued' && l.part === wire.to && l.port === wire.toPort && l.size > 0 && l.count >= l.size)) out.add(wire.id);
+  }
+  return out;
 }
 
 /** Two parts of one kind are told apart by their number. */

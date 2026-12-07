@@ -1,5 +1,5 @@
 /**
- * Items riding a belt. The engine moves an item into the next queue in one minute; the board
+ * Items riding a wire. The engine moves an item into the next queue in one minute; the board
  * shows it riding its wire for a moment of the time the clock has run, and the queue shows it only once it lands.
  * No DOM, no clock of its own: the caller says what time it is, and holds it still while the clock is paused.
  */

@@ -6,6 +6,7 @@
  */
 import type { ItemType } from '../engine/item';
 import type { Theme } from './body';
+import { TEXT } from './geometry';
 import { ITEM, type Label } from './items';
 import { barWords, type PlanBar } from './plans';
 
@@ -81,7 +82,7 @@ export function drawPlanBar(ctx: CanvasRenderingContext2D, bar: PlanBar, lit: bo
   ctx.stroke();
   const words = barWords(bar, lit);
   if (words === '') return;
-  ctx.font = `9px ${theme.mono}`;
+  ctx.font = `${TEXT.world}px ${theme.mono}`;
   ctx.fillStyle = color;
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(words, bar.x0, bar.y - 3);
@@ -98,7 +99,7 @@ export function drawLabel(ctx: CanvasRenderingContext2D, label: Label, theme: Th
     ctx.lineTo(label.bar.x, label.bar.y + ITEM.size);
     ctx.stroke();
   }
-  ctx.font = `10px ${theme.mono}`;
+  ctx.font = `${TEXT.world}px ${theme.mono}`;
   ctx.textAlign = label.align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = tone;

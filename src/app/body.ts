@@ -5,7 +5,7 @@
 import type { PartRow } from '../engine/part';
 import type { ContextReading, StateReading, TankReading } from '../engine/readings';
 import { GAUGE, drawContextGauge, drawGauge } from './gauge';
-import { PART, portPoints, type Point } from './geometry';
+import { PART, TEXT, nameSpots, portPoints, type Point } from './geometry';
 import { drawIcon } from './icon-draw';
 import { iconFor } from './icons';
 import { LIGHT, drawLight, stateColor } from './light';
@@ -111,18 +111,18 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
   ctx.fillText(fit(ctx, row.kind, PART.w - TEXT_X - PAD), x + TEXT_X, y + 34);
   if (state) {
     ctx.fillStyle = stateColor(state.state, theme);
-    ctx.font = `11px ${theme.mono}`;
+    ctx.font = `${TEXT.world}px ${theme.mono}`;
     ctx.fillText(state.state, x + TEXT_X, y + 50);
     // What holds the part comes before how many questions it has open.
     const line = note ?? (marks.asking === '' ? null : marks.asking);
     if (line) {
       ctx.fillStyle = note ? (state.state === 'held' ? stateColor('held', theme) : theme.muted) : theme.amber;
-      ctx.font = `10px ${theme.mono}`;
-      ctx.fillText(fit(ctx, line, PART.w - TEXT_X - PAD - (tank ? GAUGE.part.w + 34 : 0)), x + TEXT_X, y + 63);
+      ctx.font = `${TEXT.world}px ${theme.mono}`;
+      ctx.fillText(fit(ctx, line, PART.w - TEXT_X - PAD - (tank ? GAUGE.part.w + 36 : 0)), x + TEXT_X, y + 63);
     }
     if (marks.access !== '' && !marks.conflict) {
       ctx.fillStyle = theme.muted;
-      ctx.font = `11px ${theme.mono}`;
+      ctx.font = `${TEXT.world}px ${theme.mono}`;
       ctx.textAlign = 'right';
       ctx.fillText(fit(ctx, marks.access, PART.w - TEXT_X - PAD - 54), x + PART.w - PAD, y + 50);
       ctx.textAlign = 'left';
@@ -140,9 +140,9 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
   if (marks.context) {
     const past = contextPast(marks.context);
     ctx.fillStyle = past ? theme.red : theme.muted;
-    ctx.font = `10px ${theme.mono}`;
+    ctx.font = `${TEXT.world}px ${theme.mono}`;
     ctx.fillText('context', x + TEXT_X, y + 18);
-    drawContextGauge(ctx, x + TEXT_X + 46, y + 13, marks.context, theme, k);
+    drawContextGauge(ctx, x + TEXT_X + 52, y + 13, marks.context, theme, k);
   }
   if (marks.conflict) {
     const gap = 7;
@@ -150,13 +150,13 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
     ctx.lineWidth = 2 / k;
     ctx.strokeRect(x - gap, y - gap, PART.w + 2 * gap, PART.h + 2 * gap);
     ctx.fillStyle = theme.red;
-    ctx.font = `11px ${theme.mono}`;
+    ctx.font = `${TEXT.world}px ${theme.mono}`;
     ctx.textAlign = 'right';
     ctx.fillText(CONFLICT_WORD, x + PART.w - PAD, y + 50);
     ctx.textAlign = 'left';
   }
   ctx.fillStyle = theme.muted;
-  ctx.font = `11px ${theme.mono}`;
+  ctx.font = `${TEXT.world}px ${theme.mono}`;
   ctx.textAlign = 'right';
   if (id !== null) ctx.fillText(`#${id}`, x + PART.w - PAD - LIGHT - 6, y + 18);
   ctx.textAlign = 'left';
@@ -166,7 +166,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
   const gaugeY = y + PART.h - 15;
   drawGauge(ctx, gaugeX, gaugeY, w, h, share(tank.level, tank.size), theme, k);
   ctx.fillStyle = theme.muted;
-  ctx.font = `10px ${theme.mono}`;
+  ctx.font = `${TEXT.world}px ${theme.mono}`;
   ctx.textAlign = 'right';
   ctx.fillText('tank', gaugeX - 6, gaugeY + h + 1);
   ctx.textAlign = 'left';
@@ -175,14 +175,14 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
 /** How a port looks: at rest, reachable by the wire being drawn, or the one that wire would join. */
 export type PortState = 'idle' | 'open' | 'aim';
 
-/** Port marks are this many world pixels across. A work port is a square and a signal port a circle. */
-const MARK = 8;
-const LABEL_GAP = 6;
+/** A port is a small square this many world pixels across, whatever it carries: the wire into it says that. */
+const MARK = 6;
 
 /**
  * Draws a part's ports where `portPoints` puts them. `state` says how each looks, by port name;
- * a port in `lit` is a signal input that reads 1 or more, drawn filled so a hold or a select reads from a still frame;
- * `labels` writes the names outside the body, inputs to its left and outputs to its right.
+ * a port in `lit` is a signal input that reads 1 or more, drawn filled so a hold or a select reads from a still frame.
+ * A port's name is written where `nameSpots` puts it while `named` (the pointer is over the part, or it is
+ * selected), and on the ports a wire being drawn could join.
  */
 export function drawPorts(
   ctx: CanvasRenderingContext2D,
@@ -190,25 +190,26 @@ export function drawPorts(
   row: PartRow,
   state: ReadonlyMap<string, PortState>,
   lit: ReadonlySet<string>,
-  labels: boolean,
+  named: boolean,
   theme: Theme,
   k: number,
 ): void {
+  const names = nameSpots(at, row.ports);
   ctx.lineWidth = 1 / k;
-  ctx.font = `10px ${theme.mono}`;
-  for (const port of portPoints(at, row.ports)) {
+  ctx.font = `${TEXT.world}px ${theme.mono}`;
+  portPoints(at, row.ports).forEach((port, i) => {
     const mode = state.get(port.name) ?? 'idle';
     ctx.beginPath();
-    if (port.carries === 'signal') ctx.arc(port.x, port.y, MARK / 2, 0, Math.PI * 2);
-    else ctx.rect(port.x - MARK / 2, port.y - MARK / 2, MARK, MARK);
+    ctx.rect(port.x - MARK / 2, port.y - MARK / 2, MARK, MARK);
     ctx.fillStyle = mode === 'aim' ? theme.focus : lit.has(port.name) ? theme.amber : theme.fill;
     ctx.fill();
     ctx.strokeStyle = mode === 'idle' ? theme.muted : theme.focus;
     ctx.stroke();
-    if (!labels) continue;
+    if (!named && mode === 'idle') return;
+    const spot = names[i]!;
     ctx.fillStyle = mode === 'idle' ? theme.muted : theme.bright;
     ctx.textAlign = port.dir === 'out' ? 'left' : 'right';
-    ctx.fillText(port.name, port.x + (port.dir === 'out' ? LABEL_GAP : -LABEL_GAP), port.y - 4);
-  }
+    ctx.fillText(port.name, spot.x, spot.y);
+  });
   ctx.textAlign = 'left';
 }

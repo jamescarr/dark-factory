@@ -558,9 +558,9 @@ if (layout || restored) board.fit();
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-/** Tell the board how the clock runs: belts slide with it and hold still while it is paused or the player asked for no motion; items still ride. */
+/** Tell the board how the clock runs: items ride their wires while it runs, and land without riding when the player asked for no motion. */
 function syncPace(): void {
-  board.setPace({ running: !ticker.paused, minutesPerSecond: PACE.minutesPerSecond * ticker.speed, reduced: reducedMotion.matches });
+  board.setPace({ running: !ticker.paused, reduced: reducedMotion.matches });
 }
 reducedMotion.addEventListener('change', syncPace);
 
@@ -586,7 +586,6 @@ function wait(): void {
 
 function setSpeed(speed: Speed): void {
   ticker.speed = speed;
-  syncPace();
   speedButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(SPEEDS[i] === speed)));
   saveClock({ speed, paused: waiting ? false : ticker.paused });
 }
@@ -653,7 +652,7 @@ function frame(now: number): void {
     const from = run.world.t;
     for (let n = ticker.advance(dt); n > 0; n--) run.step();
     if (run.world.t !== from) {
-      // Items ride their belts, also under reduced motion; only the chevrons hold still then.
+      // Items ride their wires; under reduced motion the board lands them without riding.
       const told = newsReadings(run.world, from);
       production.tell(told);
       news.tell(told);
