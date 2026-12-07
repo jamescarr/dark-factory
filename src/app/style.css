@@ -406,7 +406,7 @@ button[aria-pressed='true'] {
 .work {
   display: grid;
   flex: 1;
-  grid-template-columns: 168px minmax(0, 1fr) 308px;
+  grid-template-columns: 208px minmax(0, 1fr) 308px;
   grid-template-rows: minmax(0, 1fr);
   gap: 6px;
   min-height: 0;
@@ -428,8 +428,12 @@ button[aria-pressed='true'] {
   border: 1px solid var(--border);
 }
 
+/* The list runs edge to edge in its rail, so a kind and its rent share one line. */
 .palette {
-  padding: 10px;
+  /* No padding on top: the sticky head would stop that far below the rail's edge. */
+  padding: 0 0 8px;
+  /* A focused entry scrolls into view below the sticky head, not under it. */
+  scroll-padding-top: 24px;
 }
 
 .palette h2,
@@ -442,7 +446,7 @@ button[aria-pressed='true'] {
 }
 
 .palette h2 {
-  margin-bottom: 8px;
+  margin: 8px 8px 6px;
 }
 
 .palette summary {
@@ -458,7 +462,7 @@ button[aria-pressed='true'] {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 12px 0 4px;
+  margin: 6px 8px 2px;
   font-size: 12px;
   font-weight: 400;
   color: var(--muted);
@@ -474,8 +478,19 @@ button[aria-pressed='true'] {
   content: '-';
 }
 
+/* While the filter holds text every group with a match is open and cannot be folded, so it shows no sign. */
+.palette.filtering summary {
+  cursor: default;
+}
+
+.palette.filtering details h3::after {
+  content: none;
+}
+
 .palette .filter {
-  width: 100%;
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px;
   font: inherit;
   font-size: 13px;
   color: var(--text);
@@ -486,67 +501,90 @@ button[aria-pressed='true'] {
 }
 
 .palette .count {
-  margin: 6px 0 0;
+  margin: 4px 8px 0;
   font-size: 12px;
   color: var(--muted);
 }
 
+/* The head of the rent column carries its unit once and stays at the top of the rail while the list scrolls. */
+.palette .head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 6px 0 0;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  color: var(--muted);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
 .palette ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.palette button {
+/* One line per part, 24 px tall: icon, kind in full, then the mark and the rent at the right. */
+.palette li button {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 3px;
   width: 100%;
+  min-height: 24px;
+  /* More room at the right, where a scrollbar drawn over the rail would sit on the rent. */
+  padding: 0 6px 0 4px;
+  font-size: 12px;
+  line-height: 16px;
   text-align: left;
+  background: transparent;
+  border: 0;
+}
+
+.palette li button:hover {
+  background: var(--panel-raised);
 }
 
 .palette button svg {
   flex: none;
 }
 
-.palette .meta {
-  display: flex;
-  gap: 8px;
+.palette .kind {
+  flex: 1 1 auto;
+  white-space: nowrap;
 }
 
 /* New: a word, in the focus color. */
 .palette .mark {
-  font-size: 12px;
   color: var(--cyan);
 }
 
-.palette li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.palette .rent {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
-/* A part not unlocked is an outline: dashed border, no fill, muted text. It stays focusable to say why it cannot be picked up. */
+/* A part not unlocked is an outline: dashed, no fill, muted text. It stays focusable to say why it cannot be picked up. */
 .palette li.locked button {
   color: var(--muted);
   background: transparent;
-  border-style: dashed;
+  outline: 1px dashed var(--control);
+  outline-offset: -1px;
   cursor: not-allowed;
 }
 
 .palette li.locked button:hover {
   color: var(--muted);
-  border-color: var(--control);
 }
 
-.palette .says,
-.palette .rent,
-.reveals {
-  color: var(--muted);
-  font-size: 12px;
+/* The focus ring sits inside the line, over a locked entry's outline too. */
+.palette li button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
 }
 
 .inspector {

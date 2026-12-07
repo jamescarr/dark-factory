@@ -1,12 +1,13 @@
 /**
  * The words and the rules of the parts shelf, apart from the page: what stops a part being picked
- * up, the line that says what unlocks it, its rent, and which parts a filter keeps. Pure: rows and
- * a few facts in, strings and flags out. It names no part kind; everything about a part comes from
- * its row.
+ * up, the line that says what unlocks it, its rent, what describes an entry, and which parts a
+ * filter keeps. Pure: rows and a few facts in, strings and flags out. It names no part kind;
+ * everything about a part comes from its row.
  */
 import { MILESTONES } from '../engine/milestones';
 import type { PartRow } from '../engine/part';
 import { dollars, sentence } from './format';
+import { reveals } from './sensors';
 
 /**
  * Where a part stands on the shelf: `locked` until its milestone is reached, `new` from then until
@@ -31,9 +32,23 @@ export function lockedLine(unlock: string): string {
   return `${sentence(unlockClause(unlock))}.`;
 }
 
-/** A part's rent as the shelf writes it. */
+/** A part's rent with its unit, as a sentence would carry it. */
 export function rentLine(rent: number): string {
   return rent === 0 ? 'no rent' : `${dollars(rent)} a month`;
+}
+
+/** What an entry shows in the rent column: dollars alone (`$60`, `$0`), or `locked`. The column's head carries the unit. */
+export function rentCell(rent: number, now: Standing): string {
+  return now === 'locked' ? 'locked' : dollars(rent);
+}
+
+/**
+ * What describes an entry, off the list: what the part says, what a sensor reveals, and its rent
+ * with its unit, or what unlocks it when it is locked. A screen reader hears the unit on every entry.
+ */
+export function described(row: Pick<PartRow, 'says' | 'rent' | 'unlock' | 'reports'>, locked: boolean): string {
+  const lines = [row.says, reveals(row), locked ? lockedLine(row.unlock) : `${sentence(rentLine(row.rent))}.`];
+  return lines.filter(Boolean).join(' ');
 }
 
 /** True when a part matches what was typed in the filter: every word of it is in the kind or in what the part says, in any case. An empty filter matches every part. */
