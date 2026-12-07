@@ -11,7 +11,6 @@ export const gateway = partRow({
   role: 'controller',
   icon: 'gateway',
   says: 'Moves runs to another provider during an outage.',
-  unlock: 'first provider outage',
   rent: 200,
   gateway: { premium: 2, reach: 0.7, cache: 0.3 },
 });

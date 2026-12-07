@@ -50,7 +50,7 @@ describe('the digital twin', () => {
     expect(row.cost).toBe(0);
     expect(row.rent).toBeGreaterThan(RULES.parts.get('staging')!.rent);
     expect(row.catchRates.operability).toBeGreaterThan(RULES.parts.get('staging')!.catchRates.operability);
-    expect(row.unlock).toBe('first bad dependency');
+    expect(row.unlock).toBe('');
   });
 
   test('it adds its rent and leaves the merged count as it was', () => {

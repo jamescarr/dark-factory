@@ -10,6 +10,5 @@ export const contextCompactor = partRow({
   role: 'controller',
   icon: 'context-compactor',
   says: 'Lets a run go past the ceiling, at a loss.',
-  unlock: 'fifty merges',
   compacts: { tokens: 8, loss: 0.3 },
 });

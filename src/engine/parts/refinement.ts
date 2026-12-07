@@ -15,7 +15,6 @@ export const refinement = partRow({
   role: 'worker',
   icon: 'refinement',
   says: 'Turns a vague request into a clear ticket.',
-  unlock: 'ten merges',
   ports: [
     { name: 'requests', dir: 'in', carries: 'request', queue: 4 },
     { name: 'done', dir: 'out', carries: 'ticket' },

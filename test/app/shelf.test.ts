@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import { CLOCK } from '../../src/engine/clock';
-import type { Command } from '../../src/engine/input';
 import { unlocked } from '../../src/engine/milestone';
-import { newsReadings, offerReadings, productionReadings, waitingReadings } from '../../src/engine/readings';
+import { newsReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { describeNews } from '../../src/app/incidents';
 import { lockedLine, matches, rentLine, standing, unlockClause } from '../../src/app/shelf';
@@ -11,59 +11,38 @@ import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
 const rows = [...RULES.parts.values()].filter(row => !row.scripted);
-
-const send = (run: Run, ...commands: Command[]) => {
-  for (const c of commands) expect(run.submit(c)).toBe(true);
-};
-
-function take(run: Run, act: string): boolean {
-  const offer = offerReadings(run.world, waitingReadings(run.world), null).find(o => o.act === act);
-  return offer !== undefined && run.submit({ type: 'act', act: offer.act, args: offer.args });
-}
+const REWARDS = ['chaos', 'error budget', 'support desk'];
 
 /** The kinds the shelf lets the player pick up now. */
 const offered = (run: Run) => rows.filter(row => unlocked(run.world, row.kind)).map(row => row.kind);
 
-/** A run on the starting parts that ships its first release. */
-function afterFirstDeploy(): Run {
-  const run = new Run(RULES, 1);
-  send(
-    run,
-    { type: 'deck', dealt: false },
-    { type: 'place', kind: 'worker cheap', x: 0, y: 0 },
-    { type: 'place', kind: 'deploy', x: 240, y: 0 },
-    { type: 'place', kind: 'production', x: 480, y: 0 },
-    { type: 'wire', from: 1, fromPort: 'done', to: 2, toPort: 'in' },
-    { type: 'wire', from: 2, fromPort: 'done', to: 3, toPort: 'in' },
-  );
-  expect(take(run, 'prompt')).toBe(true);
-  for (let i = 0; i < 3 * DAY && productionReadings(run.world, true).find(r => r.key === 'changes live')?.value !== 1; i++) {
-    take(run, 'deploy');
+/** The run played by `ships-fit` until the company has a hundred subscribers. */
+function grown(run: Run): Run {
+  const policy = BOTS.find(b => b.name === 'ships-fit')!.start();
+  while (run.world.t < 120 * DAY && !run.world.unlocks.reached.includes('hundred subscribers')) {
+    for (const command of policy(run.world)) run.submit(command);
     run.step();
   }
-  run.step();
-  run.step();
+  expect(run.world.unlocks.reached).toContain('hundred subscribers');
   return run;
 }
 
 describe('what the shelf offers as the company grows', () => {
-  test('a new run offers only the starting parts', () => {
+  test('a new run offers every part but the three rewards for scale', () => {
     const run = new Run(RULES, 1);
-    expect(offered(run).sort()).toEqual(['deploy', 'drop', 'production', 'worker cheap']);
+    expect(offered(run)).toEqual(rows.map(row => row.kind).filter(kind => !REWARDS.includes(kind)));
     expect(newsReadings(run.world, 0)).toEqual([]);
   });
 
-  test('the first deploy puts more on the shelf with no new run, and the ticker says so once', () => {
-    const run = afterFirstDeploy();
-    const now = offered(run);
-    for (const kind of ['lint', 'merge', 'monitoring', 'unit tests']) expect(now).toContain(kind);
-    expect(now).not.toContain('rollback');
+  test('a hundred subscribers put the rewards on the shelf with no new run, and the ticker says so once', () => {
+    const run = grown(new Run(RULES, 1));
+    expect(offered(run)).toHaveLength(rows.length);
     const told = newsReadings(run.world, 0).filter(n => n.what === 'unlocked');
     expect(told).toHaveLength(1);
-    expect(told[0]).toMatchObject({ milestone: 'first deploy', parts: ['lint', 'merge', 'monitoring', 'unit tests'] });
-    expect(describeNews(told[0]!, part => `part ${part}`)?.text).toBe('First deploy reached. On the shelf: lint, merge, monitoring, unit tests.');
+    expect(told[0]).toMatchObject({ milestone: 'hundred subscribers', parts: REWARDS });
+    expect(describeNews(told[0]!, part => `part ${part}`)?.text).toBe('Hundred subscribers reached. On the shelf: chaos, error budget, support desk.');
     // Read from the minute it was told it is told again; from the minute after, it is not.
-    const at = run.world.log.events.find(e => e.kind === 'milestone' && e.data.name === 'first deploy')!.t;
+    const at = run.world.log.events.find(e => e.kind === 'milestone' && e.data.name === 'hundred subscribers')!.t;
     expect(newsReadings(run.world, at).filter(n => n.what === 'unlocked')).toHaveLength(1);
     expect(newsReadings(run.world, at + 1).filter(n => n.what === 'unlocked')).toEqual([]);
   });
@@ -71,31 +50,23 @@ describe('what the shelf offers as the company grows', () => {
   test('an open run has every part and tells of no unlock', () => {
     const run = openRun(new Run(RULES, 1));
     expect(offered(run)).toHaveLength(rows.length);
-    send(run, { type: 'place', kind: 'worker cheap', x: 0, y: 0 }, { type: 'place', kind: 'deploy', x: 240, y: 0 }, { type: 'place', kind: 'production', x: 480, y: 0 });
-    send(run, { type: 'wire', from: 1, fromPort: 'done', to: 2, toPort: 'in' }, { type: 'wire', from: 2, fromPort: 'done', to: 3, toPort: 'in' });
-    for (let i = 0; i < 3 * DAY; i++) {
-      take(run, 'prompt');
-      take(run, 'deploy');
-      run.step();
-    }
-    expect(run.world.unlocks.reached).toContain('first deploy');
+    grown(run);
     expect(newsReadings(run.world, 0).filter(n => n.what === 'unlocked')).toEqual([]);
   });
 });
 
 describe('where a part stands on the shelf', () => {
   test('locked until its milestone, new until first picked up, and never new on an open run or for a starting part', () => {
-    expect(standing({ unlock: 'first deploy' }, false, false, false)).toBe('locked');
-    expect(standing({ unlock: 'first deploy' }, true, false, false)).toBe('new');
-    expect(standing({ unlock: 'first deploy' }, true, false, true)).toBe('ready');
-    expect(standing({ unlock: 'first deploy' }, true, true, false)).toBe('ready');
+    expect(standing({ unlock: 'hundred subscribers' }, false, false, false)).toBe('locked');
+    expect(standing({ unlock: 'hundred subscribers' }, true, false, false)).toBe('new');
+    expect(standing({ unlock: 'hundred subscribers' }, true, false, true)).toBe('ready');
+    expect(standing({ unlock: 'hundred subscribers' }, true, true, false)).toBe('ready');
     expect(standing({ unlock: '' }, true, false, false)).toBe('ready');
   });
 
   test('a locked part says what unlocks it, for every milestone a row names', () => {
-    expect(lockedLine('first deploy')).toBe('After the first deploy.');
+    expect(lockedLine('hundred subscribers')).toBe('After 100 subscribers.');
     expect(unlockClause('first incident')).toBe('after the first incident');
-    expect(unlockClause('ten merges')).toBe('after 10 merges');
     expect(unlockClause('hundred subscribers')).toBe('after 100 subscribers');
     for (const row of rows) if (row.unlock !== '') expect(lockedLine(row.unlock)).toMatch(/^After .+\.$/);
   });

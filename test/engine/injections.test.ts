@@ -75,7 +75,6 @@ describe('what an injection does', () => {
     const opened = run.world.log.events.filter(e => e.kind === 'incident' && e.data.op === 'opened' && e.data.injection === true);
     expect(opened).toHaveLength(found['injections landed'] as number);
     for (const e of opened) expect(run.world.stations.get(e.data.agent as number)?.row.model).not.toBeNull();
-    expect(run.world.unlocks.reached).toContain('first injection');
   });
 
   test('only changes made from an injected request are steered, and the draws repeat', () => {
@@ -164,15 +163,15 @@ describe('the guardrail looks the way a lens does', () => {
     expect(() => checkRow(partRow({ ...ok, role: 'controller' }))).toThrow('a part that screens');
   });
 
-  test('the shelf has a guardrail that unlocks at the first injection and a collector that files a share of them', () => {
+  test('the shelf has a guardrail from the start and a collector that files a share of them', () => {
     const row = RULES.parts.get('guardrail')!;
-    expect([row.role, row.lens, row.unlock]).toEqual(['gate', 'guardrail', 'first injection']);
+    expect([row.role, row.lens, row.unlock]).toEqual(['gate', 'guardrail', '']);
     expect(row.screens!.catches).toBeGreaterThan(0);
     expect(row.falsePositiveRate).toBeGreaterThan(0);
     const collects = RULES.parts.get('feedback collector')!.collects!;
     expect(collects.injected).toBeGreaterThan(0);
     expect(collects.injected).toBeLessThan(0.2);
     const fresh = new Run(RULES, 1);
-    expect(fresh.submit({ type: 'place', kind: 'guardrail', x: 0, y: 0 })).toBe(false);
+    expect(fresh.submit({ type: 'place', kind: 'guardrail', x: 0, y: 0 })).toBe(true);
   });
 });

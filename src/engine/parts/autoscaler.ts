@@ -12,7 +12,6 @@ export const autoscaler = partRow({
   role: 'controller',
   icon: 'autoscaler',
   says: 'Adds headroom while traffic is high, for a bill.',
-  unlock: 'first traffic spike',
   ports: [
     { name: 'in', dir: 'in', carries: 'signal', queue: 1 },
     { name: 'out', dir: 'out', carries: 'signal' },

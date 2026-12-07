@@ -10,7 +10,6 @@ export const holdoutScenarios = partRow({
   role: 'gate',
   icon: 'holdout-scenarios',
   says: 'Checks the worker never sees, so a run cannot game them.',
-  unlock: 'ten merges',
   ports: passPorts('change', 4, true),
   capacity: 2,
   time: 15,

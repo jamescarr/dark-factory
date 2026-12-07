@@ -10,7 +10,6 @@ export const threshold = partRow({
   role: 'controller',
   icon: 'threshold',
   says: 'Turns a number on a signal wire into on or off.',
-  unlock: 'ten merges',
   ports: [
     { name: 'in', dir: 'in', carries: 'signal', queue: 1 },
     { name: 'out', dir: 'out', carries: 'signal' },

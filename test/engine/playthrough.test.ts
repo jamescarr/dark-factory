@@ -176,7 +176,7 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     }
   }, 300000);
 
-  test('ships-fit adds the parts that pay once they unlock: monitoring through a threshold to hold deploy, a fuel stop on the worker, and holdout scenarios before merge', () => {
+  test('ships-fit adds the parts that pay once ten changes have merged: monitoring through a threshold to hold deploy, a fuel stop on the worker, and holdout scenarios before merge', () => {
     const run = new Run(RULES, 1);
     const policy = bot('ships-fit').start();
     while (run.world.t < 360 * DAY && run.world.ended === null) {

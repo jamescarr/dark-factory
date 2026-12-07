@@ -7,7 +7,6 @@ export const changeRouter = partRow({
   role: 'controller',
   icon: 'change-router',
   says: 'Sends work down one of two belts, by a signal or a fact.',
-  unlock: 'ten merges',
   ports: [
     { name: 'in', dir: 'in', carries: 'change', queue: 4 },
     { name: 'a', dir: 'out', carries: 'change' },

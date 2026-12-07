@@ -11,7 +11,6 @@ export const fuelStop = partRow({
   role: 'controller',
   icon: 'fuel-stop',
   says: 'Stops new runs before the token tank is dry.',
-  unlock: 'ten merges',
   ports: [{ name: 'stop', dir: 'out', carries: 'signal' }],
   rent: 10,
   settings: [FLOOR],

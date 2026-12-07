@@ -11,7 +11,6 @@ export const feedbackCollector = partRow({
   role: 'source',
   icon: 'feedback-collector',
   says: 'Brings user requests in, noise and all.',
-  unlock: 'first subscriber',
   ports: [{ name: 'requests', dir: 'out', carries: 'request' }],
   rent: 40,
   collects: { perUserPerDay: 0.005, duplicates: 0.25, loud: 0.15, bugs: 0.1, injected: 0.05 },

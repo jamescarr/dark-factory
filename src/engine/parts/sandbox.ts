@@ -10,7 +10,6 @@ export const sandbox = partRow({
   role: 'controller',
   icon: 'sandbox',
   says: 'Contains what an agent breaks.',
-  unlock: 'hundred subscribers',
   rent: 150,
   contains: true,
 });

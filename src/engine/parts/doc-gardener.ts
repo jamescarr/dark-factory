@@ -15,7 +15,6 @@ export const docGardener = partRow({
   role: 'worker',
   icon: 'doc-gardener',
   says: 'Pays debt down a little, on a schedule.',
-  unlock: 'fifty merges',
   ports: [{ name: 'done', dir: 'out', carries: 'change' }],
   capacity: 1,
   time: 30,

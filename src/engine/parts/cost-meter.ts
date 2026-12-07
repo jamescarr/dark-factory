@@ -6,7 +6,6 @@ export const costMeter = partRow({
   role: 'sensor',
   icon: 'cost-meter',
   says: 'Reads the money going out: cost, burn, runway and tanks.',
-  unlock: 'first subscriber',
   ports: [
     { name: 'burn', dir: 'out', carries: 'signal' },
     { name: 'cost per merge', dir: 'out', carries: 'signal' },

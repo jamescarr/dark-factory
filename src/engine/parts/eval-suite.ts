@@ -10,7 +10,6 @@ export const evalSuite = partRow({
   role: 'sensor',
   icon: 'eval-suite',
   says: 'Measures each model tier on a fixed set of tickets.',
-  unlock: 'first model event',
   rent: 20,
   reports: ['models'],
   lag: 60,

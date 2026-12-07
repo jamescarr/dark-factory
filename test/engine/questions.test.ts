@@ -73,7 +73,7 @@ describe('the rows', () => {
 
   test('only the chat connector chats, and it is a controller with rent, one tools output and no setting', () => {
     expect([...RULES.parts.values()].filter(r => r.chats).map(r => r.kind)).toEqual(['chat connector']);
-    expect(chat).toMatchObject({ role: 'controller', unlock: 'first subscriber', connects: false });
+    expect(chat).toMatchObject({ role: 'controller', unlock: '', connects: false });
     expect(chat.rent).toBeGreaterThan(0);
     expect(chat.ports).toEqual([{ name: 'tools', dir: 'out', carries: 'signal' }]);
     expect(chat.settings).toEqual([]);

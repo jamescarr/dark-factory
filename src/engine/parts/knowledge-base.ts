@@ -12,7 +12,6 @@ export const knowledgeBase = partRow({
   role: 'controller',
   icon: 'knowledge-base',
   says: 'Gives every run context, and goes stale.',
-  unlock: 'fifty merges',
   rent: 100,
   knows: { stale: 0.5, lift: 0.2, harm: 0.2 },
 });

@@ -11,7 +11,6 @@ export const guardrail = partRow({
   role: 'gate',
   icon: 'guardrail',
   says: 'Stops a request that carries a hidden instruction.',
-  unlock: 'first injection',
   ports: passPorts('request', 4, true),
   capacity: 2,
   time: 1,

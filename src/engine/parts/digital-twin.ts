@@ -12,7 +12,6 @@ export const digitalTwin = partRow({
   role: 'gate',
   icon: 'digital-twin',
   says: 'Runs a release against copies of the outside services.',
-  unlock: 'first bad dependency',
   ports: [
     { name: 'in', dir: 'in', carries: 'release', queue: 4 },
     { name: 'done', dir: 'out', carries: 'release' },
