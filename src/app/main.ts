@@ -32,7 +32,7 @@
  * the card's Place, a click with a mouse beside the board or Enter on the entry picks the part up, a
  * ghost follows the pointer over the board on the grid, a click places it and Escape puts it back,
  * and a drag from the rail does the same in one gesture. A tap only selects, so the card is read in
- * the open drawer. Picked up with the keyboard, the part starts beside the last part placed, or near the
+ * the open drawer; with the part held, a tap on the board places it, and two fingers pan and zoom the board and place nothing. Picked up with the keyboard, the part starts beside the last part placed, or near the
  * middle of the view, on a spot that keeps its room from every tile; the arrow keys move it a cell and Enter places it; Shift held as it is placed
  * keeps one in hand. While a part is held, Enter with the focus anywhere off the shelf places it, and
  * neither Enter nor Space presses another control, so no act runs by mistake. A part put back returns the focus to its entry, and Escape with none held closes
