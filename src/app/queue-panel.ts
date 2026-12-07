@@ -4,7 +4,8 @@
  * where. A button takes the first way its act could be issued now, from the engine's offers; the
  * thing chosen in the list, and the part chosen on the board, narrow that. Above the buttons the
  * first verb names the part it goes to, and while more than one part could take it the player
- * chooses which, in that list or by choosing the part on the board, the later choice winning.
+ * chooses which, in that list or by choosing the part on the board, the later choice winning. While no
+ * part can take it the list keeps the parts it last named, so the buttons under it do not move.
  * A Need list names the need a new idea or a new ticket answers, by number, or none; it says nothing of which need earns anything.
  * A pressed verb says beside the buttons, at once, that it was queued. It names no act but the
  * first verb and no part kind. The buttons are built once and kept, so a click never lands on a
@@ -12,7 +13,7 @@
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
 import { describeWhy } from './note';
-import { FIRST_VERB, describeGaveUp, describeHand, describeOffer, describeWaiting, needChoices, queuedNote, refused, verb, verbOrder, withNeed, type WaitingNote } from './queue';
+import { FIRST_VERB, describeGaveUp, describeHand, describeOffer, describeWaiting, keptTargets, needChoices, queuedNote, refused, verb, verbOrder, withNeed, type WaitingNote } from './queue';
 
 export interface QueueHost {
   acts(): readonly ActReading[];
@@ -111,6 +112,8 @@ export class QueuePanel {
   private readonly next = document.createTextNode('');
   /** The part the first verb goes to, as the player last chose it, in the list or on the board; null for the first that can take it. */
   private aim: number | null = null;
+  /** The parts the first verb's list names now. */
+  private listed: readonly number[] = [];
   /** The part chosen on the board at the last render, and one chosen there since that the first verb may go to: a later choice than the list's. */
   private boardPart: number | null = null;
   private boardChoice: number | null = null;
@@ -303,13 +306,18 @@ export class QueuePanel {
     this.aiming(targets, offers.get(FIRST_VERB) ?? null);
   }
 
-  /** The list of parts the first verb could go to, showing the one it goes to now; it is a choice only while there are two or more. */
+  /**
+   * The list of parts the first verb could go to, showing the one it goes to now; it is a choice only while there are two or more.
+   * While none can take it, it keeps naming the placed parts it named last (a removed part has no name), so the row stays.
+   */
   private aiming(targets: readonly number[], offer: OfferReading | null): void {
-    this.targetRow.hidden = targets.length === 0;
-    const keys = targets.join(',');
+    const listed = keptTargets(targets, this.listed, id => this.host.name(id) !== '');
+    this.listed = listed;
+    this.targetRow.hidden = listed.length === 0;
+    const keys = listed.join(',');
     if (keys !== this.targetKeys) {
       this.targetKeys = keys;
-      this.target.replaceChildren(...targets.map(id => new Option(this.host.name(id), String(id))));
+      this.target.replaceChildren(...listed.map(id => new Option(this.host.name(id), String(id))));
     }
     this.target.disabled = targets.length < 2;
     const named = offer && typeof offer.args.part === 'number' ? String(offer.args.part) : null;
