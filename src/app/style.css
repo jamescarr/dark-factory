@@ -560,6 +560,12 @@ button[aria-pressed='true'] {
   border: 1px solid var(--border);
 }
 
+/* Selecting never moves the view: the panel moves to the other side of the board when it would cover the part it is about. */
+.inspector.away {
+  right: auto;
+  left: 12px;
+}
+
 .inspector .role {
   margin: -6px 0 0;
   font-size: 12px;
@@ -834,10 +840,58 @@ button[aria-pressed='true'] {
   color: var(--bright);
 }
 
-/* The chosen request is the filled button of a pressed toggle, so its words take the dark text. */
+/* A chosen row is the filled button of a pressed toggle, so every line of it, its mark and its icon take the dark text. */
 .backlog ul.waiting button[aria-pressed='true'] .what,
-.backlog ul.waiting button[aria-pressed='true'] .where {
+.backlog ul.waiting button[aria-pressed='true'] .where,
+.backlog ul.waiting button[aria-pressed='true'] .source,
+.queue ul.waiting button[aria-pressed='true'] .where,
+.queue ul.waiting button[aria-pressed='true'] .mark {
   color: var(--bg);
+}
+
+.queue ul.waiting button[aria-pressed='true'] .mark .strike {
+  stroke: var(--bg);
+}
+
+/* The part the first verb goes to: a list while there is a choice, its one part named while there is not. */
+.queue .target {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.queue .target label {
+  color: var(--muted);
+}
+
+.queue .target select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--bright);
+  background: var(--panel-raised);
+  border: 1px solid var(--control);
+  border-radius: 0;
+  padding: 3px 6px;
+}
+
+.queue .target select:disabled {
+  color: var(--text);
+  border-color: rgba(0, 240, 255, 0.12);
+  opacity: 1;
+}
+
+/* Where collected requests go when a wire takes them before the backlog. */
+.backlog ul.routes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text);
 }
 
 .backlog .more {
@@ -979,6 +1033,11 @@ button[aria-pressed='true'] {
     max-height: 60%;
   }
 
+  .inspector.away {
+    top: 0;
+    bottom: auto;
+  }
+
   .drawers {
     display: flex;
     flex: none;
@@ -1092,6 +1151,11 @@ button[aria-pressed='true'] {
   color: var(--bright);
   font-size: 12px;
   text-align: left;
+}
+
+/* An act the control queued, said beside it: not a refusal, so it is not marked as one. */
+.why.done {
+  border-left-color: var(--border);
 }
 
 .tip {

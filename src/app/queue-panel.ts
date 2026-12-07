@@ -2,14 +2,16 @@
  * The player's queue: the act in hand with its time left and what is queued behind it, one button
  * per act, and everything that waits for a hand and
  * where. A button takes the first way its act could be issued now, from the engine's offers; the
- * thing chosen in the list, and the part chosen on the board, narrow that. It names no act but the
+ * thing chosen in the list, and the part chosen on the board, narrow that. Above the buttons the
+ * first verb names the part it goes to, and while more than one part could take it the player
+ * chooses which, in that list or by choosing the part on the board, the later choice winning.
+ * A pressed verb says beside the buttons, at once, that it was queued. It names no act but the
  * first verb and no part kind. The buttons are built once and kept, so a click never lands on a
  * node that was swapped under it, and every text node is written only when it changes.
  */
 import type { ActReading, OfferReading, Waiting, WaitingReading } from '../engine/readings';
-import { sentence } from './format';
 import { describeWhy } from './note';
-import { describeGaveUp, describeHand, describeOffer, describeWaiting, refused, verb, verbOrder, type WaitingNote } from './queue';
+import { FIRST_VERB, describeGaveUp, describeHand, describeOffer, describeWaiting, queuedNote, refused, verb, verbOrder, type WaitingNote } from './queue';
 
 export interface QueueHost {
   acts(): readonly ActReading[];
@@ -21,6 +23,8 @@ export interface QueueHost {
   name(part: number): string;
   /** The part chosen on the board, or none. */
   part(): number | null;
+  /** The placed parts `act` could be issued on now, in the order they were placed. */
+  targets(act: string): readonly number[];
   /** Why the engine offers no `act` for these rows and the chosen part. */
   refusal(act: string, waiting: readonly WaitingReading[], part: number | null): string;
   /** Issue the act; the engine's reason when the run refused it, null when it took it. */
@@ -100,8 +104,18 @@ export class QueuePanel {
   private readonly empty = element('p', 'Nothing waits for you.', 'empty');
   private readonly count = document.createTextNode('');
   private readonly detail = element('p', undefined, 'detail');
+  /** What the last press said beside the buttons: kept there until another verb is pointed at, focused or pressed. */
+  private said: string | null = null;
   private readonly now = document.createTextNode('');
   private readonly next = document.createTextNode('');
+  /** The part the first verb goes to, as the player last chose it, in the list or on the board; null for the first that can take it. */
+  private aim: number | null = null;
+  /** The part chosen on the board at the last render, and one chosen there since that the first verb may go to: a later choice than the list's. */
+  private boardPart: number | null = null;
+  private boardChoice: number | null = null;
+  private readonly targetRow = element('p', undefined, 'target');
+  private readonly target = element('select');
+  private targetKeys = '';
   /** The key of the row the player chose to act on, or none. */
   private chosen: string | null = null;
   private shown = '';
@@ -135,8 +149,11 @@ export class QueuePanel {
       reason.id = `${button.id}-why`;
       const entry: Verb = { act, button, label: '', offer: null, reason };
       button.addEventListener('click', () => this.press(entry));
-      const describe = () => (this.detail.textContent = entry.label);
-      const clear = () => (this.detail.textContent = '');
+      const describe = () => {
+        this.said = null;
+        this.detail.textContent = entry.label;
+      };
+      const clear = () => (this.detail.textContent = this.said ?? '');
       button.addEventListener('mouseenter', describe);
       button.addEventListener('focus', describe);
       button.addEventListener('mouseleave', clear);
@@ -149,12 +166,26 @@ export class QueuePanel {
     total.append(this.count);
     heading.append(' ', total);
     this.detail.setAttribute('aria-hidden', 'true');
-    root.replaceChildren(element('h2', 'Your queue'), hand, buttons, this.detail, heading, this.list, this.empty);
+    this.target.id = `${root.id}-target`;
+    const label = element('label', `${verb(FIRST_VERB, names)} to`);
+    label.htmlFor = this.target.id;
+    this.targetRow.append(label, this.target);
+    this.targetRow.hidden = true;
+    this.target.addEventListener('change', () => {
+      this.aim = Number(this.target.value);
+      this.render();
+    });
+    root.replaceChildren(element('h2', 'Your queue'), hand, this.targetRow, buttons, this.detail, heading, this.list, this.empty);
   }
 
   /** Draw again when the run, or what the player has chosen, changed. */
   render(): void {
-    const stamp = `${this.host.stamp()}|${this.chosen ?? ''}|${this.host.part() ?? ''}`;
+    const part = this.host.part();
+    if (part !== this.boardPart) {
+      this.boardPart = part;
+      this.boardChoice = part;
+    }
+    const stamp = `${this.host.stamp()}|${this.chosen ?? ''}|${part ?? ''}|${this.aim ?? ''}`;
     if (stamp === this.shown) return;
     this.shown = stamp;
     const hand = describeHand(this.host.acts());
@@ -226,43 +257,71 @@ export class QueuePanel {
     return { key: note.key, item, button, title, where };
   }
 
-  /** Each act's button says what it would do now, or that it cannot be taken. */
+  /** Each act's button says what it would do now, or that it cannot be taken; the first verb takes the part the player aims it at, when that part can take it. */
   private offers(waiting: readonly WaitingReading[], notes: readonly WaitingNote[]): void {
     const rows = this.chosen === null ? waiting : waiting.filter((_, i) => notes[i]!.key === this.chosen);
-    const offers = new Map(this.host.offers(rows, this.host.part()).map(o => [o.act, o]));
+    const part = this.host.part();
+    const targets = this.host.targets(FIRST_VERB);
+    if (this.boardChoice !== null && targets.includes(this.boardChoice)) this.aim = this.boardChoice;
+    this.boardChoice = null;
+    const aim = this.aim !== null && targets.includes(this.aim) ? this.aim : null;
+    const offers = new Map(this.host.offers(rows, part).map(o => [o.act, o]));
+    if (aim !== null && aim !== part) {
+      const aimed = this.host.offers(rows, aim).find(o => o.act === FIRST_VERB);
+      if (aimed) offers.set(FIRST_VERB, aimed);
+      else offers.delete(FIRST_VERB);
+    }
     for (const entry of this.verbs) {
       const offer = offers.get(entry.act) ?? null;
       entry.offer = offer;
-      const why = offer ? null : this.host.refusal(entry.act, rows, this.host.part());
-      const label = offer ? describeOffer(offer, waiting, part => this.host.name(part)) : refused(entry.act, why!);
+      const why = offer ? null : this.host.refusal(entry.act, rows, entry.act === FIRST_VERB && aim !== null ? aim : part);
+      const label = offer ? describeOffer(offer, waiting, id => this.host.name(id)) : refused(entry.act, why!);
       describeWhy(entry.button, entry.reason, why);
       if (label !== entry.label) {
         entry.label = label;
         entry.button.title = label;
         entry.button.setAttribute('aria-label', label);
-        if (document.activeElement === entry.button || entry.button.matches(':hover')) this.detail.textContent = label;
+        if (this.said === null && (document.activeElement === entry.button || entry.button.matches(':hover'))) this.detail.textContent = label;
       }
       const disabled = String(offer === null);
       if (entry.button.getAttribute('aria-disabled') !== disabled) entry.button.setAttribute('aria-disabled', disabled);
     }
+    this.aiming(targets, offers.get(FIRST_VERB) ?? null);
+  }
+
+  /** The list of parts the first verb could go to, showing the one it goes to now; it is a choice only while there are two or more. */
+  private aiming(targets: readonly number[], offer: OfferReading | null): void {
+    this.targetRow.hidden = targets.length === 0;
+    const keys = targets.join(',');
+    if (keys !== this.targetKeys) {
+      this.targetKeys = keys;
+      this.target.replaceChildren(...targets.map(id => new Option(this.host.name(id), String(id))));
+    }
+    this.target.disabled = targets.length < 2;
+    const named = offer && typeof offer.args.part === 'number' ? String(offer.args.part) : null;
+    if (named !== null && this.target.value !== named && document.activeElement !== this.target) this.target.value = named;
+  }
+
+  /** Says beside the buttons, at once and until another verb is pointed at, what a press did: queued its act, or why not. */
+  private tell(text: string): void {
+    this.said = text;
+    this.detail.textContent = text;
+    this.host.say(text);
   }
 
   private press(entry: Verb): void {
     const offer = entry.offer;
     // A refused act says why beside its button, and to a screen reader.
     if (!offer || entry.button.getAttribute('aria-disabled') === 'true') {
-      this.detail.textContent = entry.label;
-      this.host.say(entry.label);
+      this.tell(entry.label);
       return;
     }
     const why = this.host.issue(offer);
     if (why !== null) {
-      const label = refused(offer.act, why);
-      this.detail.textContent = label;
-      this.host.say(label);
+      this.tell(refused(offer.act, why));
       return;
     }
-    this.host.say(`${sentence(offer.act)} queued.`);
     this.render();
+    this.tell(queuedNote(offer.act));
   }
 }

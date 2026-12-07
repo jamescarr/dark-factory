@@ -69,14 +69,19 @@ export function refused(act: string, reason: string): string {
   return `${sentence(act)}: ${reason}`;
 }
 
-/** The act in hand with its time left, and what is queued behind it. */
+/**
+ * The act in hand with its time left, and what is queued behind it. An act issued since the last minute, or outside the
+ * working day, is named in hand as not started, so a pressed verb shows at once what the hand will do.
+ */
 export function describeHand(acts: readonly ActReading[]): { now: string; next: string } {
   const [first, ...rest] = acts;
-  // An act issued since the last minute is queued and not yet in hand.
-  const inHand = first && first.left !== null ? first : null;
-  const now = inHand ? `${sentence(inHand.act)}, ${text(inHand.left!)} min left` : 'Nothing';
-  const queued = inHand ? rest : acts;
-  const shown = queued.slice(0, 3).map(a => sentence(a.act));
-  const more = queued.length - shown.length;
+  const now = !first ? 'Nothing' : first.left === null ? `${sentence(first.act)}, not started` : `${sentence(first.act)}, ${text(first.left)} min left`;
+  const shown = rest.slice(0, 3).map(a => sentence(a.act));
+  const more = rest.length - shown.length;
   return { now, next: shown.length === 0 ? 'Nothing' : `${shown.join(', ')}${more > 0 ? `, +${more}` : ''}` };
+}
+
+/** What a panel says, beside its verbs, the moment one of them was taken. */
+export function queuedNote(act: string): string {
+  return `${sentence(act)} queued.`;
 }

@@ -10,33 +10,37 @@ The design is in `docs/design/software-factory-rules.md`, the look and voice in 
 
 ## How to play
 
-![The factory floor: a worker, a deploy and production wired in a row; monitoring and a threshold below, holding the deploy while an incident is open.](docs/readme/floor.png)
+![The factory floor: two fixtures feed a worker, a merge, a deploy and production in a row, with changes queued at the deploy; monitoring and a threshold below are wired to the deploy's hold, and production's port names show under the pointer.](docs/readme/floor.png)
 
-The page is one viewport. The parts shelf is on the left, the factory floor in the middle, and your queue, production, readings, money and score in tabs on the right. At 390 px the shelf and the tabs are the two drawers under the board, closed at first.
+The page is one viewport. The parts shelf is on the left, the factory floor in the middle, and tabs on the right: Queue, Backlog, Production, Market, News, Readings, Money and Score. One line in the top bar tells what the outside world did last. At 390 px the shelf and the tabs are the two drawers under the board, closed at first.
 
-1. **Place parts.** A new run waits at Day 0 with a few parts on the shelf. Click an entry, or drag it, and click the board to place it where you point. A part placed next to another with one free pair of ports wires itself to it. A worker, a deploy and production make the shortest line.
-2. **Do the jobs by hand.** The first move starts the clock. In the queue, Prompt puts the worker to work, and Deploy ships what it made. Each act takes your time, and the top bar counts your hours left.
-3. **Wire it up.** Drag from one port to another, or pick the ends in the part's panel. Work wires are belts with chevrons that show which way it moves. Dashed wires carry a number from a sensor. Each wire you draw is one job you stop doing.
-4. **Watch the shelf grow.** The first deploy puts tests, lint, merge and monitoring on the shelf. The first incident brings rollback, review and more. A part you cannot pick yet says what unlocks it.
-5. **Hold on a signal.** Sensors report late and roughly, and they cost money. Wire `monitoring` through a `threshold` to the `hold` port of `deploy`, and the deploy waits while a found incident is open. A held part says so on its tile.
+1. **Place parts.** A new run waits at Day 0 with a few parts on the shelf. Click an entry, or drag it, and click the board to place it where you point; hold `Shift` as you click to keep one in hand for another. A part placed near another with one free pair of work ports wires itself to it, and settles with room between the two for their port names, their counts and the wire. A part placed at the edge of the board lands far enough in that its port names show. A worker, a deploy and production make the shortest line.
+2. **Do the jobs by hand.** The first move starts the clock. In the queue, Prompt puts a worker to work and names the one it goes to; with more than one free worker, choose it in the `Prompt to` list or by selecting it on the board. Deploy ships what it made. Each act takes your time: the queue shows it in hand at once, and the top bar counts your hours left.
+3. **Wire it up.** Drag from one port to another, or pick the ends in the part's panel. A work wire is a thin line with an arrow at its input, and the items on it ride it; it turns amber when the queue it feeds is full. A dashed wire carries a number from a sensor. Wires go round the tiles they do not join. A wire the game refuses is not drawn, and the board says why. Each wire you draw is one job you stop doing.
+4. **Read the floor.** A port's name shows while you point at its part or select it, and while you draw a wire, on the ports that could take it. A count such as `1/20` shows beside a port while work waits there. Selecting a part never moves the view; its panel moves to the other side of the board when it would cover the part.
+5. **Work the backlog.** Requests from users wait in the Backlog tab with how much users seem to want them. Refine one, write a ticket from it, or drop it. When a wire takes requests before they reach the backlog, the tab says where they go.
+6. **Watch the shelf grow.** The first deploy puts tests, lint, merge and monitoring on the shelf. The first incident brings rollback, review and more. A part you cannot pick yet says what unlocks it.
+7. **Hold on a signal.** Sensors report late and roughly, and they cost money. Wire `monitoring` through a `threshold` to the `hold` port of `deploy`, and the deploy waits while a found incident is open. A held part says so on its tile. A part never wires itself to a signal port: you draw those wires.
 
 A part shows its state twice, in a light and in a word: a hollow square is idle, a solid green square is working, an amber triangle is waiting or full, two bars are held and a red cross is failed.
 
 | Key | What |
 | --- | --- |
 | `Space` | pause or resume the clock |
-| `1` `2` `3` | the clock at 1x, 4x or 16x |
+| `1` `2` `3` | the clock at 1x, 4x or 16x; a new tab starts at 1x |
 | `P`, `Q`, `B` | go to the parts, to your queue, back to the board |
 | `/` | go to the shelf's filter; `Enter` there picks up the first part it keeps |
 | `Up` `Down` `Home` `End` | move between shelf entries |
 | `Enter` on a shelf entry | pick the part up at the middle of the view |
-| arrow keys, then `Enter` | move the held part a cell, then place it; `Esc` puts it back |
+| arrow keys, then `Enter` | move the held part a cell, then place it; `Shift` `Enter` places it and keeps one in hand; `Esc` puts it back |
 | `N`, `Shift` `N` | select the next or previous part; its panel offers `Wire from` and `Wire to` for each port |
-| arrow keys, `+` `-`, `F` | pan, zoom, and frame every part |
+| `C` | bring the selected part into view |
+| arrow keys, `+` or `=`, `-`, `F` | pan, zoom in, zoom out, and frame every part |
 | `Delete` | remove the selected part or wire |
 | `I`, `Shift` `I` | look at the next or previous item on the board |
+| `Left` `Right` `Home` `End` on the tabs | move between the tabs on the right |
 
-Everything on the floor can be done with the keyboard alone.
+Everything on the floor and in the tabs can be done with the keyboard alone.
 
 ## Run it
 

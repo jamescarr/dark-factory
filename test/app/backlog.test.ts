@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { BACKLOG_KEPT, BACKLOG_VERBS, describeRequest, describeShipped, narrow, offerOn, OWN_IDEA, sourceIcon } from '../../src/app/backlog';
+import { BACKLOG_KEPT, BACKLOG_VERBS, describeRequest, describeRoutes, describeShipped, narrow, offerOn, OWN_IDEA, sourceIcon } from '../../src/app/backlog';
 import { iconFor } from '../../src/app/icons';
 import { verb } from '../../src/app/queue';
 import { BOTS } from '../../src/engine/bots';
@@ -69,6 +69,16 @@ describe('the words of the backlog', () => {
     expect(collector.name).toBe('feedback-collector');
     expect(own.d).not.toBe(collector.d);
     expect(iconFor({ icon: sourceIcon('elsewhere', undefined), role: 'source' }).name).toBe('source');
+  });
+
+  test('a wire that takes requests before the backlog is said as where they go, and other wires say nothing', () => {
+    const names: Record<number, string> = { 5: 'feedback collector 5', 6: 'refinement 6', 7: 'worker mid 7' };
+    const wires = [
+      { from: 5, to: 6, carries: 'request' as const },
+      { from: 6, to: 7, carries: 'ticket' as const },
+    ];
+    expect(describeRoutes(wires, part => names[part]!)).toEqual(['Requests from feedback collector 5 go to refinement 6.']);
+    expect(describeRoutes([], part => names[part]!)).toEqual([]);
   });
 });
 

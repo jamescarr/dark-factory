@@ -4,13 +4,17 @@
  * puts its ghost, and is selected, dragged, moved and removed here, and a wire is drawn from one
  * port to another, selected and removed, by pointer or keyboard; every change goes out through the
  * host, which owns the run. A part is never placed or moved over another: the ghost over a place
- * another tile covers shows an outline and the word taken. Bodies come from one routine and know no
- * part's kind. It redraws only when something it shows changes.
+ * another tile covers shows an outline and the word taken. A part that wires itself settles with room
+ * from the part it wires to, and one placed at the edge of what the canvas shows lands far enough in
+ * that its port names show. Placing lets go of the part; with Shift held it stays in hand for another.
+ * Selecting never moves the view. Wires never cross a tile, and port names and counts are written
+ * last, on plates, so no wire or item covers one. Bodies come from one routine and know no part's
+ * kind. It redraws only when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
 import type { CaughtConflict, ContextReading, ControlReading, LineReading, StateReading, TankReading, ToolsReading } from '../engine/readings';
 import { askingWord, toolsWord } from './backlog';
-import { NO_MARKS, drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
+import { NO_MARKS, drawBody, drawPortNames, drawPorts, readTheme, type PortState, type Theme } from './body';
 import { tileLine } from './control';
 import { Flights, type Flying } from './flights';
 import {
@@ -20,6 +24,8 @@ import {
   distanceToPath,
   fitView,
   homeView,
+  inward,
+  nameRoom,
   nearestPort,
   panBy,
   partAt,
@@ -38,11 +44,11 @@ import {
 } from './geometry';
 import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
-import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
+import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Label, type Spot } from './items';
 import { piecesOf, planBars, planOf } from './plans';
-import { TAKEN } from './refusal';
+import { SAME_WAY, TAKEN, ZOOM } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
-import { fullWires, hookup, reachable, type Hookup, type PortRef, type WireInfo } from './wiring';
+import { fullWires, hookup, reachable, settle, type Hookup, type PortRef, type WireInfo } from './wiring';
 
 export interface BoardPart {
   readonly id: number;
@@ -92,12 +98,13 @@ export interface BoardHost {
   /** The item the player points at or has chosen changed, or no item is any more. */
   pointed(at: Pointed | null): void;
   /**
-   * Places a part of `kind` with its top-left corner at (x, y), and draws `link` when there is one.
-   * The board lets go of the ghost either way: when the run refuses the part, the host says why.
+   * Places a part of `kind` with its top-left corner at (x, y), and draws `link` when there is one; `held` says the part
+   * stays in hand for another. True when the run took the part; when it refuses the part, the host says why and the board
+   * lets go of it.
    */
-  place(kind: string, x: number, y: number, link: Hookup | null): void;
-  /** The board turned a placement or a move down for a reason of its own, which is a place another tile covers. */
-  refuse(action: 'place' | 'move', reason: string): void;
+  place(kind: string, x: number, y: number, link: Hookup | null, held: boolean): boolean;
+  /** The board turned a placement, a move, a zoom or a wire down for a reason of its own: a place another tile covers, a zoom at its limit, two ports that face the same way. */
+  refuse(action: 'place' | 'move' | 'zoom' | 'wire', reason: string): void;
   /** The ghost was let go without placing it. */
   putBack(kind: string): void;
 }
@@ -132,8 +139,6 @@ const MAX_STEP_SECONDS = 0.25;
 const TAP_SLOP = 4;
 /** Screen pixels kept between a revealed part and the edge of what is visible. */
 const REVEAL_MARGIN = 24;
-/** World pixels beside a selected part that its port names take. */
-const LABEL_ROOM = 56;
 /** A press this close to a port, in world pixels or this many screen pixels (the larger), takes hold of the port. */
 const PORT_REACH = { world: 12, screen: 16 };
 /** A press this close to a wire, in screen pixels, selects it. */
@@ -176,12 +181,27 @@ interface Carry {
   readonly kind: string;
   /** The ghost's top-left corner, on the grid; null until the pointer or the keyboard has put it somewhere. */
   at: Point | null;
-  /** The pointer dragging it off the rail, or null. */
-  readonly drag: number | null;
+  /** The pointer dragging it off the rail, or null; a part kept in hand with Shift is carried as one clicked from the rail is. */
+  drag: number | null;
   /** The pointer pressed on the board, which places the ghost when it lifts, or null. */
   press: number | null;
   /** The pointer last moved the ghost, so leaving the canvas hides it. */
   pointed: boolean;
+}
+
+/** Where the part in hand would be placed: its top-left corner, whether another tile covers that place, and the wire it would draw there. */
+interface Landing {
+  readonly at: Point;
+  readonly taken: boolean;
+  readonly link: Hookup | null;
+}
+
+/** A drawn part whose port names may be written once everything else is drawn: every one while `named`, else those `state` marks. */
+interface Named {
+  readonly at: Point;
+  readonly row: PartRow;
+  readonly state: ReadonlyMap<string, PortState>;
+  readonly named: boolean;
 }
 
 /** A wire being drawn from `origin`, in either direction, to wherever the pointer lets go. */
@@ -238,6 +258,10 @@ export class Board {
   private plates: { at: Point; shown: string }[] = [];
   /** The last frame moved something, so the next one measures its time from that frame. */
   private animating = false;
+  /** Where every body sat, as one string, for each map of bodies already asked: a wire is routed again only when one moved. */
+  private readonly shapes = new WeakMap<ReadonlyMap<number, Rect>, string>();
+  /** The wires routed for the bodies where they sat, by their ends. */
+  private routed: { shape: string; paths: Map<string, Point[]> } = { shape: '', paths: new Map() };
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -421,20 +445,24 @@ export class Board {
   }
 
   /**
-   * Place the ghost where it is and let go of it, also when the run refuses the part (the host says
-   * why). Over a place another tile covers nothing is placed, the board says why, and the part stays
-   * in hand: true then.
+   * Place the part in hand where it would land (see `landing`). The part is let go, also when the run refuses it (the host
+   * says why), unless `keep` asks for it to stay in hand for another and the run took it. Over a place another tile covers
+   * nothing is placed, the board says why, and the part stays in hand.
    */
-  private drop(): boolean {
+  private drop(keep: boolean): 'nowhere' | 'taken' | 'kept' | 'placed' {
     const carry = this.carry;
-    if (!carry?.at) return false;
-    if (this.taken(carry.at)) {
+    const land = this.landing();
+    if (!carry || !land) return 'nowhere';
+    if (land.taken) {
       this.host.refuse('place', TAKEN);
-      return true;
+      return 'taken';
     }
-    this.host.place(carry.kind, carry.at.x, carry.at.y, this.carryLink());
+    if (this.host.place(carry.kind, land.at.x, land.at.y, land.link, keep) && keep) {
+      this.schedule();
+      return 'kept';
+    }
     this.endCarry();
-    return false;
+    return 'placed';
   }
 
   /** True when a tile at `at` would sit over a placed one. */
@@ -442,10 +470,28 @@ export class Board {
     return covering(this.host.parts(), at, except) !== null;
   }
 
-  /** The wire the ghost would draw where it is, or null; none over a place that is taken. */
-  private carryLink(): Hookup | null {
+  /**
+   * Where the part in hand would land now, and the wire it would draw there, or null while it is nowhere. It is pulled in
+   * from the edge of what the canvas shows until its port names show, and then settles with room from the part it wires to
+   * (see `settle`) on a spot that is free and shows its names too. Over a place that is taken it draws no wire.
+   */
+  private landing(): Landing | null {
     const carry = this.carry;
-    return carry?.at && !this.taken(carry.at) ? hookup(carry.kind, carry.at, this.host.parts(), kind => this.host.row(kind), this.host.wires()) : null;
+    const row = carry && this.host.row(carry.kind);
+    if (!carry?.at || !row) return null;
+    const room = nameRoom(row.ports);
+    const cover = this.host.cover();
+    const shows = (spot: Point) => {
+      const kept = inward(spot, room, this.view, this.width, this.height, cover);
+      return kept.x === spot.x && kept.y === spot.y;
+    };
+    const parts = [...this.host.parts()];
+    const wires = [...this.host.wires()];
+    const rowOf = (kind: string) => this.host.row(kind);
+    const pointed = inward(carry.at, room, this.view, this.width, this.height, cover);
+    const at = settle(carry.kind, pointed, parts, rowOf, wires, spot => shows(spot) && !this.taken(spot));
+    const taken = this.taken(at);
+    return { at, taken, link: taken ? null : hookup(carry.kind, at, parts, rowOf, wires) };
   }
 
   /** Put the ghost under a pointer. */
@@ -473,16 +519,25 @@ export class Board {
     if (!carry || carry.drag !== e.pointerId) return;
     if (e.type === 'pointerup' && this.within(e)) {
       this.carryTo(e);
+      const done = this.drop(e.shiftKey);
       // Let go over a taken place: nothing is placed, the board has said why, and the gesture is over.
-      if (this.drop()) {
+      if (done === 'taken') {
         this.endCarry();
+        return;
+      }
+      // Kept with Shift: the part follows the pointer from here as one clicked from the rail does.
+      if (done === 'kept') {
+        carry.drag = null;
+        window.removeEventListener('pointermove', this.dragged);
+        window.removeEventListener('pointerup', this.released);
+        window.removeEventListener('pointercancel', this.released);
         return;
       }
     }
     this.putBack();
   };
 
-  /** A key while a part is picked up: the arrows move the ghost a cell, Enter places it, Escape puts it back. True when the key was taken. */
+  /** A key while a part is picked up: the arrows move the ghost a cell, Enter places it (Shift and Enter keeps one in hand), Escape puts it back. True when the key was taken. */
   private carryKey(carry: Carry, e: KeyboardEvent): boolean {
     const arrow = ARROWS[e.key];
     if (arrow && !e.shiftKey) {
@@ -490,7 +545,11 @@ export class Board {
       const at = { x: from.x + arrow[0] * CELL, y: from.y + arrow[1] * CELL };
       carry.at = at;
       carry.pointed = false;
-      const view = reveal(this.view, { x: at.x, y: at.y, w: PART.w, h: PART.h }, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
+      // The ghost is kept in sight with its port names, so the keys steer it and the edge of the canvas never pulls it in.
+      const row = this.host.row(carry.kind);
+      const room = row ? nameRoom(row.ports) : { left: 0, right: 0, top: 0, bottom: 0 };
+      const rect = { x: at.x - room.left, y: at.y - room.top, w: PART.w + room.left + room.right, h: PART.h + room.top + room.bottom };
+      const view = reveal(this.view, rect, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
       if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
       this.schedule();
       return true;
@@ -499,7 +558,7 @@ export class Board {
       // Held down, Enter repeats: only the first press places.
       if (!e.repeat) {
         carry.at ??= this.ghostAt(this.centre());
-        this.drop();
+        this.drop(e.shiftKey);
       }
       return true;
     }
@@ -551,11 +610,19 @@ export class Board {
     this.host.pointed(at);
   }
 
-  select(id: number | null, bring = false): void {
+  /** Select a part, or nothing. Selecting never moves the view; C brings the selected part into it. */
+  select(id: number | null): void {
     this.selection = id === null ? null : { part: id };
     this.host.selected(this.selection);
-    if (id !== null && bring) this.bring(id);
     this.schedule();
+  }
+
+  /** Where a placed part's body is on the canvas, in screen pixels from its top-left corner, or null when no such part is placed. */
+  screenRect(id: number): Rect | null {
+    const part = this.host.part(id);
+    if (!part) return null;
+    const { x, y, k } = this.view;
+    return { x: (part.x - x) * k, y: (part.y - y) * k, w: PART.w * k, h: PART.h * k };
   }
 
   selectWire(id: number): void {
@@ -597,11 +664,24 @@ export class Board {
     return out;
   }
 
-  /** The corners of a wire between the ports it joins, or null when a part it joins is not on the board. */
+  /** The corners of a wire between the ports it joins, or null when a part it joins is not on the board. Kept by its ends until a body moves. */
   private path(wire: WireInfo, bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): Point[] | null {
     const from = ports.find(p => p.part === wire.from && p.name === wire.fromPort && p.dir === 'out');
     const to = ports.find(p => p.part === wire.to && p.name === wire.toPort && p.dir === 'in');
-    return from && to ? route(from, to, [...bodies.values()]) : null;
+    if (!from || !to) return null;
+    let shape = this.shapes.get(bodies);
+    if (shape === undefined) {
+      shape = [...bodies.values()].map(b => `${b.x},${b.y}`).join(' ');
+      this.shapes.set(bodies, shape);
+    }
+    if (shape !== this.routed.shape) this.routed = { shape, paths: new Map() };
+    const key = `${from.x},${from.y},${to.x},${to.y}`;
+    let path = this.routed.paths.get(key);
+    if (!path) {
+      path = route(from, to, [...bodies.values()]);
+      this.routed.paths.set(key, path);
+    }
+    return path;
   }
 
   private reach(): number {
@@ -639,18 +719,14 @@ export class Board {
     this.schedule();
   }
 
-  /** Pan the least that shows the selected part clear of the panels over the canvas, for when a panel over the board grows. A selected wire or no selection pans nothing. */
-  bringSelected(): void {
-    const id = this.selectedPart;
-    if (id !== null && this.carry === null && this.pointers.size === 0) this.bring(id);
-  }
-
-  /** Pan the least that shows a part clear of the panels over the canvas. */
+  /** Pan the least that shows a part, with its port names, clear of the panels over the canvas. */
   private bring(id: number): void {
     const part = this.host.part(id);
-    if (!part) return;
-    // The port names are written beside the selected part: they are kept clear of the panel too.
-    const view = reveal(this.view, { x: part.x - LABEL_ROOM, y: part.y, w: PART.w + 2 * LABEL_ROOM, h: PART.h }, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
+    const row = part && this.host.row(part.kind);
+    if (!part || !row) return;
+    const room = nameRoom(row.ports);
+    const rect = { x: part.x - room.left, y: part.y - room.top, w: PART.w + room.left + room.right, h: PART.h + room.top + room.bottom };
+    const view = reveal(this.view, rect, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
     if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
   }
 
@@ -770,7 +846,7 @@ export class Board {
         carry.press = null;
         if (this.within(e)) {
           this.carryTo(e);
-          this.drop();
+          this.drop(e.shiftKey);
         }
       }
       return;
@@ -786,17 +862,27 @@ export class Board {
       this.pull = null;
       this.schedule();
       if (!pull.moved) {
-        this.select(pull.origin.part, true);
+        this.select(pull.origin.part);
         return;
       }
       const bodies = this.bodies();
-      const target = this.pullTarget(pull, bodies, this.ports(bodies));
+      const ports = this.ports(bodies);
+      const target = this.pullTarget(pull, bodies, ports);
+      const origin = { part: pull.origin.part, port: pull.origin.name };
       if (target) {
-        const origin = { part: pull.origin.part, port: pull.origin.name };
         const other = { part: target.part, port: target.name };
         if (pull.origin.dir === 'out') this.host.join(origin, other);
         else this.host.join(other, origin);
+        return;
       }
+      // Let go on a port or a part it cannot join: nothing is drawn, and the player is told why.
+      const hit = partAt([...bodies].map(([id, body]) => ({ id, x: body.x, y: body.y })), pull.at);
+      const others = ports.filter(p => p.part !== pull.origin.part || p.name !== pull.origin.name || p.dir !== pull.origin.dir);
+      const near = nearestPort(others, pull.at, this.reach()) ?? others.find(p => p.part === hit && p.dir !== pull.origin.dir) ?? others.find(p => p.part === hit);
+      if (!near) return;
+      if (near.dir === pull.origin.dir) this.host.refuse('wire', SAME_WAY[near.dir]);
+      else if (pull.origin.dir === 'out') this.host.join(origin, { part: near.part, port: near.name });
+      else this.host.join({ part: near.part, port: near.name }, origin);
       return;
     }
     const drag = this.drag;
@@ -807,8 +893,6 @@ export class Board {
         if (this.taken(drag, drag.id)) this.host.refuse('move', TAKEN);
         else this.host.move(drag.id, drag.x, drag.y);
       }
-      // The panel for the part opened when the press began; now the pointer is up the view may pan to keep the part clear of it.
-      this.bring(drag.id);
       this.schedule();
     }
     if (this.tap && this.tap.pointer === e.pointerId) {
@@ -841,7 +925,6 @@ export class Board {
       e.preventDefault();
       return;
     }
-    const centre = { x: this.width / 2, y: this.height / 2 };
     const arrow = ARROWS[e.key];
     const selectedPart = this.selectedPart;
     const part = selectedPart === null ? undefined : this.host.part(selectedPart);
@@ -860,7 +943,7 @@ export class Board {
       const at = selectedPart === null ? -1 : ids.indexOf(selectedPart);
       const step = e.shiftKey ? -1 : 1;
       const next = at < 0 ? (step > 0 ? 0 : ids.length - 1) : (at + step + ids.length) % ids.length;
-      this.select(ids[next]!, true);
+      this.select(ids[next]!);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && part) {
       this.host.remove(part.id);
       this.select(null);
@@ -869,11 +952,20 @@ export class Board {
     else if (e.key === 'Escape' && this.looking !== null) this.look(null, false);
     else if (e.key === 'Escape' && this.selection !== null) this.select(null);
     else if (e.key === 'i' || e.key === 'I') this.lookNext(e.shiftKey ? -1 : 1);
-    else if (e.key === '+' || e.key === '=') this.setView(zoomAt(this.view, centre, KEY_ZOOM));
-    else if (e.key === '-' || e.key === '_') this.setView(zoomAt(this.view, centre, 1 / KEY_ZOOM));
+    else if (e.key === 'c' || e.key === 'C') {
+      if (part) this.bring(part.id);
+    } else if (e.key === '+' || e.key === '=') this.zoom(1);
+    else if (e.key === '-' || e.key === '_') this.zoom(-1);
     else if (e.key === 'f' || e.key === 'F') this.fit();
     else return;
     e.preventDefault();
+  }
+
+  /** Zoom in (1) or out (-1) one step about the middle of the canvas. At a limit nothing moves, and the host is told why. */
+  zoom(step: 1 | -1): void {
+    const view = zoomAt(this.view, { x: this.width / 2, y: this.height / 2 }, step > 0 ? KEY_ZOOM : 1 / KEY_ZOOM);
+    if (view.k === this.view.k) this.host.refuse('zoom', step > 0 ? ZOOM.closest : ZOOM.smallest);
+    else this.setView(view);
   }
 
   private draw(): void {
@@ -891,16 +983,19 @@ export class Board {
     this.drawGrid(far);
     const bodies = this.bodies();
     const ports = this.ports(bodies);
-    const link = this.carryLink();
+    const land = this.landing();
     const lines = this.host.lines(ITEM.max);
     this.plates = [];
     this.drawWires(bodies, ports, lines);
-    this.drawParts(far, this.portStates(bodies, ports, link));
+    const names = this.drawParts(far, this.portStates(bodies, ports, land?.link ?? null));
     // A signal wire's number is drawn over the tiles, so a short wire still shows it.
     for (const plate of this.plates) drawSignalValue(this.ctx, plate.at, plate.shown, this.theme, this.view.k);
-    const flying = this.drawItems(bodies, ports, lines);
+    const { flying, labels } = this.drawItems(bodies, ports, lines);
+    // Port names and the counts beside lines go on last, each on a plate, so no wire or item is ever drawn over one.
+    for (const name of names) drawPortNames(this.ctx, name.at, name.row, name.state, name.named, this.theme);
+    for (const label of labels) drawLabel(this.ctx, label, this.theme, this.view.k);
     this.drawPull(bodies, ports);
-    this.drawGhost(bodies, ports, link);
+    this.drawGhost(bodies, ports, land);
     this.animating = this.pace.running && flying;
     if (this.animating) this.schedule();
   }
@@ -964,8 +1059,8 @@ export class Board {
     }
   }
 
-  /** Every item where it is, the counts beside the lines, and the items still travelling down their wires. True when some are still travelling. */
-  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): boolean {
+  /** Every item where it is, and the items still travelling down their wires: whether some are still travelling, and the counts to write beside the lines. */
+  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): { flying: boolean; labels: readonly Label[] } {
     const { k } = this.view;
     const laid = layItems(lines, bodies, ports);
     const flying = this.flights.active(this.flow);
@@ -979,7 +1074,6 @@ export class Board {
     });
     const away = new Set(flights.map(f => f.item));
     this.spots = laid.spots.filter(s => !away.has(s.id));
-    for (const label of laid.labels) drawLabel(this.ctx, label, this.theme, k);
     // Pointing at a piece of a plan lights the rest of it: its bars and rings.
     const lit = this.looking ? planOf(laid.spots, this.looking.id) : null;
     const siblings = lit === null ? new Set<number>() : piecesOf(laid.spots, lit);
@@ -999,7 +1093,7 @@ export class Board {
       drawItem(this.ctx, at.x, at.y, f.type, false, ringOf(f.item), this.theme, k);
     }
     this.report(away);
-    return flying.length > 0;
+    return { flying: flying.length > 0, labels: laid.labels };
   }
 
   /** The wire being pulled, ending on the port it would join or else on the pointer. */
@@ -1012,27 +1106,30 @@ export class Board {
     drawWire(this.ctx, route(from, to, [...bodies.values()]), pull.origin.carries, true, false, this.theme, this.view.k);
   }
 
-  /** The part in hand, half faded where it would go, and the wire it would draw there. */
-  private drawGhost(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], link: Hookup | null): void {
+  /** The part in hand, half faded where it would land, with its port names, and the wire it would draw there. */
+  private drawGhost(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], land: Landing | null): void {
     const carry = this.carry;
     const row = carry && this.host.row(carry.kind);
-    if (!carry?.at || !row) return;
+    if (!land || !row) return;
     const { ctx, theme } = this;
     const k = this.view.k;
-    if (this.taken(carry.at)) {
-      this.drawTaken(carry.at);
+    const { at, link } = land;
+    if (land.taken) {
+      this.drawTaken(at);
       return;
     }
-    const mine = portPoints(carry.at, row.ports);
+    const mine = portPoints(at, row.ports);
     const joined = link && mine.find(p => p.name === link.ghostPort && p.dir === link.ghostDir);
     const theirs = link && ports.find(p => p.part === link.part && p.name === link.port);
     if (link && joined && theirs) {
       const [from, to] = link.ghostDir === 'out' ? [joined, theirs] : [theirs, joined];
-      drawWire(ctx, route(from, to, [...bodies.values(), { x: carry.at.x, y: carry.at.y, w: PART.w, h: PART.h }]), joined.carries, true, false, theme, k);
+      drawWire(ctx, route(from, to, [...bodies.values(), { x: at.x, y: at.y, w: PART.w, h: PART.h }]), joined.carries, true, false, theme, k);
     }
+    const states = link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES;
     ctx.globalAlpha = GHOST_ALPHA;
-    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, null, NO_MARKS, theme, k);
-    drawPorts(ctx, carry.at, row, link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES, NO_LIT, true, theme, k);
+    drawBody(ctx, at.x, at.y, null, row, false, null, null, null, NO_MARKS, theme, k);
+    drawPorts(ctx, at, row, states, NO_LIT, theme, k);
+    drawPortNames(ctx, at, row, states, true, theme);
     ctx.globalAlpha = 1;
   }
 
@@ -1058,11 +1155,12 @@ export class Board {
     ctx.textBaseline = 'alphabetic';
   }
 
-  /** Every part in placement order, the one being dragged last and where it is dragged to. */
-  private drawParts(far: Point, states: ReadonlyMap<number, ReadonlyMap<string, PortState>>): void {
+  /** Every part in placement order, the one being dragged last and where it is dragged to; the port names each drawn part shows, to write once everything else is drawn. */
+  private drawParts(far: Point, states: ReadonlyMap<number, ReadonlyMap<string, PortState>>): Named[] {
     const { x, y, k } = this.view;
     const drag = this.drag;
     const now = performance.now();
+    const names: Named[] = [];
     const body = (kind: string, px: number, py: number, id: number) => {
       const row = this.host.row(kind);
       // Port names reach past the body, so a part just off screen still draws.
@@ -1073,11 +1171,15 @@ export class Board {
       if (until !== undefined && until <= now) this.flashes.delete(id);
       const tools = this.host.tools(id);
       const marks = { context: this.host.context(id), conflict: until !== undefined && until > now, access: toolsWord(tools), asking: askingWord(tools) };
+      const at = { x: px, y: py };
+      const state = states.get(id) ?? NO_STATES;
       drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), marks, this.theme, k);
-      drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, selected || id === this.hover, this.theme, k);
+      drawPorts(this.ctx, at, row, state, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, this.theme, k);
+      names.push({ at, row, state, named: selected || id === this.hover });
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);
     const dragged = drag && this.host.part(drag.id);
     if (drag && dragged) body(dragged.kind, drag.x, drag.y, drag.id);
+    return names;
   }
 }

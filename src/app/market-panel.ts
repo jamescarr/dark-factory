@@ -11,7 +11,7 @@ import type { LaunchReading, Reading, Trend } from '../engine/readings';
 import { describeAwareness, describeLaunch, describeNew, describeSegment, foundSegments, noSegments, underWay } from './market';
 import { describeWhy, writeNote } from './note';
 import { PriceControl } from './price';
-import { refused } from './queue';
+import { queuedNote, refused } from './queue';
 import { refusedSentence } from './refusal';
 
 export interface MarketHost {
@@ -189,6 +189,7 @@ export class MarketPanel {
     const under = underWay(launch);
     setText(this.underWords, under);
     this.under.hidden = under === '';
+    if (under !== '' && this.launchNote.classList.contains('done')) writeNote(this.launchNote, null);
     const label = launch.refusal === null ? describeLaunch(launch) : refused('launch', launch.refusal);
     describeWhy(this.button, this.reason, launch.refusal);
     if (this.button.title !== label) {
@@ -214,9 +215,11 @@ export class MarketPanel {
       this.host.say(sentence);
       return;
     }
-    writeNote(this.launchNote, null);
-    this.host.say('Launch queued.');
     this.shown = '';
     this.render();
+    // Said beside the button until the launch is under way.
+    const said = queuedNote('launch');
+    writeNote(this.launchNote, said, true);
+    this.host.say(said);
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { hookup, partName, reachable, type PortEnd, type WireInfo } from '../../src/app/wiring';
+import { REACH, ROOM, hookup, partName, reachable, settle, type PortEnd, type WireInfo } from '../../src/app/wiring';
 import { CELL, PART } from '../../src/app/geometry';
 import { partRow, passPorts } from '../../src/engine/part';
 
@@ -76,9 +76,11 @@ describe('where a part being placed wires itself', () => {
     expect(hookup('worker', { x: 0, y: 0 }, [at('ship', 2, apart)], rows, [])).toEqual({ part: 2, port: 'in', ghostPort: 'done', ghostDir: 'out' });
   });
 
-  test('a part further than two cells away, or with no port that fits, wires nothing', () => {
-    expect(hookup('ship', { x: apart + CELL, y: 0 }, [at('worker', 1, 0)], rows, [])).toBeNull();
-    expect(hookup('ship', { x: apart, y: PART.h + 2 * CELL + 1 }, [at('worker', 1, 0)], rows, [])).toBeNull();
+  test('a part past the reach along either axis, or with no port that fits, wires nothing', () => {
+    expect(hookup('ship', { x: PART.w + REACH.side, y: 0 }, [at('worker', 1, 0)], rows, [])?.part).toBe(1);
+    expect(hookup('ship', { x: PART.w + REACH.side + CELL, y: 0 }, [at('worker', 1, 0)], rows, [])).toBeNull();
+    expect(hookup('ship', { x: 0, y: PART.h + REACH.stacked }, [at('worker', 1, 0)], rows, [])?.part).toBe(1);
+    expect(hookup('ship', { x: apart, y: PART.h + REACH.stacked + 1 }, [at('worker', 1, 0)], rows, [])).toBeNull();
     expect(hookup('live', { x: apart, y: 0 }, [at('worker', 1, 0)], rows, [])).toBeNull();
   });
 
@@ -106,5 +108,57 @@ describe('where a part being placed wires itself', () => {
   test('of two parts that fit, the nearer wins, and the earlier placed on a tie', () => {
     expect(hookup('live', { x: apart, y: 0 }, [at('ship', 1, 0), at('ship', 2, CELL)], rows, [])?.part).toBe(2);
     expect(hookup('live', { x: apart, y: 0 }, [at('ship', 1, 0), at('ship', 2, 0)], rows, [])?.part).toBe(1);
+  });
+
+  test('a signal port is never joined, even as the only pair that fits, so placing never holds or triggers a part', () => {
+    const watch = partRow({ kind: 'watch', role: 'sensor', ports: [{ name: 'alert', dir: 'out', carries: 'signal' }] });
+    const held = partRow({
+      kind: 'held',
+      role: 'worker',
+      ports: [
+        { name: 'tickets', dir: 'in', carries: 'ticket', queue: 2 },
+        { name: 'hold', dir: 'in', carries: 'signal', queue: 1 },
+        { name: 'done', dir: 'out', carries: 'change' },
+      ],
+    });
+    const signals = new Map([watch, held].map(r => [r.kind, r]));
+    const rowOfSignals = (kind: string) => signals.get(kind);
+    expect(hookup('watch', { x: apart, y: 0 }, [at('held', 1, 0)], rowOfSignals, [])).toBeNull();
+    expect(hookup('held', { x: apart, y: 0 }, [at('watch', 1, 0)], rowOfSignals, [])).toBeNull();
+  });
+});
+
+describe('where a part that wires itself settles', () => {
+  const worker = partRow({ kind: 'worker', role: 'worker', ports: [{ name: 'tickets', dir: 'in', carries: 'ticket', queue: 2 }, { name: 'done', dir: 'out', carries: 'change' }] });
+  const ship = partRow({ kind: 'ship', role: 'gate', ports: [{ name: 'in', dir: 'in', carries: 'change', queue: 2 }, { name: 'done', dir: 'out', carries: 'release' }] });
+  const live = partRow({ kind: 'live', role: 'gate', ports: [{ name: 'in', dir: 'in', carries: 'ticket', queue: 2 }] });
+  const all = new Map([worker, ship, live].map(r => [r.kind, r]));
+  const rows = (kind: string) => all.get(kind);
+  const placed = [{ id: 1, kind: 'worker', x: 0, y: 0 }];
+  const anywhere = () => true;
+
+  test('beside its neighbour and too near, touching it or not, it moves along the row to the right until the two keep their room', () => {
+    for (const pointed of [{ x: PART.w + CELL, y: 0 }, { x: PART.w, y: 0 }, { x: PART.w, y: CELL }]) {
+      const at = settle('ship', pointed, placed, rows, [], anywhere);
+      expect(at).toEqual({ x: PART.w + REACH.side, y: pointed.y });
+      expect(at.x - PART.w).toBeGreaterThanOrEqual(ROOM.side);
+      expect(hookup('ship', at, placed, rows, [])?.part).toBe(1);
+    }
+  });
+
+  test('under its neighbour and too near, it moves down until the two keep their room stacked', () => {
+    expect(settle('ship', { x: 0, y: PART.h + CELL }, placed, rows, [], anywhere)).toEqual({ x: 0, y: PART.h + REACH.stacked });
+  });
+
+  test('a part that already has its room, one that wires to nothing, and one placed past the reach stay where they are put', () => {
+    for (const at of [{ x: PART.w + REACH.side, y: 0 }, { x: PART.w + 400, y: 0 }]) expect(settle('ship', at, placed, rows, [], anywhere)).toEqual(at);
+    expect(settle('live', { x: PART.w + CELL, y: 0 }, placed, rows, [], anywhere)).toEqual({ x: PART.w + CELL, y: 0 });
+  });
+
+  test('a spot that may not be taken is passed over for the next nearest the same way round, and the other way round only when none is open', () => {
+    const blocked = (spot: { x: number; y: number }) => !(spot.x === PART.w + REACH.side && spot.y === 0);
+    expect(settle('ship', { x: PART.w + CELL, y: 0 }, placed, rows, [], blocked)).toEqual({ x: PART.w + REACH.side, y: CELL });
+    const noRow = (spot: { x: number; y: number }) => spot.x - PART.w < ROOM.side;
+    expect(settle('ship', { x: PART.w + CELL, y: 0 }, placed, rows, [], noRow)).toEqual({ x: PART.w + CELL, y: PART.h + REACH.stacked });
   });
 });

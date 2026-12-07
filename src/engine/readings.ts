@@ -818,11 +818,16 @@ export interface OfferReading {
   readonly minutes: number;
 }
 
-/** The ways to issue `act` to try, in order: no arguments, then what waits, then each part; `chosen` limits the ports tried, `wide` tries every waiting thing with every port. */
+/**
+ * The ways to issue `act` to try, in order: no arguments, then what waits, then each part; `chosen` limits the ports tried,
+ * `wide` tries every waiting thing with every port. An act that can also run on nothing waiting is tried on a waiting item
+ * first, so a held ticket is used before a new one is written, and a held request before a ticket from nothing; such an act
+ * takes no incident, so it is never offered on one.
+ */
 function ways(world: World, act: Act, waiting: readonly WaitingReading[], parts: readonly number[], chosen: number | null, wide: boolean): ActArgs[] {
   const jobs = [...(world.hand.current ? [world.hand.current] : []), ...world.hand.queue];
   const own: ActArgs[] = [];
-  for (const row of waiting) {
+  for (const row of act.prefersWaiting ? waiting.filter(r => r.arg === 'item') : waiting) {
     const named = new Set(wide ? [] : jobs.filter(j => j.act === act.name).map(j => j.args[row.arg]));
     for (const id of wide ? row.ids : row.ids.filter(i => !named.has(i)).slice(0, 1)) {
       own.push({ [row.arg]: id }, ...parts.map(p => ({ [row.arg]: id, part: p })));
@@ -831,7 +836,6 @@ function ways(world: World, act: Act, waiting: readonly WaitingReading[], parts:
       }
     }
   }
-  // An act that can also run on nothing waiting is offered on a waiting thing first, so a held ticket is used before a new one is written, and a held request before a ticket from nothing.
   const bare = parts.map(p => ({ part: p }));
   return act.prefersWaiting ? [...own, {}, ...bare] : [{}, ...bare, ...own];
 }
@@ -880,6 +884,17 @@ export function offerRefusal(world: World, name: string, waiting: readonly Waiti
   if (way) return inHand(world, act.name, way) ? REASONS.actInHand : REASONS.noPortNamed;
   // Something would do elsewhere, not on what the player chose: say what stops the first thing chosen.
   return act.refuses(world, tries.find(t => Object.keys(t).length > 0) ?? {}) ?? REASONS.notGivenWhatItNeeds;
+}
+
+/**
+ * The placed parts an act could be issued on now, in the order they were placed: those for which a way of issuing it
+ * that names the part, on what waits or on nothing, would be taken. A player chooses among them which part the act goes to.
+ */
+export function actTargets(world: World, name: string): number[] {
+  const act = world.rules.acts.get(name);
+  if (world.ended !== null || !act) return [];
+  const waiting = waitingReadings(world);
+  return [...world.stations.keys()].filter(id => ways(world, act, waiting, [id], id, false).some(args => args.part === id && act.refuses(world, args) === null));
 }
 
 /** Why an act with these arguments is refused now: the engine's reason, or that the hand already holds it. Null when it would be taken. */

@@ -78,7 +78,6 @@ export function partAt(parts: Iterable<{ id: number; x: number; y: number }>, p:
   return hit;
 }
 
-/** The distance between two parts' bodies at `a` and `b`, in world pixels: zero when they touch or overlap. */
 /**
  * The part whose body a body at `at` would overlap, or null when the place is free. Bodies that only
  * touch along an edge do not overlap. `except` is a part being moved, which never covers itself.
@@ -90,10 +89,59 @@ export function covering(parts: Iterable<{ id: number; x: number; y: number }>, 
   return null;
 }
 
+/** The distance between two parts' bodies at `a` and `b`, in world pixels: zero when they touch or overlap. */
 export function bodyGap(a: Point, b: Point): number {
-  const dx = Math.max(0, a.x - (b.x + PART.w), b.x - (a.x + PART.w));
-  const dy = Math.max(0, a.y - (b.y + PART.h), b.y - (a.y + PART.h));
-  return Math.hypot(dx, dy);
+  const gap = bodyGaps(a, b);
+  return Math.hypot(gap.x, gap.y);
+}
+
+/** The clear distance between two parts' bodies at `a` and `b` along each axis, in world pixels: zero along an axis where they overlap. */
+export function bodyGaps(a: Point, b: Point): Point {
+  return {
+    x: Math.max(0, a.x - (b.x + PART.w), b.x - (a.x + PART.w)),
+    y: Math.max(0, a.y - (b.y + PART.h), b.y - (a.y + PART.h)),
+  };
+}
+
+/** World pixels a part's port names reach past each edge of its body. */
+export interface Room {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** How far the names of `ports` reach past each edge of the body, written where `nameSpots` puts them, plates and all. */
+export function nameRoom(ports: readonly PortRow[]): Room {
+  const room = { left: 0, right: 0, top: 0, bottom: 0 };
+  for (const spot of nameSpots({ x: 0, y: 0 }, ports)) {
+    const width = PORT_NAME.char * spot.name.length + PORT_NAME.pad;
+    if (spot.dir === 'in') room.left = Math.max(room.left, width - spot.x);
+    else room.right = Math.max(room.right, spot.x + width - PART.w);
+    room.top = Math.max(room.top, PORT_NAME.ascent - spot.y);
+    room.bottom = Math.max(room.bottom, spot.y + PORT_NAME.descent - PART.h);
+  }
+  return room;
+}
+
+/**
+ * Where a part at `at` lands so that its body and the names in `room` lie inside what the canvas shows,
+ * clear of `cover`: moved in by whole cells, and not at all when they already do. Where the canvas is too
+ * narrow or too short for both, the left and the top edges are kept.
+ */
+export function inward(at: Point, room: Room, view: View, width: number, height: number, cover: Inset): Point {
+  const shift = (from: number, before: number, size: number, after: number, low: number, high: number) => {
+    let to = from;
+    const over = to + size + after - high;
+    if (over > 0) to -= Math.ceil(over / CELL) * CELL;
+    const under = low - (to - before);
+    if (under > 0) to += Math.ceil(under / CELL) * CELL;
+    return to;
+  };
+  return {
+    x: shift(at.x, room.left, PART.w, room.right, view.x + cover.left / view.k, view.x + (width - cover.right) / view.k),
+    y: shift(at.y, room.top, PART.h, room.bottom, view.y + cover.top / view.k, view.y + (height - cover.bottom) / view.k),
+  };
 }
 
 /** The view moved by the least amount that brings `rect` inside the canvas, clear of `cover` and `margin` screen pixels from every edge. */
@@ -114,11 +162,15 @@ export function reveal(view: View, rect: Rect, width: number, height: number, co
 /** Wires. `stub` is how far a wire runs straight out of an output and into an input; `clear` is the room a wire keeps from a body it goes round; a wire whose ends are at least `forward` apart goes across with one elbow when nothing is in the way. Every bend is square. */
 export const WIRE = { stub: 24, clear: 12, forward: 48 } as const;
 
-/** A port on the board: where its wire meets the body. Inputs sit on the left edge and outputs on the right, each side spread evenly in row order. */
+/**
+ * A port on the board: where its wire meets the body. Inputs sit on the left edge and outputs on the right, each side
+ * spread evenly in row order. `label` is the baseline its name is written at, which a count beside its line shares.
+ */
 export interface PortPoint extends Point {
   readonly name: string;
   readonly dir: 'in' | 'out';
   readonly carries: Carries;
+  readonly label: number;
 }
 
 export function portPoints(at: Point, ports: readonly PortRow[]): PortPoint[] {
@@ -133,12 +185,23 @@ export function portPoints(at: Point, ports: readonly PortRow[]): PortPoint[] {
       carries: port.carries,
       x: at.x + (port.dir === 'out' ? PART.w : 0),
       y: at.y + (PART.h * (n + 1)) / (total[port.dir] + 1),
+      label: nameBaseline(at, n, total[port.dir]),
     };
   });
 }
 
-/** A port's name is written `gap` past its port, outside the body, `lift` above its wire, and no nearer than `pitch` to the next name on its side. */
-export const PORT_NAME = { gap: 6, lift: 4, pitch: TEXT.world + 1 } as const;
+/**
+ * A port's name is written `gap` past its port, outside the body, `lift` above its wire, so it clears the wire and the
+ * items on it, and no nearer than `pitch` to the next name on its side. A letter is at most `char` wide; the plate under a
+ * name reaches `ascent` above its baseline, `descent` below it and `pad` past its ends in all.
+ */
+export const PORT_NAME = { gap: 6, lift: 7, pitch: TEXT.world + 1, char: 7, ascent: 9, descent: 3, pad: 4 } as const;
+
+/** The baseline of the name of the `n`th of `total` ports on one side of a body at `at`; see `nameSpots`. */
+function nameBaseline(at: Point, n: number, total: number): number {
+  const step = Math.max(PART.h / (total + 1), PORT_NAME.pitch);
+  return at.y + PART.h / 2 + (n - (total - 1) / 2) * step - PORT_NAME.lift;
+}
 
 /** Where a port's name is written, with its baseline at (x, y): an input's name ends at x, to the left of the body, and an output's starts there. */
 export interface NameSpot extends Point {
@@ -156,12 +219,12 @@ export function nameSpots(at: Point, ports: readonly PortRow[]): NameSpot[] {
   const seen = { in: 0, out: 0 };
   return ports.map(port => {
     const n = seen[port.dir]++;
-    const step = Math.max(PART.h / (total[port.dir] + 1), PORT_NAME.pitch);
+    // The baseline is shared with `portPoints`, so a count beside a port's line sits where its name does.
     return {
       name: port.name,
       dir: port.dir,
       x: at.x + (port.dir === 'out' ? PART.w + PORT_NAME.gap : -PORT_NAME.gap),
-      y: at.y + PART.h / 2 + (n - (total[port.dir] - 1) / 2) * step - PORT_NAME.lift,
+      y: nameBaseline(at, n, total[port.dir]),
     };
   });
 }
@@ -195,8 +258,154 @@ function grazes(a: Point, b: Point, r: Rect): boolean {
   );
 }
 
+/** True when the point lies inside a body, not on its edge. */
+function inside(b: Rect, p: Point): boolean {
+  return p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
+}
+
+/** True when an axis-aligned segment runs through the inside of a body. Along its edge, or outside it, is clear. */
+function cuts(a: Point, b: Point, r: Rect): boolean {
+  const across = Math.min(a.x, b.x) < r.x + r.w && Math.max(a.x, b.x) > r.x;
+  const down = Math.min(a.y, b.y) < r.y + r.h && Math.max(a.y, b.y) > r.y;
+  if (a.y === b.y) return across && a.y > r.y && a.y < r.y + r.h;
+  if (a.x === b.x) return down && a.x > r.x && a.x < r.x + r.w;
+  return across && down;
+}
+
 /**
- * The corners of a wire from an output at `from` to an input at `to`, avoiding `bodies`. With the
+ * The corners of a wire from an output at `from` to an input at `to`, never through a body it does not
+ * start or end in. The wire takes the way `lanes` gives when that way is clear of every body; when it is not,
+ * the shortest clear way round with the fewest bends (see `detour`). Only a port boxed in on every side
+ * leaves a wire through a body. A body that holds an end inside it, as the part a wire being drawn points
+ * into does, is not in the way.
+ */
+export function route(from: Point, to: Point, bodies: readonly Rect[]): Point[] {
+  const path = lanes(from, to, bodies);
+  const solid = bodies.filter(b => !inside(b, from) && !inside(b, to));
+  if (!path.some((p, i) => i > 0 && solid.some(b => cuts(path[i - 1]!, p, b)))) return path;
+  return detour(from, to, solid) ?? path;
+}
+
+/** A bend costs as much as this much more wire, so a way round takes the fewest corners it can. */
+const BEND = 24;
+
+/** How far a wire runs straight out of `end`, to the right for an output (`way` 1) and to the left into an input (-1): the stub, or half the gap to a body in the way. */
+function stubOut(end: Point, way: 1 | -1, bodies: readonly Rect[]): number {
+  let room: number = WIRE.stub;
+  for (const b of bodies) {
+    if (end.y <= b.y || end.y >= b.y + b.h) continue;
+    const gap = way > 0 ? b.x - end.x : end.x - (b.x + b.w);
+    if (gap >= 0 && gap < WIRE.stub + WIRE.clear) room = Math.min(room, gap / 2);
+  }
+  return room;
+}
+
+/**
+ * The shortest way from `from` to `to` that cuts no body, counting each bend as `BEND` more wire; null when there is none.
+ * It leaves the output to the right and enters the input from the left, each by a stub (shortened where a body is near),
+ * and between them runs on the lines `WIRE.clear` outside every body's edges and through the two stubs' ends.
+ */
+function detour(from: Point, to: Point, bodies: readonly Rect[]): Point[] | null {
+  const start = { x: from.x + stubOut(from, 1, bodies), y: from.y };
+  const goal = { x: to.x - stubOut(to, -1, bodies), y: to.y };
+  if (bodies.some(b => cuts(from, start, b) || cuts(goal, to, b))) return null;
+  const lines = (ends: number[], edges: (b: Rect) => number[]) => [...new Set([...ends, ...bodies.flatMap(edges)])].sort((a, b) => a - b);
+  const xs = lines([start.x, goal.x], b => [b.x - WIRE.clear, b.x + b.w + WIRE.clear]);
+  const ys = lines([start.y, goal.y], b => [b.y - WIRE.clear, b.y + b.h + WIRE.clear]);
+  const wide = xs.length;
+  // The bodies each row and each column runs through, so a step is checked against those alone.
+  const rows = ys.map(y => bodies.filter(b => y > b.y && y < b.y + b.h));
+  const columns = xs.map(x => bodies.filter(b => x > b.x && x < b.x + b.w));
+  const point = (n: number): Point => ({ x: xs[n % wide]!, y: ys[Math.floor(n / wide)]! });
+  const first = ys.indexOf(start.y) * wide + xs.indexOf(start.x);
+  const last = ys.indexOf(goal.y) * wide + xs.indexOf(goal.x);
+  // A state is a node and the way the wire came into it: 0 across, 1 down or up.
+  const cost = new Float64Array(2 * wide * ys.length).fill(Infinity);
+  const back = new Int32Array(cost.length).fill(-1);
+  const heap: [number, number][] = [];
+  const push = (c: number, s: number) => {
+    heap.push([c, s]);
+    for (let i = heap.length - 1; i > 0; ) {
+      const up = (i - 1) >> 1;
+      if (heap[up]![0] <= heap[i]![0]) break;
+      [heap[up], heap[i]] = [heap[i]!, heap[up]!];
+      i = up;
+    }
+  };
+  const pop = (): [number, number] => {
+    const top = heap[0]!;
+    const end = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = end;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l]![0] < heap[m]![0]) m = l;
+        if (r < heap.length && heap[r]![0] < heap[m]![0]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i]!, heap[m]!];
+        i = m;
+      }
+    }
+    return top;
+  };
+  cost[2 * first] = 0;
+  push(0, 2 * first);
+  let best = Infinity;
+  let end = -1;
+  while (heap.length > 0) {
+    const [c, s] = pop();
+    if (c > cost[s]! || c >= best) continue;
+    const node = s >> 1;
+    const came = s & 1;
+    if (node === last) {
+      // The wire goes into the input across: a wire that came down or up turns once more.
+      const total = c + (came === 1 ? BEND : 0);
+      if (total < best) {
+        best = total;
+        end = s;
+      }
+      continue;
+    }
+    const i = node % wide;
+    const j = Math.floor(node / wide);
+    const here = point(node);
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const ni = i + di;
+      const nj = j + dj;
+      if (ni < 0 || ni >= wide || nj < 0 || nj >= ys.length) continue;
+      const next = nj * wide + ni;
+      const there = point(next);
+      const across = dj === 0;
+      if ((across ? rows[j]! : columns[i]!).some(b => cuts(here, there, b))) continue;
+      const way = across ? 0 : 1;
+      const step = c + Math.abs(there.x - here.x) + Math.abs(there.y - here.y) + (way !== came ? BEND : 0);
+      const t = 2 * next + way;
+      if (step < cost[t]!) {
+        cost[t] = step;
+        back[t] = s;
+        push(step, t);
+      }
+    }
+  }
+  if (end < 0) return null;
+  const corners: Point[] = [to];
+  for (let s = end; s >= 0; s = back[s]!) corners.push(point(s >> 1));
+  corners.push(from);
+  corners.reverse();
+  // Only the corners stay: a point in line with the two either side of it is dropped.
+  return corners.filter((p, n) => {
+    const a = corners[n - 1];
+    const b = corners[n + 1];
+    if (!a || !b) return true;
+    if (p.x === a.x && p.y === a.y) return false;
+    return !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y));
+  });
+}
+
+/**
+ * The way a wire takes when nothing is in it. With the
  * input well to the right the wire goes straight across, or through one elbow at the clear spot
  * nearest halfway, as long as that leaves `WIRE.clear` beside every other body. When no such
  * wire exists, and whenever the input is not well to the right, it goes round: out of the output,
@@ -204,7 +413,7 @@ function grazes(a: Point, b: Point, r: Rect): boolean {
  * lane is the clear one that costs the least travel, and a vertical leg through a body costs more
  * than any lane; of equal lanes the lower wins. The two bodies the wire joins are never in its way.
  */
-export function route(from: Point, to: Point, bodies: readonly Rect[]): Point[] {
+function lanes(from: Point, to: Point, bodies: readonly Rect[]): Point[] {
   if (to.x - from.x >= WIRE.forward) {
     const others = bodies.filter(b => !within(b, from) && !within(b, to));
     const clear = (path: readonly Point[]) => path.every((p, i) => i === 0 || !others.some(b => grazes(path[i - 1]!, p, b)));

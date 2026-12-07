@@ -2,7 +2,7 @@
 import type { Carries } from '../engine/item';
 import type { PartRow, PortRow } from '../engine/part';
 import type { LineReading } from '../engine/readings';
-import { CELL, PART, bodyGap, type Point } from './geometry';
+import { CELL, PART, bodyGap, bodyGaps, type Point } from './geometry';
 
 export interface PortRef {
   readonly part: number;
@@ -65,8 +65,17 @@ export function reachable(
   return out;
 }
 
-/** How near a ghost must be to a placed part to wire itself to it, in grid cells between their bodies. */
-export const HOOKUP_REACH = 2;
+/**
+ * The room a part that wires itself keeps from the part it wires to, in world pixels between the two bodies, side by
+ * side or one above the other: enough for both tiles' port names, the counts beside their lines and the wire between them.
+ */
+export const ROOM = { side: 160, stacked: 72 } as const;
+
+/** How far a part being placed reaches to wire itself, between the two bodies along each axis: the room, rounded up to the grid. */
+export const REACH = { side: Math.ceil(ROOM.side / CELL) * CELL, stacked: Math.ceil(ROOM.stacked / CELL) * CELL } as const;
+
+/** How many cells either way of the spot pointed at a part may settle to find its room. */
+const SETTLE_CELLS = 10;
 
 /** The wire a part being placed would draw to a part already on the board: its port, and which of the new part's ports it joins. */
 export interface Hookup extends PortRef {
@@ -75,18 +84,19 @@ export interface Hookup extends PortRef {
   readonly ghostDir: 'in' | 'out';
 }
 
-/** A row's first output of each type: the main outcome. Its later outputs (failed, gave up) are left for the player to wire. */
+/** A row's first work output of each type: the main outcome. Its later outputs (failed, gave up) are left for the player to wire, and so is every signal. */
 function mainOutputs(ports: readonly PortRow[]): PortRow[] {
   const seen = new Set<Carries>();
-  return ports.filter(p => p.dir === 'out' && !seen.has(p.carries) && seen.add(p.carries));
+  return ports.filter(p => p.dir === 'out' && p.carries !== 'signal' && !seen.has(p.carries) && seen.add(p.carries));
 }
 
 /**
  * The wire a new part of `kind` placed with its top-left corner at `at` draws by itself, or null.
- * A placed part within two cells of it, and not under it, counts when the two have exactly one pair of
- * ports to join: an output of one and an input of the other that carry the same thing, the output a
- * main outcome, and neither port wired already. A part that drops what it takes never wires itself, either way round. Of several such parts the nearest wins, the earlier
- * placed on a tie.
+ * A placed part within reach of it (`REACH` along each axis between the bodies), and not under it, counts when the two
+ * have exactly one pair of work ports to join: an output of one and an input of the other that carry the same
+ * thing, the output a main outcome, and neither port wired already. A signal port is never joined this way, so
+ * placing a part never holds, routes or triggers it. A part that drops what it takes never wires itself, either
+ * way round. Of several such parts the nearest wins, the earlier placed on a tie.
  */
 export function hookup(
   kind: string,
@@ -104,14 +114,15 @@ export function hookup(
     used.add(`${w.to}\0${w.toPort}`);
   }
   const ghostOut = mainOutputs(ghost.ports);
-  const ghostIn = ghost.ports.filter(p => p.dir === 'in');
+  const ghostIn = ghost.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
   let best: Hookup | null = null;
   let near = Infinity;
   for (const part of parts) {
     const row = rowOf(part.kind);
     const gap = bodyGap(at, part);
+    const gaps = bodyGaps(at, part);
     const under = Math.abs(at.x - part.x) < PART.w && Math.abs(at.y - part.y) < PART.h;
-    if (!row || row.drops || under || gap > HOOKUP_REACH * CELL || gap >= near) continue;
+    if (!row || row.drops || under || gaps.x > REACH.side || gaps.y > REACH.stacked || gap >= near) continue;
     const free = (p: PortRow) => !used.has(`${part.id}\0${p.name}`);
     const pairs: Hookup[] = [];
     for (const g of ghostOut) for (const p of row.ports) if (p.dir === 'in' && p.carries === g.carries && free(p)) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'out' });
@@ -122,4 +133,52 @@ export function hookup(
     }
   }
   return best;
+}
+
+/**
+ * Where a part of `kind` pointed at `at` settles. A part that wires itself to a placed part (see `hookup`) and sits
+ * nearer it than `ROOM` along both axes moves to the nearest spot on the grid that keeps that room and draws the same
+ * wire, so both tiles' names, counts and the wire between them read. It keeps the way the two were put: a part pointed
+ * beside its neighbour (further off along the row than up or down, in tile sizes) keeps `ROOM.side` across, and one
+ * pointed above or below keeps `ROOM.stacked`; only where no such spot is open does it take the room the other way.
+ * Of spots as near, one in the same row comes first, then one to the right, then one below. `open` says whether a spot
+ * may be taken: it is free, and the names there show. A part that wires to nothing, or already has its room, stays at
+ * `at`, and so does one with no open spot within `SETTLE_CELLS`.
+ */
+export function settle(
+  kind: string,
+  at: Point,
+  parts: readonly { readonly id: number; readonly kind: string; readonly x: number; readonly y: number }[],
+  rowOf: (kind: string) => PartRow | undefined,
+  wires: readonly WireInfo[],
+  open: (spot: Point) => boolean,
+): Point {
+  const link = hookup(kind, at, parts, rowOf, wires);
+  const other = link && parts.find(p => p.id === link.part);
+  if (!link || !other) return at;
+  const beside = Math.abs(at.x - other.x) / PART.w >= Math.abs(at.y - other.y) / PART.h;
+  const room = (spot: Point) => {
+    const gap = bodyGaps(spot, other);
+    return { side: gap.x >= ROOM.side, stacked: gap.y >= ROOM.stacked };
+  };
+  const here = room(at);
+  if (here.side || here.stacked) return at;
+  let best: Point | null = null;
+  let rank: number[] = [];
+  for (let i = -SETTLE_CELLS; i <= SETTLE_CELLS; i++) {
+    for (let j = -SETTLE_CELLS; j <= SETTLE_CELLS; j++) {
+      const spot = { x: at.x + i * CELL, y: at.y + j * CELL };
+      const kept = room(spot);
+      if (!kept.side && !kept.stacked) continue;
+      const order = [(beside ? kept.side : kept.stacked) ? 0 : 1, Math.hypot(i, j), j === 0 ? 0 : 1, i >= 0 ? 0 : 1, j >= 0 ? 0 : 1];
+      const differs = order.findIndex((v, n) => v !== rank[n]);
+      if (best && (differs < 0 || order[differs]! > rank[differs]!)) continue;
+      if (!open(spot)) continue;
+      const now = hookup(kind, spot, parts, rowOf, wires);
+      if (now?.part !== link.part || now.port !== link.port || now.ghostPort !== link.ghostPort) continue;
+      best = spot;
+      rank = order;
+    }
+  }
+  return best ?? at;
 }

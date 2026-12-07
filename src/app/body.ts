@@ -5,7 +5,7 @@
 import type { PartRow } from '../engine/part';
 import type { ContextReading, StateReading, TankReading } from '../engine/readings';
 import { GAUGE, drawContextGauge, drawGauge } from './gauge';
-import { PART, TEXT, nameSpots, portPoints, type Point } from './geometry';
+import { PART, PORT_NAME, TEXT, nameSpots, portPoints, type Point } from './geometry';
 import { drawIcon } from './icon-draw';
 import { iconFor } from './icons';
 import { LIGHT, drawLight, stateColor } from './light';
@@ -15,6 +15,8 @@ import { share } from './tank';
 
 export interface Theme {
   fill: string;
+  /** The board under the tiles: the plate a name or a count is written on. */
+  ground: string;
   border: string;
   focus: string;
   text: string;
@@ -34,6 +36,7 @@ export function readTheme(el: Element): Theme {
   const get = (name: string) => css.getPropertyValue(name).trim();
   return {
     fill: get('--panel-raised'),
+    ground: get('--panel'),
     border: get('--border'),
     focus: get('--cyan'),
     text: get('--text'),
@@ -181,23 +184,10 @@ const MARK = 6;
 /**
  * Draws a part's ports where `portPoints` puts them. `state` says how each looks, by port name;
  * a port in `lit` is a signal input that reads 1 or more, drawn filled so a hold or a select reads from a still frame.
- * A port's name is written where `nameSpots` puts it while `named` (the pointer is over the part, or it is
- * selected), and on the ports a wire being drawn could join.
  */
-export function drawPorts(
-  ctx: CanvasRenderingContext2D,
-  at: Point,
-  row: PartRow,
-  state: ReadonlyMap<string, PortState>,
-  lit: ReadonlySet<string>,
-  named: boolean,
-  theme: Theme,
-  k: number,
-): void {
-  const names = nameSpots(at, row.ports);
+export function drawPorts(ctx: CanvasRenderingContext2D, at: Point, row: PartRow, state: ReadonlyMap<string, PortState>, lit: ReadonlySet<string>, theme: Theme, k: number): void {
   ctx.lineWidth = 1 / k;
-  ctx.font = `${TEXT.world}px ${theme.mono}`;
-  portPoints(at, row.ports).forEach((port, i) => {
+  for (const port of portPoints(at, row.ports)) {
     const mode = state.get(port.name) ?? 'idle';
     ctx.beginPath();
     ctx.rect(port.x - MARK / 2, port.y - MARK / 2, MARK, MARK);
@@ -205,11 +195,31 @@ export function drawPorts(
     ctx.fill();
     ctx.strokeStyle = mode === 'idle' ? theme.muted : theme.focus;
     ctx.stroke();
-    if (!named && mode === 'idle') return;
-    const spot = names[i]!;
-    ctx.fillStyle = mode === 'idle' ? theme.muted : theme.bright;
-    ctx.textAlign = port.dir === 'out' ? 'left' : 'right';
-    ctx.fillText(port.name, spot.x, spot.y);
-  });
+  }
+}
+
+/**
+ * Writes a part's port names where `nameSpots` puts them: every one while `named` (the pointer is over the part, or it
+ * is selected), and else only on the ports a wire being drawn could join. The board writes them after its wires and
+ * items, each on a plate of the board's own color, so no wire or item is ever drawn over one.
+ */
+export function drawPortNames(ctx: CanvasRenderingContext2D, at: Point, row: PartRow, state: ReadonlyMap<string, PortState>, named: boolean, theme: Theme): void {
+  ctx.font = `${TEXT.world}px ${theme.mono}`;
+  for (const spot of nameSpots(at, row.ports)) {
+    const mode = state.get(spot.name) ?? 'idle';
+    if (!named && mode === 'idle') continue;
+    plateText(ctx, spot.name, spot.x, spot.y, spot.dir === 'out' ? 'left' : 'right', mode === 'idle' ? theme.muted : theme.bright, theme);
+  }
+}
+
+/** Writes one line of board text with its baseline at (x, y) on a plate of the board's color, in the font already set. */
+export function plateText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: 'left' | 'right', color: string, theme: Theme): void {
+  const width = ctx.measureText(text).width;
+  const left = align === 'left' ? x : x - width;
+  ctx.fillStyle = theme.ground;
+  ctx.fillRect(left - PORT_NAME.pad / 2, y - PORT_NAME.ascent, width + PORT_NAME.pad, PORT_NAME.ascent + PORT_NAME.descent);
+  ctx.fillStyle = color;
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, left, y);
 }

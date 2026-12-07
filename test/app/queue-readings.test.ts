@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { REASONS } from '../../src/engine/reasons';
-import { actReadings, actRefusal, itemReadings, offerReadings, offerRefusal, waitingReadings, whyReadings, type OfferReading } from '../../src/engine/readings';
+import { actReadings, actRefusal, actTargets, itemReadings, offerReadings, offerRefusal, waitingReadings, whyReadings, type OfferReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { describeItem } from '../../src/app/items';
 import { describeWaiting } from '../../src/app/queue';
@@ -81,6 +81,20 @@ describe('the offers the queue panel takes its verbs from', () => {
     expect(offer(run, 'prompt', 2)!.args).toEqual({ item: 1, part: 2 });
     expect(offer(run, 'move item')).toBeUndefined();
     expect(offer(run, 'move item', 2)!.args).toEqual({ item: 1, part: 2, port: 'tickets' });
+  });
+
+  test('the parts Prompt could go to are the workers with a free place, and Prompt takes the one the player chose', () => {
+    const run = openRun(new Run(RULES, 1));
+    run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
+    run.submit({ type: 'place', kind: 'deploy', x: 400, y: 0 });
+    run.submit({ type: 'place', kind: 'worker mid', x: 800, y: 0 });
+    expect(actTargets(run.world, 'prompt')).toEqual([1, 3]);
+    expect(offer(run, 'prompt', 3)!.args.part).toBe(3);
+    // Worker 1 at work has no free place: only worker 3 can take the next prompt.
+    take(run, 'prompt', 1);
+    expect(run.world.stations.get(1)!.work).toHaveLength(1);
+    expect(actTargets(run.world, 'prompt')).toEqual([3]);
+    expect(actTargets(run.world, 'no such act')).toEqual([]);
   });
 
   test('deploy is offered with a part and nothing else, and not before a merged change waits', () => {

@@ -62,7 +62,7 @@ export const REASONS = {
   noFreeSlot: 'the part has no free slot',
   heldBySignal: 'a signal holds the part',
   nothingWaits: 'no change waits at the part',
-  nothingMerged: 'nothing is merged',
+  noMergedChange: 'no merged change waits at a part that deploys',
   noTemplate: 'no part has a prompt template',
   templatesAtTop: 'every prompt template is at its best',
   noScenarioPart: 'no part takes scenarios',

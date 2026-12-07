@@ -6,6 +6,12 @@
 /** Why the board will not put a tile where another tile already is. */
 export const TAKEN = 'another tile already covers that place';
 
+/** Why a zoom key moves nothing: the view is at its closest, or board text is at its least size on screen. */
+export const ZOOM = { closest: 'the board is as close as it gets', smallest: 'board text is already at its smallest size' } as const;
+
+/** Why a wire let go on a port that faces the same way as the one it came from is not drawn, by that port's way. */
+export const SAME_WAY = { out: 'both ports are outputs', in: 'both ports are inputs' } as const;
+
 /** Why a funding amount is held back, when the engine would take it: the balance and the grid it is funded on. */
 export const FUNDING = {
   unaffordable: (step: number) => `the balance does not cover one step of ${step} tokens`,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { PART, PORT_NAME, TEXT, WIRE, distanceToPath, nameSpots, nearestPort, portPoints, route, type Point, type Rect } from '../../src/app/geometry';
+import { CELL, PART, PORT_NAME, TEXT, WIRE, bodyGap, distanceToPath, nameSpots, nearestPort, portPoints, route, type Point, type Rect } from '../../src/app/geometry';
 import { fullWires } from '../../src/app/wiring';
 import { passPorts } from '../../src/engine/part';
 import type { LineReading } from '../../src/engine/readings';
@@ -156,6 +156,37 @@ describe('a wire that loops back', () => {
     const around = route({ x: 300, y: 100 }, { x: 100, y: 100 }, [body(120, 64)]);
     const lane = around.find(p => p.y !== 100)!;
     expect(lane.y).toBe(64 + PART.h + WIRE.clear);
+  });
+});
+
+describe('a wire among tiles', () => {
+  test('never runs through a tile, wherever tiles a cell apart sit and whichever two it joins', () => {
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    for (let layout = 0; layout < 200; layout++) {
+      const placed: Rect[] = [];
+      while (placed.length < 8) {
+        const b = body(Math.floor(next() * 40) * CELL, Math.floor(next() * 30) * CELL);
+        if (placed.every(o => bodyGap(b, o) >= CELL)) placed.push(b);
+      }
+      const [a, z] = [placed[0]!, placed[1]!];
+      const from = { x: a.x + PART.w, y: a.y + (PART.h * (1 + Math.floor(next() * 3))) / 4 };
+      const to = { x: z.x, y: z.y + (PART.h * (1 + Math.floor(next() * 3))) / 4 };
+      expect(hits(route(from, to, placed), placed)).toEqual([]);
+    }
+  });
+
+  test('leaves an output that a tile touches along the edge of that tile, not through it', () => {
+    const a = body(0, 0);
+    const touching = body(PART.w, 0);
+    const z = body(800, 0);
+    const path = route({ x: PART.w, y: PART.h / 2 }, { x: 800, y: PART.h / 2 }, [a, touching, z]);
+    expect(hits(path, [a, touching, z])).toEqual([]);
+    expect(path[0]).toEqual({ x: PART.w, y: PART.h / 2 });
+    expect(path.at(-1)).toEqual({ x: 800, y: PART.h / 2 });
   });
 });
 
