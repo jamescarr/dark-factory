@@ -96,6 +96,7 @@ const ALWAYS = [
   'month',
   'parts unlocked',
   'price',
+  'start',
   'support waiting',
   'tickets waiting in the backlog',
 ];

@@ -14,6 +14,7 @@ import { REASONS, type Reason } from './reasons';
 import { isRule, isTest, type Condition, type RouteRule } from './route';
 import { isTank, type TankName } from './tank';
 import { raiseRefusal, raiseRound } from './systems/funding';
+import { startRefusal } from './systems/ledger';
 import { placeVersion } from './versions';
 import { emit, type World } from './world';
 
@@ -91,7 +92,13 @@ export interface Open {
   readonly type: 'open';
 }
 
-export type Command = LayoutEdit | PriceChange | MarketingBudget | MarketingWriter | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch | Open;
+/** Names the start the run opens with: its cash. Taken at minute 0 before the first move, any number of times; each replaces the last. */
+export interface Start {
+  readonly type: 'start';
+  readonly name: string;
+}
+
+export type Command = LayoutEdit | PriceChange | MarketingBudget | MarketingWriter | TrafficPin | ScriptedOutage | Fund | ActCall | RaiseAsk | DeckSwitch | Open | Start;
 
 /** A command and the minute it took effect. */
 export interface Input {
@@ -156,6 +163,8 @@ export function refusal(world: World, command: Command): Reason | null {
       return world.outside.dealt === command.dealt ? REASONS.deckAlreadySo : null;
     case 'open':
       return null;
+    case 'start':
+      return startRefusal(world, command.name);
   }
 }
 
@@ -245,7 +254,11 @@ export function apply(world: World, command: Command): boolean {
       world.outside.dealt = command.dealt;
       emit(world, 'deck', { dealt: command.dealt });
       break;
+    case 'start':
+      emit(world, 'start', { name: command.name });
+      break;
   }
+  if (command.type !== 'start') world.moved = true;
   return true;
 }
 
@@ -328,6 +341,8 @@ export function parseCommand(value: unknown): Command | null {
       return typeof value.dealt === 'boolean' ? { type: 'deck', dealt: value.dealt } : null;
     case 'open':
       return { type: 'open' };
+    case 'start':
+      return typeof value.name === 'string' ? { type: 'start', name: value.name } : null;
     default:
       return null;
   }

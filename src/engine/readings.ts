@@ -31,6 +31,7 @@ import { TANK, TANKS } from './tank';
 import { draw, drawKey, fingerprint } from './draw';
 import { billedGates, sensing, sensorState, sightOf, signalReading, type Group, type Sample } from './sight';
 import { awareOn, featuresOf, freshFeatures, launchCount, watchedDays } from './systems/market';
+import { startRows, type StartRow } from './systems/ledger';
 import type { World } from './world';
 import { worthState } from './worth';
 
@@ -1197,4 +1198,9 @@ export function launchReading(world: World): LaunchReading {
     minutes: world.rules.acts.get(LAUNCH_ACT)?.minutes(world, {}) ?? 0,
     refusal: actRefusal(world, LAUNCH_ACT, {}),
   };
+}
+
+/** The starts a new run may name, smallest cash first: each one's name, its cash in dollars, and whether it is in force. Always visible, like the balance; none when the rules have no ledger. */
+export function startReadings(world: World): StartRow[] {
+  return startRows(world);
 }

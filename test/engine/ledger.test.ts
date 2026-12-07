@@ -17,6 +17,8 @@ const DAY = 1440;
 
 const small: LedgerTuning = {
   cash: 1000,
+  leanCash: 500,
+  flushCash: 2000,
   overheadPerMonth: 0,
   tokenCredit: 0,
   cloudCredit: 0,

@@ -191,6 +191,7 @@ export const SIGHT: Readonly<Record<string, Sight>> = {
   'signed up': 'market',
   'stages by responder': 'health',
   'stale plans': 'delivery',
+  'start': 'always',
   'subscribers': 'market',
   'subscribers by month': 'market',
   'subscribers by segment': 'market',

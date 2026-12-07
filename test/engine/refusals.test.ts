@@ -54,6 +54,8 @@ describe('the list of reasons', () => {
 describe('a refused command', () => {
   const refused: readonly [string, string, Command, Reason][] = [
     ['empty', 'an unknown kind', { type: 'place', kind: 'nothing', x: 0, y: 0 }, REASONS.noSuchKind],
+    ['empty', 'a start the table lacks', { type: 'start', name: 'huge' }, REASONS.noSuchStart],
+    ['prompt-deploy', 'a start once the layout is built', { type: 'start', name: 'lean' }, REASONS.runStarted],
     ['empty', 'a place that is not a point', { type: 'place', kind: 'worker mid', x: NaN, y: 0 }, REASONS.notAPlace],
     ['empty', 'a part the company has not unlocked', { type: 'place', kind: 'worker mid', x: 0, y: 0 }, REASONS.notUnlocked],
     ['empty', 'moving a part that is not placed', { type: 'move', id: 9, x: 0, y: 0 }, REASONS.noSuchPart],

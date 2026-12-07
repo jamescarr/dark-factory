@@ -1,5 +1,7 @@
 /**
  * The company ledger. The run starts with cash and credits for models, cloud and CI that expire.
+ * The cash is one of three starts, `standard` unless a `start` command named another before the
+ * first move; a start sets the opening cash and never the credits.
  * Every cost event is billed as it happens, credits first, the rest from cash. Funding a token tank
  * pays for its tokens when the player funds it: the cash leaves then, and later token costs draw on
  * what was paid before they touch cash. Rent and fixed overhead bill every day, a thirtieth of the
@@ -15,11 +17,16 @@
 import { CLOCK, dayOf, minuteOfDay } from '../clock';
 import { STRATEGY, strategyOf } from '../deploy';
 import { cost } from '../money';
+import { REASONS, type Reason } from '../reasons';
 import type { System } from '../system';
 import { end, type World } from '../world';
 
 export const LEDGER = {
+  /** The cash of the `standard` start, which a run has when it names none. */
   cash: 40000,
+  /** The cash of the `lean` and the `flush` starts. */
+  leanCash: 20000,
+  flushCash: 80000,
   overheadPerMonth: 4000,
   /** Credits by cost account. They lapse after `creditDays` and never refill. */
   tokenCredit: 5000,
@@ -29,6 +36,14 @@ export const LEDGER = {
 };
 
 export type LedgerTuning = typeof LEDGER;
+
+/** The starts a run may name, smallest cash first, each with the tuning number that is its cash. */
+export const STARTS = { lean: 'leanCash', standard: 'cash', flush: 'flushCash' } as const;
+export type StartName = keyof typeof STARTS;
+/** The start a run has when it names none. */
+export const STANDARD: StartName = 'standard';
+
+export const isStart = (name: unknown): name is StartName => typeof name === 'string' && Object.hasOwn(STARTS, name);
 
 /** The cost accounts a credit can pay for. Every other account (rent, overhead) is cash only. */
 const CREDIT_ACCOUNTS = { tokens: 'tokenCredit', cloud: 'cloudCredit', ci: 'ciCredit' } as const;
@@ -42,6 +57,8 @@ const WINDOW = CLOCK.daysPerMonth;
 const SLOTS = WINDOW + 1;
 
 interface Ledger {
+  /** The start in force: the last one taken, or `standard`. */
+  start: StartName;
   cash: number;
   credits: Record<CreditAccount, number>;
   /** Tokens paid for by funding a tank, not yet spent. They pay for token costs once the credits are gone. */
@@ -113,13 +130,40 @@ function monthlyRent(world: World): number {
   return rent;
 }
 
+/** The ledger of a world and the tuning it was made with, or undefined when the rules have no ledger. */
+function ledgerOf(world: World): { readonly state: Ledger; readonly tuning: LedgerTuning } | undefined {
+  const index = world.rules.systems.findIndex(system => system.name === 'ledger');
+  return index < 0 ? undefined : { state: world.state[index] as Ledger, tuning: world.rules.systems[index]!.tuning as LedgerTuning };
+}
+
+/** Why a `start` naming `name` would change nothing: a name the table lacks, or a run that has moved. It is taken at minute 0 before any command but a `start`, any number of times. */
+export function startRefusal(world: World, name: string): Reason | null {
+  if (!isStart(name) || !ledgerOf(world)) return REASONS.noSuchStart;
+  return world.t === 0 && !world.moved ? null : REASONS.runStarted;
+}
+
+/** One row of the starts: its name, its cash, and whether it is the one in force. */
+export interface StartRow {
+  readonly name: StartName;
+  readonly cash: number;
+  readonly chosen: boolean;
+}
+
+/** Every start, smallest cash first, with the one in force marked; none when the rules have no ledger. */
+export function startRows(world: World): StartRow[] {
+  const ledger = ledgerOf(world);
+  if (!ledger) return [];
+  return Object.entries(STARTS).map(([name, key]) => ({ name: name as StartName, cash: ledger.tuning[key], chosen: name === ledger.state.start }));
+}
+
 export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
   const creditsEnd = tuning.creditDays * CLOCK.minutesPerDay;
   return {
     name: 'ledger',
     tuning,
     init: () => ({
-      cash: tuning.cash,
+      start: STANDARD,
+      cash: tuning[STARTS[STANDARD]],
       credits: { tokens: tuning.tokenCredit, cloud: tuning.cloudCredit, ci: tuning.ciCredit },
       prepaid: 0,
       out: new Array<number>(SLOTS).fill(0),
@@ -139,6 +183,11 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
     },
     on(world, state, event) {
       switch (event.kind) {
+        case 'start':
+          // Taken only before the first move, so nothing has been billed or paid yet: the cash is the start's.
+          state.start = event.data.name as StartName;
+          state.cash = tuning[STARTS[state.start]];
+          break;
         case 'revenue': {
           const amount = event.data.amount as number;
           state.cash += amount;
@@ -191,6 +240,7 @@ export function ledgerSystem(tuning: LedgerTuning = LEDGER): System<Ledger> {
       const net = Math.max(0, ((out - inn) * WINDOW) / Math.min(WINDOW, Math.max(last + 1, 1)));
       const credit = (account: CreditAccount) => (world.t < creditsEnd ? state.credits[account] : 0);
       return [
+        { key: 'start', value: state.start },
         { key: 'balance', value: state.cash },
         { key: 'burn', value: Math.round(net) },
         { key: 'rent', value: monthlyRent(world) },
