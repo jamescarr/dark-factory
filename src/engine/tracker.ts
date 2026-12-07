@@ -28,6 +28,20 @@ import { KINDS, type Request, type Ticket } from './item';
 import type { PortRow, SettingRow } from './part';
 import type { World } from './world';
 
+/** The `tracker` system's state. */
+export interface Pulls {
+  /** Items workers have taken out of the backlog themselves. */
+  pulled: number;
+  /** The worker that last took each such item, by the item's number. */
+  readonly by: Map<number, number>;
+}
+
+/** The `tracker` system's state, or undefined when the rules have no such system. */
+export function pullsOf(world: World): Pulls | undefined {
+  const index = world.rules.systems.findIndex(system => system.name === 'tracker');
+  return index < 0 ? undefined : (world.state[index] as Pulls);
+}
+
 /** The signal input of a worker, and the output of a connector, that a wire joins. */
 export const TOOLS: PortRow = { name: 'tools', dir: 'in', carries: 'signal', queue: 1 };
 

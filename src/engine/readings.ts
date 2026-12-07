@@ -15,10 +15,13 @@ import { handReadings } from './hand';
 import { launching } from './effect';
 import { cutter, down, outage, stageMinutes } from './incident';
 import { knowledgeContext } from './knowledge';
-import { asking } from './questions';
+import { writtenOf } from './backlog';
+import { asking, questionsOf } from './questions';
+import { held } from './held';
 import { backlog } from './request';
+import { BACKLOG_ACCESS, pullsOf, TOOLS } from './tracker';
 import type { ActArgs } from './input';
-import type { Item, ItemType } from './item';
+import type { Item, ItemType, QualityField } from './item';
 import { plansOf } from './plan';
 import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
@@ -422,6 +425,98 @@ export function builtRequests(world: World): BuiltRequest[] {
   if (!worth) return [];
   const values = new Map(revealedValues(world).map(r => [r.id, r.value]));
   return worth.built.map(({ id, of }) => ({ id, kind: of.kind, source: of.source, wanted: of.wanted, arrived: of.arrived, value: values.get(id) ?? null }));
+}
+
+/** Where an item of the backlog stands: ready to be taken, taken by a worker, waiting on an answer to a question, marked done by an agent, or closed by one. */
+export type BacklogStatus = 'ready' | 'taken' | 'asked' | 'done' | 'closed';
+
+/**
+ * One item of the backlog and where it stands. `what` is what the player calls it: a request stays
+ * one until it is made a ticket or a worker takes it. `part` is the worker the status is about: the
+ * one that took it, asked about it, marked it done or closed it; 0 for a ready item. `filedBy` is the
+ * part that filed it as a follow-up; 0 for an item nobody filed. Never why an agent closed an item,
+ * and never anything of its hidden quality.
+ */
+export interface StatusReading {
+  readonly id: number;
+  readonly what: 'request' | 'ticket';
+  readonly kind: string;
+  readonly status: BacklogStatus;
+  readonly part: number;
+  readonly filedBy: number;
+}
+
+/**
+ * Every item of the backlog by status: what has a question open, what workers have taken out of it
+ * and still hold, the last `kept` marked done by an agent and the last `kept` closed by one, newest
+ * first, and last of all what waits there ready, so a long line of ready items never crowds the rest out. The items a worker took are those it pulled itself, for as long as that worker has them in work.
+ */
+export function statusReadings(world: World, kept: number): StatusReading[] {
+  const written = writtenOf(world);
+  const filed = (id: number) => written?.filedBy.get(id) ?? 0;
+  const out: StatusReading[] = [];
+  for (const [id, open] of questionsOf(world)?.open ?? []) {
+    const item = world.items.get(id);
+    if (item?.type === 'request' || item?.type === 'ticket') out.push({ id, what: item.type, kind: item.kind, status: 'asked', part: open.part, filedBy: filed(id) });
+  }
+  const pulls = pullsOf(world);
+  for (const [part, station] of world.stations) {
+    for (const { item: id } of station.work) {
+      const item = world.items.get(id);
+      if (pulls?.by.get(id) === part && (item?.type === 'ticket' || item?.type === 'change' || item?.type === 'request')) out.push({ id, what: 'ticket', kind: item.kind, status: 'taken', part, filedBy: filed(id) });
+    }
+  }
+  if (written) {
+    for (const [id, done] of [...written.finished].reverse().slice(0, kept)) out.push({ id, what: 'ticket', kind: done.kind, status: 'done', part: done.part, filedBy: filed(id) });
+    for (const [id, closed] of [...written.closed].reverse().slice(0, kept)) out.push({ id, what: closed.what, kind: closed.kind, status: 'closed', part: closed.part, filedBy: filed(id) });
+  }
+  for (const id of held(world)) {
+    const item = world.items.get(id);
+    if (item?.type === 'request' || item?.type === 'ticket') out.push({ id, what: item.type, kind: item.kind, status: 'ready', part: 0, filedBy: filed(id) });
+  }
+  return out;
+}
+
+/** A question a worker posted and nobody has answered yet: its item, the worker that asked and the field of the item it is unsure of. */
+export interface QuestionReading {
+  readonly item: number;
+  readonly what: 'request' | 'ticket';
+  readonly part: number;
+  readonly field: QualityField;
+}
+
+/** The questions the player is asked, in the order they were asked: the ones a requester is asked are not the player's to answer. */
+export function questionReadings(world: World): QuestionReading[] {
+  const out: QuestionReading[] = [];
+  for (const [id, open] of questionsOf(world)?.open ?? []) {
+    const item = world.items.get(id);
+    if (open.to === 'player' && (item?.type === 'request' || item?.type === 'ticket')) out.push({ item: id, what: item.type, part: open.part, field: open.field });
+  }
+  return out;
+}
+
+/** What a worker is plugged into through its `tools` input, and how many of its items wait on answers. */
+export interface ToolsReading {
+  /** One word for each part wired to `tools`: the access of a connector (`read`, `comment` or `write`), or `chat`. */
+  readonly access: readonly string[];
+  /** The items this worker has a question open about. */
+  readonly asking: number;
+}
+
+/** A worker's connectors and open questions. Null when no part is placed there, or it has neither. */
+export function toolsReading(world: World, id: number): ToolsReading | null {
+  const station = world.stations.get(id);
+  if (!station || !station.row.ports.some(p => p.dir === 'in' && p.name === TOOLS.name)) return null;
+  const access: string[] = [];
+  for (const wire of world.wires.values()) {
+    if (wire.to !== id || wire.toPort !== TOOLS.name) continue;
+    const from = world.stations.get(wire.from);
+    if (from?.row.connects) access.push(BACKLOG_ACCESS.options![from.settings[BACKLOG_ACCESS.name] ?? BACKLOG_ACCESS.value]!);
+    if (from?.row.chats) access.push('chat');
+  }
+  let asking = 0;
+  for (const open of questionsOf(world)?.open.values() ?? []) if (open.part === id) asking += 1;
+  return access.length === 0 && asking === 0 ? null : { access, asking };
 }
 
 /** Tokens in a tank, and what it holds when full. */

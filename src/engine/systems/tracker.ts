@@ -8,24 +8,21 @@
 import { held } from '../held';
 import { sendSignal } from '../factory';
 import type { System } from '../system';
-import { MIX_TUNING, sent, TOOLS } from '../tracker';
+import { MIX_TUNING, sent, TOOLS, type Pulls } from '../tracker';
 
-interface Tracker {
-  /** Items workers have taken out of the backlog themselves. */
-  pulled: number;
-}
-
-export const tracker: System<Tracker> = {
+export const tracker: System<Pulls> = {
   name: 'tracker',
   tuning: MIX_TUNING,
-  init: () => ({ pulled: 0 }),
+  init: () => ({ pulled: 0, by: new Map() }),
   tick(world) {
     for (const [id, station] of world.stations) if (station.row.connects) sendSignal(world, id, TOOLS.name, sent(station));
   },
   on(_world, state, event) {
     switch (event.kind) {
       case 'item':
-        if (event.data.op === 'taken') state.pulled += 1;
+        if (event.data.op !== 'taken') return;
+        state.pulled += 1;
+        state.by.set(event.data.id as number, event.data.part as number);
     }
   },
   readings(world, state) {

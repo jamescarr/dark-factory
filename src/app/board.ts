@@ -8,7 +8,8 @@
  * part's kind. It redraws only when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
-import type { CaughtConflict, ContextReading, ControlReading, LineReading, StateReading, TankReading } from '../engine/readings';
+import type { CaughtConflict, ContextReading, ControlReading, LineReading, StateReading, TankReading, ToolsReading } from '../engine/readings';
+import { askingWord, toolsWord } from './backlog';
 import { NO_MARKS, drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
 import { tileLine } from './control';
 import { Flights, type Flying } from './flights';
@@ -79,6 +80,8 @@ export interface BoardHost {
   state(part: number): StateReading | null;
   /** How full a placed worker's context is against its ceiling, or null when no sensor reports the codebase or the part carries none. */
   context(part: number): ContextReading | null;
+  /** What a worker is plugged into through its `tools` input and how many of its items wait on answers, or null when it has neither. */
+  tools(part: number): ToolsReading | null;
   /** The signals that steer a placed part, or null when no such part is placed. */
   control(part: number): ControlReading | null;
   /** What a part is called on screen. */
@@ -1073,7 +1076,8 @@ export class Board {
       const control = this.host.control(id);
       const until = this.flashes.get(id);
       if (until !== undefined && until <= now) this.flashes.delete(id);
-      const marks = { context: this.host.context(id), conflict: until !== undefined && until > now };
+      const tools = this.host.tools(id);
+      const marks = { context: this.host.context(id), conflict: until !== undefined && until > now, access: toolsWord(tools), asking: askingWord(tools) };
       drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), marks, this.theme, k);
       drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, selected || k >= LABEL_ZOOM, this.theme, k);
     };

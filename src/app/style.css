@@ -878,6 +878,49 @@ button[aria-pressed='true'] {
   color: var(--text);
 }
 
+.backlog ul.asked,
+.backlog ul.items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backlog ul.asked li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--amber);
+}
+
+.backlog ul.asked .what {
+  color: var(--bright);
+}
+
+.backlog ul.asked button {
+  flex: none;
+  padding: 4px 8px;
+}
+
+.backlog ul.items li {
+  display: grid;
+  gap: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+}
+
+.backlog ul.items .what {
+  color: var(--bright);
+}
+
+.backlog ul.items .where {
+  color: var(--muted);
+}
+
 /* Beside the board the rails are always in view, so the buttons that open them as drawers are not shown. */
 .drawers {
   display: none;
