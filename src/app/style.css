@@ -1249,22 +1249,101 @@ button[aria-pressed='true'] {
   cursor: help;
 }
 
-.hint {
+/* The empty board's line and, on a new run until its first move, the starting cash under it, at the centre of the board. */
+.opening {
   position: absolute;
   top: 50%;
   left: 16px;
   right: 16px;
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
   transform: translateY(-50%);
   text-align: center;
-  color: var(--text);
   pointer-events: none;
   user-select: none;
 }
 
-/* A part held over the board shows its ghost: the hint steps aside so it never sits under it. */
-#board.placing ~ .hint {
+.hint {
+  margin: 0;
+  color: var(--text);
+}
+
+/* A part held over the board shows its ghost: the line and the starting cash step aside so they never sit under it. */
+#board.placing ~ .opening {
   display: none;
+}
+
+.starts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.starts p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.starts .options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* One option: a square that is hollow, or filled when it is the cash in force, and the amount. */
+.starts label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--panel-raised);
+  border: 1px solid var(--control);
+  cursor: pointer;
+}
+
+.starts label:hover {
+  color: var(--bright);
+  border-color: var(--cyan);
+}
+
+.starts input {
+  appearance: none;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  border: 1.5px solid var(--text);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.starts input:checked {
+  background: var(--cyan);
+  border-color: var(--cyan);
+}
+
+.starts label:has(input:checked) {
+  color: var(--bright);
+  border-color: var(--cyan);
+}
+
+/* The focus ring goes round the whole option, not its square. */
+.starts input:focus-visible {
+  outline: none;
+}
+
+.starts label:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 
 /* A refusal on the board: the reason, in one clause, near the foot of the board. */

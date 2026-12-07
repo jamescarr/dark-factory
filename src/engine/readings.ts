@@ -1201,6 +1201,8 @@ export function launchReading(world: World): LaunchReading {
   };
 }
 
+export type { StartRow };
+
 /** The starts a new run may name, smallest cash first: each one's name, its cash in dollars, and whether it is in force. Always visible, like the balance; none when the rules have no ledger. */
 export function startReadings(world: World): StartRow[] {
   return startRows(world);
