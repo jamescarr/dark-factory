@@ -404,14 +404,15 @@ button[aria-pressed='true'] {
 }
 
 /*
- * Beside the board: the parts on the left, and on the right the panel of a selected part above the tabs, so the panel never
- * covers the board. The board comes first in the page, so the focus goes from it to the starting cash and on to the parts.
+ * Beside the board: the parts on the left, and on the right the tabs with the panel of a selected part at their foot, so the
+ * panel never covers the board and never moves a tab or a button above it. The board comes first in the page, so the focus
+ * goes from it to the starting cash and on to the parts.
  */
 .work {
   display: grid;
   flex: 1;
   grid-template-columns: 208px minmax(0, 1fr) 308px;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 0 6px;
   min-height: 0;
   padding: 6px;
@@ -427,12 +428,12 @@ button[aria-pressed='true'] {
   grid-row: 1 / 3;
 }
 
-.work > .inspector {
+.work > .side {
   grid-column: 3;
   grid-row: 1;
 }
 
-.work > .side {
+.work > .inspector {
   grid-column: 3;
   grid-row: 2;
 }
@@ -705,14 +706,14 @@ button[aria-pressed='true'] {
   cursor: not-allowed;
 }
 
-/* The panel of a selected part, at the head of the right rail; it scrolls inside itself past a share of the window. */
+/* The panel of a selected part, at the foot of the right rail under the tabs; it scrolls inside itself past a share of the window. */
 .inspector {
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
   max-height: 46dvh;
-  margin-bottom: 6px;
+  margin-top: 6px;
   padding: 10px;
   overflow-y: auto;
   background: var(--panel);
@@ -1804,10 +1805,12 @@ button[aria-pressed='true'] {
   border-color: var(--cyan);
 }
 
+/* The open tab's body scrolls in the height the panel of a selected part leaves; its scrollbar's room is kept, so nothing in it moves sideways. */
 .panel {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 #panel-money {
