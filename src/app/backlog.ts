@@ -11,7 +11,7 @@ import { sentence, text } from './format';
 export const BACKLOG_VERBS: readonly string[] = ['write ticket', 'refine', 'drop request'];
 
 /** Placeholder until the balance bullet: how many waiting requests the tab lists, and how many shipped ones. */
-export const BACKLOG_KEPT = { waiting: 40, shipped: 20, questions: 12, items: 30 } as const;
+export const BACKLOG_KEPT = { waiting: 40, shipped: 20, questions: 12, items: 30, finished: 10 } as const;
 
 /** What the engine calls the source of a request the player filed themselves. */
 export const OWN_IDEA = 'hand';

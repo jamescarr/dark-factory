@@ -126,6 +126,10 @@ describe('what agents did to the backlog', () => {
     expect(closed.part).toBeGreaterThan(0);
     expect(statuses.some(s => s.filedBy > 0)).toBe(true);
     expect(describeStatus(closed, name).detail).toBe(`Closed by worker mid ${closed.part}`);
+    // Ready items come last, so a long line of them never crowds the others out of a capped list.
+    const ready = statuses.map(s => s.status === 'ready');
+    expect(ready).toEqual([...ready].sort());
+    expect(ready).toContain(true);
     expect(statuses.filter(s => s.status === 'done').length).toBeLessThanOrEqual(5);
     expect(statuses.filter(s => s.status === 'closed').length).toBeLessThanOrEqual(5);
   });

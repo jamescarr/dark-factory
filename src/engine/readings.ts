@@ -447,18 +447,14 @@ export interface StatusReading {
 }
 
 /**
- * Every item of the backlog by status: what waits there ready, what workers have taken out of it
- * and still hold, what has a question open, then the last `kept` marked done by an agent and the
- * last `kept` closed by one, newest first. The items a worker took are those it pulled itself, for as long as that worker has them in work.
+ * Every item of the backlog by status: what has a question open, what workers have taken out of it
+ * and still hold, the last `kept` marked done by an agent and the last `kept` closed by one, newest
+ * first, and last of all what waits there ready, so a long line of ready items never crowds the rest out. The items a worker took are those it pulled itself, for as long as that worker has them in work.
  */
 export function statusReadings(world: World, kept: number): StatusReading[] {
   const written = writtenOf(world);
   const filed = (id: number) => written?.filedBy.get(id) ?? 0;
   const out: StatusReading[] = [];
-  for (const id of held(world)) {
-    const item = world.items.get(id);
-    if (item?.type === 'request' || item?.type === 'ticket') out.push({ id, what: item.type, kind: item.kind, status: 'ready', part: 0, filedBy: filed(id) });
-  }
   for (const [id, open] of questionsOf(world)?.open ?? []) {
     const item = world.items.get(id);
     if (item?.type === 'request' || item?.type === 'ticket') out.push({ id, what: item.type, kind: item.kind, status: 'asked', part: open.part, filedBy: filed(id) });
@@ -470,9 +466,14 @@ export function statusReadings(world: World, kept: number): StatusReading[] {
       if (pulls?.by.get(id) === part && (item?.type === 'ticket' || item?.type === 'change' || item?.type === 'request')) out.push({ id, what: 'ticket', kind: item.kind, status: 'taken', part, filedBy: filed(id) });
     }
   }
-  if (!written) return out;
-  for (const [id, done] of [...written.finished].reverse().slice(0, kept)) out.push({ id, what: 'ticket', kind: done.kind, status: 'done', part: done.part, filedBy: filed(id) });
-  for (const [id, closed] of [...written.closed].reverse().slice(0, kept)) out.push({ id, what: closed.what, kind: closed.kind, status: 'closed', part: closed.part, filedBy: filed(id) });
+  if (written) {
+    for (const [id, done] of [...written.finished].reverse().slice(0, kept)) out.push({ id, what: 'ticket', kind: done.kind, status: 'done', part: done.part, filedBy: filed(id) });
+    for (const [id, closed] of [...written.closed].reverse().slice(0, kept)) out.push({ id, what: closed.what, kind: closed.kind, status: 'closed', part: closed.part, filedBy: filed(id) });
+  }
+  for (const id of held(world)) {
+    const item = world.items.get(id);
+    if (item?.type === 'request' || item?.type === 'ticket') out.push({ id, what: item.type, kind: item.kind, status: 'ready', part: 0, filedBy: filed(id) });
+  }
   return out;
 }
 
