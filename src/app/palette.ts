@@ -5,19 +5,26 @@
  * no change here. A group folds. A filter box narrows the list as the player types, and `/` takes
  * the focus to it; while it holds text every group with a match is open and cannot be folded. A
  * part the company has not unlocked is a dashed outline that reads `locked` in place of its rent and
- * cannot be picked up; once unlocked it reads `new` until it is first picked up. What a part says,
- * what a sensor reveals, its rent with its unit and what unlocks it are the entry's description
- * and its title. A button picks its part up: a click or Enter holds it for the board to place, and
- * a mouse drag off the button carries it to the board in one gesture. With the keyboard the entries
- * are one stop in the Tab order: the arrow keys, Home and End move between them (Up from the first
- * goes back to the filter), and Enter in the filter picks up the first part it keeps that is unlocked.
+ * cannot be picked up; once unlocked it reads `new` until it is first selected or picked up.
+ *
+ * One entry at a time is selected: a click or a tap on it, or the arrow keys, Home or End moving the
+ * focus to it. The selected entry is marked in the focus color and by a bar at its left edge, and
+ * its card shows at the foot of the rail, under the list, which scrolls in what is left and keeps
+ * the entry in view. The card says what the part is: its icon, its kind, its role, what it says, what
+ * a sensor reveals, its rent with its unit, and for a locked part what unlocks it; its `Place` holds
+ * the part for the board and its `Close` closes the card. A click with a mouse beside the board also
+ * holds the part; a tap, or a click where the rails are drawers, only selects it, and a mouse drag
+ * off the entry carries the part to the board in one gesture. Enter on an entry holds it at the middle
+ * of the view. Escape with no part held closes the card before it closes a drawer. With the keyboard
+ * the entries are one stop in the Tab order (Up from the first goes back to the filter), and Enter in
+ * the filter picks up the first part it keeps that is unlocked.
  */
 import type { PartRow, Role } from '../engine/part';
 import type { Grip } from './board';
 import { sentence } from './format';
 import { iconSvg } from './icon-draw';
 import { iconFor } from './icons';
-import { described, matches, rentCell, standing, unlockClause, type Standing } from './shelf';
+import { cardLines, entryName, gripOf, matches, rentCell, standing, unlockClause, type Press, type Standing } from './shelf';
 import { stripeSvg } from './stripe';
 
 /** Screen pixels a pressed mouse may move and still be a click on the button. */
@@ -25,6 +32,9 @@ const DRAG_SLOP = 4;
 
 /** An entry's icon, in pixels across. */
 const ICON_SIZE = 16;
+
+/** The icon on a card, in pixels across. */
+const CARD_ICON_SIZE = 24;
 
 /** The stripe of a role beside its heading, in pixels tall. */
 const HEADING_STRIPE = 12;
@@ -44,6 +54,10 @@ export interface ShelfHost {
   unlocked(kind: string): boolean;
   /** True when the run is open: every part is on the shelf from the start, so none is new. */
   open(): boolean;
+  /** True when the rails are drawers over the board. */
+  drawers(): boolean;
+  /** True while a part is held over the board. */
+  held(): boolean;
   pickUp(kind: string, grip: Grip): void;
   say(text: string): void;
 }
@@ -70,19 +84,77 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: stri
   return el;
 }
 
+/** The card of the selected part, at the foot of the rail. */
+class Card {
+  readonly root = element('section', 'card');
+  private readonly heading = element('h3');
+  /** Every line the card says, which is the selected entry's description. */
+  readonly text = element('div', 'text');
+  private readonly role = element('p', 'role');
+  private readonly says = element('p', 'says');
+  private readonly reveals = element('p', 'reveals');
+  private readonly rent = element('p', 'rent');
+  private readonly unlock = element('p', 'unlock');
+  readonly place = element('button', undefined, 'Place');
+  readonly close = element('button', undefined, 'Close');
+
+  constructor(id: string) {
+    this.heading.id = `${id}-heading`;
+    this.text.id = `${id}-text`;
+    this.unlock.id = `${id}-unlock`;
+    this.root.id = id;
+    this.root.hidden = true;
+    this.root.setAttribute('aria-labelledby', this.heading.id);
+    this.place.type = 'button';
+    this.close.type = 'button';
+    this.text.append(this.role, this.says, this.reveals, this.rent, this.unlock);
+    const verbs = element('div', 'verbs');
+    verbs.append(this.place, this.close);
+    this.root.append(this.heading, this.text, verbs);
+  }
+
+  show(row: PartRow, locked: boolean): void {
+    const lines = cardLines(row, locked);
+    this.heading.replaceChildren(iconSvg(iconFor(row), CARD_ICON_SIZE), element('span', undefined, row.kind));
+    for (const [line, text] of [[this.role, lines.role], [this.says, lines.says], [this.reveals, lines.reveals], [this.rent, lines.rent], [this.unlock, lines.unlock]] as const) {
+      line.textContent = text;
+      line.hidden = text === '';
+    }
+    // A locked part cannot be placed: its Place stays reachable and is described by what unlocks it.
+    if (locked) {
+      this.place.setAttribute('aria-disabled', 'true');
+      this.place.setAttribute('aria-describedby', this.unlock.id);
+    } else {
+      this.place.removeAttribute('aria-disabled');
+      this.place.removeAttribute('aria-describedby');
+    }
+    this.root.hidden = false;
+  }
+}
+
 export class Palette {
+  /** Everything above the card: the heading, the filter, the head of the rent column and the groups. It scrolls; the card does not move. */
+  private readonly list = element('div', 'list');
   private readonly filter = element('input', 'filter');
   private readonly count = element('p', 'count');
   /** The head of the rent column: it carries the unit once, so an entry's number is dollars alone. */
   private readonly head = element('p', 'head', 'rent a month');
+  private readonly card: Card;
   private readonly groups: Group[] = [];
+  private readonly entries = new Map<HTMLButtonElement, Entry>();
+  /** Every entry by the kind of its part, for the part that comes back from the board. */
+  private readonly kinds = new Map<string, Entry>();
   /** The roles the player folded; a filter opens every group it keeps, and the folds come back when it is cleared. */
   private readonly folded = new Set<Role>();
   private readonly taken: Set<string>;
   /** A drag that ends back on its button still ends in a click on it: that click is not a pick up. */
   private dragged = false;
+  /** What last pressed an entry, so the click that follows knows whether it was a mouse or a finger. */
+  private pointer: Press = 'mouse';
   /** The entry button that is the shelf's one stop in the Tab order: the one last focused while it is shown, else the first shown. */
   private active: HTMLButtonElement | null = null;
+  /** The entry whose card shows, or null with none open. */
+  private selected: Entry | null = null;
   private shown = '';
 
   /** `rows` are the parts on offer; a scripted row is for headless layouts and is never listed. `taken` are the kinds already picked up. */
@@ -93,6 +165,7 @@ export class Palette {
     taken: Iterable<string>,
   ) {
     this.taken = new Set(taken);
+    this.card = new Card(`${root.id}-card`);
     const offered = [...rows].filter(row => !row.scripted);
     root.replaceChildren();
     root.hidden = offered.length === 0;
@@ -107,17 +180,17 @@ export class Palette {
       if (e.key === 'Enter' && this.query() !== '') {
         e.preventDefault();
         const first = this.groups.flatMap(group => group.entries).find(entry => !entry.item.hidden && entry.standing !== 'locked');
-        if (first) this.choose(first, 'key');
+        if (first) this.press(first, 'key');
         else this.host.say('No part that matches can be picked up.');
         return;
       }
       if (e.key === 'ArrowDown' && !e.shiftKey) {
         e.preventDefault();
-        this.buttons()[0]?.focus();
+        this.focusEntry(this.buttons()[0]);
         return;
       }
       if (e.key !== 'Escape' || this.filter.value === '') return;
-      // The first Escape clears the filter; one more goes on to close a drawer.
+      // The first Escape clears the filter; one more goes on to close the card, and one more a drawer.
       e.preventDefault();
       e.stopPropagation();
       this.filter.value = '';
@@ -125,9 +198,9 @@ export class Palette {
     });
     this.count.setAttribute('role', 'status');
     this.count.hidden = true;
-    // A screen reader hears the unit on every entry, in its description; the head is for the eye.
+    // A screen reader hears the unit on every entry, in its name; the head is for the eye.
     this.head.setAttribute('aria-hidden', 'true');
-    root.append(element('h2', undefined, 'Parts'), this.filter, this.count, this.head);
+    this.list.append(element('h2', undefined, 'Parts'), this.filter, this.count, this.head);
     for (const [role, label] of Object.entries(ROLES) as [Role, string][]) {
       const rowsOf = offered.filter(row => row.role === role);
       if (rowsOf.length === 0) continue;
@@ -152,8 +225,24 @@ export class Palette {
       const group: Group = { role, section, entries: rowsOf.map(row => this.entry(row)) };
       for (const entry of group.entries) list.append(entry.item);
       this.groups.push(group);
-      root.append(section);
+      this.list.append(section);
     }
+    this.card.place.addEventListener('click', e => {
+      const entry = this.selected;
+      if (!entry) return;
+      if (entry.standing === 'locked') this.refuse(entry);
+      else this.host.pickUp(entry.row.kind, e.detail === 0 ? 'key' : 'click');
+    });
+    this.card.close.addEventListener('click', () => this.close());
+    // With no part held, Escape in the rail closes the card first; the next one closes a drawer.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || this.host.held() || !this.close()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    this.list.addEventListener('keydown', escape);
+    this.card.root.addEventListener('keydown', escape);
+    root.append(this.list, this.card.root);
     this.render();
   }
 
@@ -173,6 +262,8 @@ export class Palette {
     if (stamp === this.shown) return;
     this.shown = stamp;
     parts.forEach((entry, i) => this.paint(entry, states[i]!));
+    // A part that unlocks while its card is open says so on the card.
+    if (this.selected) this.card.show(this.selected.row, this.selected.standing === 'locked');
     let found = 0;
     for (const group of this.groups) {
       let here = 0;
@@ -192,6 +283,24 @@ export class Palette {
     this.count.textContent = found === 0 ? 'No part matches.' : `${found} ${found === 1 ? 'part matches' : 'parts match'}.`;
   }
 
+  /** Closes the card, and nothing is selected. The focus goes back to the entry when it was on the card. False when no card was open. */
+  close(): boolean {
+    const entry = this.selected;
+    if (!entry) return false;
+    const inside = this.card.root.contains(document.activeElement);
+    this.selected = null;
+    this.mark(entry, false);
+    this.card.root.hidden = true;
+    if (inside) (this.buttons().includes(entry.button) ? entry.button : this.filter).focus();
+    return true;
+  }
+
+  /** A part held over the board went back: the focus returns to its entry, where that is shown. */
+  back(kind: string): void {
+    const button = this.kinds.get(kind)?.button;
+    if (button && this.buttons().includes(button)) button.focus();
+  }
+
   private query(): string {
     return this.filter.value.trim();
   }
@@ -205,13 +314,46 @@ export class Palette {
   private roving(): void {
     const shown = this.buttons();
     this.active = this.active && shown.includes(this.active) ? this.active : (shown[0] ?? null);
-    for (const group of this.groups) for (const entry of group.entries) entry.button.tabIndex = entry.button === this.active ? 0 : -1;
+    for (const entry of this.entries.values()) entry.button.tabIndex = entry.button === this.active ? 0 : -1;
   }
 
   /** The button that takes the focus when the shelf is entered by its key, or null with nothing to pick. */
   stop(): HTMLButtonElement | null {
     this.roving();
     return this.active;
+  }
+
+  /** Moves the focus to an entry with the arrow keys, Home or End: it is selected, and nothing is held. */
+  private focusEntry(button: HTMLButtonElement | undefined): void {
+    const entry = button && this.entries.get(button);
+    if (!entry) return;
+    button.focus();
+    this.select(entry);
+  }
+
+  /** Selects an entry and shows its card. A part that was new is not any more. */
+  private select(entry: Entry): void {
+    if (this.selected !== entry) {
+      if (this.selected) this.mark(this.selected, false);
+      this.selected = entry;
+      this.mark(entry, true);
+    }
+    if (entry.standing !== 'locked') this.taken.add(entry.row.kind);
+    this.card.show(entry.row, entry.standing === 'locked');
+    this.render();
+    // The card takes room from the list: the entry stays in what is left, below the head of the rent column.
+    entry.button.scrollIntoView({ block: 'nearest' });
+  }
+
+  private mark(entry: Entry, on: boolean): void {
+    entry.item.classList.toggle('selected', on);
+    if (on) {
+      entry.button.setAttribute('aria-current', 'true');
+      entry.button.setAttribute('aria-describedby', this.card.text.id);
+    } else {
+      entry.button.removeAttribute('aria-current');
+      entry.button.removeAttribute('aria-describedby');
+    }
   }
 
   private paint(entry: Entry, now: Standing): void {
@@ -223,9 +365,7 @@ export class Palette {
     rent.textContent = rentCell(row.rent, now);
     if (locked) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
-    button.setAttribute('aria-label', locked ? `${sentence(row.kind)}, locked` : now === 'new' ? `Place ${row.kind}, new` : `Place ${row.kind}`);
-    // With the name from aria-label, the title is the entry's accessible description as well as its tooltip.
-    button.title = described(row, locked);
+    button.setAttribute('aria-label', entryName(row, now));
   }
 
   private entry(row: PartRow): Entry {
@@ -237,6 +377,8 @@ export class Palette {
     button.append(iconSvg(iconFor(row), ICON_SIZE), element('span', 'kind', row.kind), mark, rent);
     item.append(button);
     const entry: Entry = { row, item, button, mark, rent, standing: 'ready' };
+    this.entries.set(button, entry);
+    this.kinds.set(row.kind, entry);
     button.addEventListener('focus', () => {
       this.active = button;
       this.roving();
@@ -246,17 +388,23 @@ export class Palette {
       if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
       const list = this.buttons();
       const at = list.indexOf(button);
-      const to = e.key === 'ArrowDown' ? list[at + 1] : e.key === 'ArrowUp' ? (at === 0 ? this.filter : list[at - 1]) : e.key === 'Home' ? list[0] : e.key === 'End' ? list[list.length - 1] : undefined;
+      if (e.key === 'ArrowUp' && at === 0) {
+        e.preventDefault();
+        this.filter.focus();
+        return;
+      }
+      const to = e.key === 'ArrowDown' ? list[at + 1] : e.key === 'ArrowUp' ? list[at - 1] : e.key === 'Home' ? list[0] : e.key === 'End' ? list[list.length - 1] : undefined;
       if (!to) return;
       e.preventDefault();
-      to.focus();
+      this.focusEntry(to);
     });
     button.addEventListener('click', e => {
       if (this.dragged) this.dragged = false;
-      else this.choose(entry, e.detail === 0 ? 'key' : 'click');
+      else this.press(entry, e.detail === 0 ? 'key' : this.pointer);
     });
     button.addEventListener('pointerdown', down => {
       this.dragged = false;
+      this.pointer = down.pointerType === 'touch' ? 'touch' : 'mouse';
       if (down.button !== 0 || down.pointerType === 'touch' || entry.standing === 'locked') return;
       const stop = () => {
         window.removeEventListener('pointermove', move);
@@ -267,7 +415,8 @@ export class Palette {
         if (e.pointerId !== down.pointerId || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) <= DRAG_SLOP) return;
         stop();
         this.dragged = true;
-        this.choose(entry, { drag: down.pointerId });
+        this.select(entry);
+        this.host.pickUp(row.kind, { drag: down.pointerId });
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', stop);
@@ -276,15 +425,18 @@ export class Palette {
     return entry;
   }
 
-  /** A part not yet unlocked says what unlocks it and is not picked up. */
-  private choose(entry: Entry, grip: Grip): void {
-    const { kind, unlock } = entry.row;
+  /** A press on an entry selects it, and picks its part up as `gripOf` says. A part not yet unlocked says what unlocks it and is not picked up. */
+  private press(entry: Entry, how: Press): void {
+    this.select(entry);
     if (entry.standing === 'locked') {
-      this.host.say(`${sentence(kind)}: ${unlockClause(unlock)}.`);
+      this.refuse(entry);
       return;
     }
-    this.taken.add(kind);
-    this.host.pickUp(kind, grip);
-    this.render();
+    const grip = gripOf(how, this.host.drawers());
+    if (grip !== null) this.host.pickUp(entry.row.kind, grip);
+  }
+
+  private refuse(entry: Entry): void {
+    this.host.say(`${sentence(entry.row.kind)}: ${unlockClause(entry.row.unlock)}.`);
   }
 }

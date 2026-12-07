@@ -428,9 +428,19 @@ button[aria-pressed='true'] {
   border: 1px solid var(--border);
 }
 
-/* The list runs edge to edge in its rail, so a kind and its rent share one line. */
+/* The rail holds the list, which scrolls, and under it the card of the selected part, which does not move. */
 .palette {
-  /* No padding on top: the sticky head would stop that far below the rail's edge. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* The list runs edge to edge in its rail, so a kind and its rent share one line. */
+.palette .list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* No padding on top: the sticky head would stop that far below the list's edge. */
   padding: 0 0 8px;
   /* A focused entry scrolls into view below the sticky head, not under it. */
   scroll-padding-top: 24px;
@@ -506,7 +516,7 @@ button[aria-pressed='true'] {
   color: var(--muted);
 }
 
-/* The head of the rent column carries its unit once and stays at the top of the rail while the list scrolls. */
+/* The head of the rent column carries its unit once and stays at the top of the list while it scrolls. */
 .palette .head {
   position: sticky;
   top: 0;
@@ -581,10 +591,90 @@ button[aria-pressed='true'] {
   color: var(--muted);
 }
 
+/* The selected entry: a bar at its left edge and its kind in the focus color. */
+.palette li.selected button {
+  position: relative;
+  color: var(--cyan);
+  background: var(--panel-raised);
+}
+
+.palette li.selected button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--cyan);
+}
+
 /* The focus ring sits inside the line, over a locked entry's outline too. */
 .palette li button:focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: -2px;
+}
+
+/* The card of the selected part, at the foot of the rail: at most 300 px, and it scrolls inside itself past that. */
+.palette .card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+
+.palette .card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--caps);
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--bright);
+}
+
+.palette .card h3::after {
+  content: none;
+}
+
+.palette .card .text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.palette .card p {
+  margin: 0;
+}
+
+.palette .card .role {
+  color: var(--muted);
+}
+
+/* The card's rent is a line of its own, not the rent column of an entry. */
+.palette .card .rent {
+  margin-left: 0;
+  color: var(--bright);
+  white-space: normal;
+}
+
+.palette .card .verbs {
+  display: flex;
+  gap: 6px;
+}
+
+.palette .card button[aria-disabled='true'],
+.palette .card button[aria-disabled='true']:hover {
+  color: var(--muted);
+  border-color: rgba(0, 240, 255, 0.12);
+  cursor: not-allowed;
 }
 
 .inspector {
@@ -1064,6 +1154,11 @@ button[aria-pressed='true'] {
 
   .rail:not(.open) {
     display: none;
+  }
+
+  /* In a drawer the card leaves the list room for a few entries above it. */
+  .palette .card {
+    max-height: min(300px, 28dvh);
   }
 
   .inspector {
