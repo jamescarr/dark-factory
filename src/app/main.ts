@@ -37,8 +37,8 @@
  * keeps one in hand. While a part is held, Enter with the focus anywhere off the shelf places it, and
  * neither Enter nor Space presses another control, so no act runs by mistake. A part put back returns the focus to its entry, and Escape with none held closes
  * the card. A ghost near a part it has exactly one pair of free work ports with shows that
- * wire, settled with room from that part, and placing it draws the wire too. Placing never moves the
- * view, and never puts a tile over another or touching one: there the ghost is
+ * wire, settled with room from that part and from every other tile, and placing it draws the wire too. Placing never moves the
+ * view, and never puts a tile over another or nearer one than the room a wire needs, wired or not: there the ghost is
  * an outline with the word taken or too close, and a click there places nothing and keeps the part held. A part
  * the run refuses goes back, and the board says why. A click on a tile selects it and a drag moves it without
  * selecting it. Selecting a part never moves the view either: beside the board its panel opens at the foot of

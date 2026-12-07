@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, KIND, MARGIN, PART, TEXT, TILE_GAP, bodyGap, covering, crowding, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, snap, type Inset } from '../../src/app/geometry';
+import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, snap, type Inset } from '../../src/app/geometry';
 import { passPorts, type PortRow } from '../../src/engine/part';
 import { onGrid } from '../../src/app/setting';
 import { RULES } from '../../src/engine/catalog';
@@ -94,20 +94,39 @@ describe('a place another tile covers', () => {
   });
 });
 
-describe('the gap a tile keeps', () => {
+describe('the room a tile keeps from every other', () => {
   const placed = [{ id: 1, x: 0, y: 0 }];
 
-  test('a body that overlaps another, touches it along an edge or at a corner, or comes nearer than the gap, crowds it', () => {
-    for (const at of [{ x: 0, y: 0 }, { x: PART.w, y: 0 }, { x: 0, y: PART.h }, { x: -PART.w, y: -PART.h }, { x: PART.w + TILE_GAP - 1, y: 0 }, { x: 0, y: -PART.h - TILE_GAP + 1 }]) {
-      expect(crowding(placed, at)).toBe(1);
-    }
+  test('a body that overlaps another, touches it, or comes nearer than the room side by side and stacked at once, crowds it, wired or not', () => {
+    const near = [
+      { x: 0, y: 0 },
+      { x: PART.w, y: 0 },
+      { x: 0, y: PART.h },
+      { x: -PART.w, y: -PART.h },
+      { x: PART.w + CELL, y: 0 },
+      { x: PART.w + ROOM.stacked, y: 0 },
+      { x: PART.w + ROOM.side - 1, y: 0 },
+      { x: -PART.w - ROOM.side + 1, y: CELL },
+      { x: 0, y: PART.h + ROOM.stacked - 1 },
+      { x: 0, y: -PART.h - ROOM.stacked + 1 },
+      { x: PART.w + ROOM.side - 1, y: PART.h + ROOM.stacked - 1 },
+    ];
+    for (const at of near) expect([at, crowding(placed, at)]).toEqual([at, 1]);
   });
 
-  test('a body a whole gap away along either axis keeps it, and a part being moved never crowds itself', () => {
-    expect(crowding(placed, { x: PART.w + TILE_GAP, y: 0 })).toBeNull();
-    expect(crowding(placed, { x: 0, y: PART.h + TILE_GAP })).toBeNull();
-    expect(crowding(placed, { x: -PART.w - TILE_GAP, y: -PART.h })).toBeNull();
+  test('a body the whole room away along either axis keeps it, and a part being moved never crowds itself', () => {
+    expect(crowding(placed, { x: PART.w + ROOM.side, y: 0 })).toBeNull();
+    expect(crowding(placed, { x: -PART.w - ROOM.side, y: CELL })).toBeNull();
+    expect(crowding(placed, { x: 0, y: PART.h + ROOM.stacked })).toBeNull();
+    expect(crowding(placed, { x: CELL, y: -PART.h - ROOM.stacked })).toBeNull();
+    expect(crowding(placed, { x: PART.w + ROOM.side, y: PART.h + CELL })).toBeNull();
     expect(crowding(placed, { x: CELL, y: 0 }, 1)).toBeNull();
+  });
+
+  test('of several tiles, the one inside the room is named', () => {
+    const two = [...placed, { id: 2, x: 2 * PART.w + 2 * ROOM.side - CELL, y: 0 }];
+    expect(crowding(two, { x: PART.w + ROOM.side, y: 0 })).toBe(2);
+    expect(crowding(two, { x: PART.w + ROOM.side, y: PART.h + ROOM.stacked })).toBeNull();
   });
 });
 

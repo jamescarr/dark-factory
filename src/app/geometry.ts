@@ -101,17 +101,14 @@ export function covering(parts: Iterable<{ id: number; x: number; y: number }>, 
   return null;
 }
 
-/** World pixels a tile keeps clear on every side: no tile is placed or moved nearer another than this, so none touches. */
-export const TILE_GAP = CELL;
-
 /**
- * The part whose body is nearer a body at `at` than `TILE_GAP`, overlapping it or not, or null when the place keeps its gap.
- * `except` is a part being moved, which never crowds itself.
+ * The part whose body is nearer a body at `at` than `ROOM` (`ROOM.side` across and `ROOM.stacked` up or down), overlapping it
+ * or not, or null when the place keeps its room from every part. `except` is a part being moved, which never crowds itself.
  */
 export function crowding(parts: Iterable<{ id: number; x: number; y: number }>, at: Point, except?: number): number | null {
   for (const part of parts) {
     if (part.id === except) continue;
-    if (part.x < at.x + PART.w + TILE_GAP && at.x < part.x + PART.w + TILE_GAP && part.y < at.y + PART.h + TILE_GAP && at.y < part.y + PART.h + TILE_GAP) return part.id;
+    if (part.x < at.x + PART.w + ROOM.side && at.x < part.x + PART.w + ROOM.side && part.y < at.y + PART.h + ROOM.stacked && at.y < part.y + PART.h + ROOM.stacked) return part.id;
   }
   return null;
 }
@@ -157,6 +154,13 @@ export function nameRoom(ports: readonly PortRow[]): Room {
  * holds the stub; above and below, `lane` holds a wire that goes round the body. Placeholders until the balance bullet.
  */
 export const MARGIN = { line: 96, signal: 48, lane: 36 } as const;
+
+/**
+ * The room every tile keeps from every other, wired to it or not, in world pixels between the two bodies, side by side or one
+ * above the other: no tile is placed or moved nearer another than this. Port names show on demand, so side by side it is the room
+ * of a line of items and its count (`MARGIN.line`); stacked, the room of a wire that runs between the two rows.
+ */
+export const ROOM = { side: MARGIN.line, stacked: 72 } as const;
 
 /** How far a part's port names, its lines of items and the wires round it reach past each edge of its body: `nameRoom`, widened to `MARGIN`. */
 export function partRoom(ports: readonly PortRow[]): Room {
