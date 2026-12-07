@@ -1,46 +1,56 @@
-# Playtest: open-start, commit d28248a0, 5 of 10 plan bullets merged
-Merged: L1, L2, E1, E2, E3 (checked in docs/plans/open-start.md). Not merged: L3, O1, P1, B5, D.
+# Playtest: open-start, commit 1b9a98c8, 10 of 10 plan bullets merged
 
 ## How I ran it
-`bun install --frozen-lockfile`; `bun src/app/index.html --port 4305` (the `bun run dev` script without a port); headless Chromium, 1440x900. Main run: `http://localhost:4305/?seed=1`, empty board. Second tab: `?layout=ship-fit&seed=2`. Server stopped at the end.
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4310` (same as `bun run dev`, port 4310). Headless WebKit tab, 1440x900, `?seed=1`. Pointer and keyboard only. About 27 minutes, ending on game Day 6. Server stopped at the end.
 
-## Screenshots (1440x900)
-- 01-opening-1440.png: Day 0 empty board, "Waiting for your first move", the line "First move: place a worker.", $40,000, shelf list.
-- 02-first-part-1440.png: analytics placed, clock started (Day 0 00:12), part card at foot of the rail.
-- 03-first-deploy-1440.png: first change through unit tests/merge/deploy; production "working", Launch enabled, Request 2 waiting.
-- 04-incidents-day31-1440.png: Day 31, Production tab: releases live, two incidents found through churn and closed by me; wires spaced.
-- 05-money-runway-1440.png: Day 31, Money tab, runway 8.43 months in the header. The Money panel only holds price and token fund.
+Process fault on my side: I took more than 5 screenshots (3 working views in /tmp, 3 kept). Only the 3 files below are kept.
 
-## Headless
-`bun run play --days 30 --seed 1` (full output in play.txt): layout empty, bot idle, opening: none, day 30, cost 4000, revenue 0, 0 acts, runway 9 months, digest f9fd3db9, replay match.
+## Screenshots
+- 01-opening-1440.png: empty floor, "An empty floor. Any part can go first.", three starting amounts, one-line shelf rail.
+- 02-first-part-1440.png: first part placed (analytics, a sensor, accepted as the first move), its card with Place and Close at the foot of the rail.
+- 03-first-change-shipped-1440.png: worker, merge, deploy, production wired; first change shipped; merge selected with port names (in, hold, done) shown.
 
-## What a player can do at this commit
-Pick any part from the shelf; place by click, or with keyboard (Enter on a list item picks it up and focuses the board, arrows move the ghost, Enter places). Write ticket, Add idea, Prompt, Read, Re-prompt, Merge, Deploy, Launch, Respond all worked via the Queue buttons. Wire by dragging port to port; unwire/delete from the part panel. Clock ran to Day 31 at 16x. Runway appeared after cost meter. Incidents occurred (found through churn, no monitor placed) and were closed with Respond (my automated loop clicked the Respond button; I did not watch the incident itself, only the log).
-Missing/not observed: users and subscribers stayed 0 in the empty-board run (cost meter and analytics placed; analytics read 0 subscribers); no backlog requests arrived from feedback in the ship-fit run (5 subscribers by Day 22, Backlog empty); I did not reach a day counted dark (dark days stayed 0).
+Stages not shot: incident, money picture, dark day. None reached.
+
+## What a player could do
+Pick starting cash ($20,000 chosen, balance changed at once). Place analytics first. Place worker cheap, merge, deploy, production. Wire by dragging port to port. Write ticket, Prompt, Read, Move (item selected, merge input port selected, Move), Deploy. The Market tab then read "1 feature shipped, none launched." Clock ran to Day 6 at 16x. Place lint through the keyboard.
+
+Not reached: incident and response, revenue, users (analytics showed no subscribers in my run), a feedback collector, layout boards (`?layout=ship-fit`). Not tested for lack of time.
+
+## Headless run
+`bun run play --days 30 --seed 1` ran and ended with "replay: match" (digest 0398478f, 2 incidents waiting for a hand, 0 tickets in backlog). Full output in play.txt.
 
 ## Bugs and rough edges
-1. Opening copy is old: board line "First move: place a worker." (names a first move) and status "Waiting for your first move"; no starting-amount choice; balance $40,000. Repro: open `?seed=1` fresh. (O1 not merged; expected.)
-2. The wire label "N for you" (e.g. "2 for you") overlapped/touched the next tile's left edge when the gap was 96 px and the wire was short (unit tests to merge). It cleared after I widened the gap to about 160 px. Repro: put two tiles 96 px apart, let a change fail or wait between them.
-3. A wire leaving the board edge to a tile on a lower row (merge to deploy) loops around the left edge; its count "0" and the item diamond sit on the board's left border, clipped. Seen in 03 and 04 (x about 222-240, y about 430-470).
-4. Parts placed by click snapped against neighbours: unit tests snapped touching worker mid (no gap), merge and others landed off my click point by 40-90 px, so I had to drag parts apart; worker to unit tests did not auto-wire when snapped. deploy to production auto-wired. The game printed "Not placed: another tile already covers that place." for an overlapping drop. Dragging port to port wired fine; no refusal case tried.
-5. Dragging a tile selects it and opens the part panel (about 230 px wide) over the board's left side, covering tiles until Escape plus a click on empty board.
-6. After the first move the hint line vanishes and the header grows to two lines when news arrives (Day 17 onward); board shifts down 44 px. Page height stayed 900.
-7. Locked rows read only "locked"; the sentence "After 100 subscribers." shows on the card (and the Place button is disabled), not on the row.
-8. Pressing Enter on a group header (e.g. Gates) collapses the group; this happened while I was arrowing through the list. Groups collapsed to "+" hide their parts and the shelf reflows. Tab from a part button moves to the next group header, not the next part; arrows move between parts.
-9. Tabbing off the board after picking a part up (6 Tabs) landed on the Deploy button; the next Enter ran Deploy. Held part stayed as a ghost.
-10. Clicking the label "Prompt" by text hit the "Prompt to" label, not the button; the button's name is "Prompt: ticket 1, worker mid 2, 20 min". A new player's click works; only my selector missed. No bug, noted.
-11. A ticket that failed unit tests surfaced as "Change 1, failed at unit tests 3" in Waiting for you; Re-prompt then fixed it. Clear.
+1. Placement does not land where clicked or snaps oddly. Clicks at x=300 put tiles with left edges at 238 (analytics) and 333 (worker cheap, deploy). A held part ghost showed "taken" in red (overlapping deploy) and "Not placed: another tile already covers that place." The game did not move a part to keep a 96 px gap; I chose positions by hand. Repro: pick a part, Place, click near an existing tile.
+2. Placing a held part and then clicking an unrelated rail entry or a tab with a text locator can pick up another part: a click on "Queue" by text hit the "merge queue" entry and left a held ghost. A held part keeps following the pointer across tab clicks until Escape.
+3. After placing the first part the clock starts running by itself (Day 0 became "Running at 1x" at once). The balance dropped by $136 within 17 game seconds.
+4. A done change sat at the worker's output ("1 for you", state "merged") and did not travel down the wire on its own. Move said "no port was named" until I selected the item and then the merge input port and pressed Move. Nothing on screen told me that path. Repro: worker -> merge wired, prompt, wait for the change.
+5. Locked rail entries show only "locked" and are not focusable (tabindex -1, aria-disabled). "After 100 subscribers." shows only after a pointer click on the entry (on the card and as "Chaos: after 100 subscribers.").
+6. A wire from merge to a deploy placed on the row below runs around the board edge past the right of merge and back left under worker, a long path. Readable, but it crosses the whole row gap.
+7. The card for analytics lists "Signals out" and what it shows but no "Takes" line (it takes nothing). The sensor card text still reads in plain declaratives.
+8. Queue tab buttons on the right shift down when a part is selected (part panel on top), so Queue controls move under the pointer.
 
-## Taste (docs/product/taste.md)
-- "First move: place a worker." breaks "nothing that names a first move" (pending O1).
-- No exclamation marks or emoji seen. Square corners, mono type, colors paired with shapes (triangle amber, square green) held.
-- Header wrapping to two lines is not forbidden, but the page never scrolled.
+## Plan checks
+Board used: empty board, seed 1, for all of these.
+- (a) Holds. scrollHeight 900 = viewport 900, board 900x846 px of 1440x900. Smallest DOM font size 11 px. Canvas text looked 11 px or larger in screenshots but I did not measure it.
+- (b) Holds. Day 0, "Waiting for your first move", the exact line, no hint, three amounts ($20,000, $40,000, $80,000). Default shows $40,000 as selected. Choosing $20,000 changed the balance to $20,000 at once. Whether the choice goes with the first move: balance stayed $20,000 after placing analytics (consistent, not otherwise observed).
+- (c) Holds for a sensor (analytics first). A gate first was not tried.
+- (d) Holds. 26 parts show without scrolling the rail on first load, one line each with icon, name and rent. The rail scrolled internally after a part was selected, since the card takes the foot.
+- (e) Holds. Clicking an entry shows a card with kind, what it does, takes/gives (analytics shows signals out), what it bills, "On the board: N", Place and Close.
+- (f) Mostly holds. Exactly three locked: support desk, chaos, error budget. The "After 100 subscribers." line is not on the rail entry; it shows on the card after a click (see bug 5).
+- (g) Partly. Focus on an entry, Enter opens the card, Enter again picks it up, arrow, Enter placed lint ("On the board: 1" on the card). Shipping a change by keyboard alone was not tried.
+- Skipped for time: layout-board checks.
 
-## Checks
-(a) Holds at 1440x900: scrollHeight 900, scrollWidth 1440, board is most of the screen, rails scroll inside. Board text size: not measured numerically (board text is HTML/SVG; my query returned no size). Visually the smallest tile text (state word, "tank", port names) looked about 11 px; unverified. Board: empty and layout.
-(b) Not merged (O1); skipped. Observed old opening instead (bug 1).
-(c) Holds: analytics (sensor) first on the empty board, nothing refused. Gate-first not tried.
-(d) Holds partly: one line per part (icon, name, rent). 26 parts show with no card open and no scroll; with a card open only 20 show. Rail scrolls. Empty board.
-(e) Partly (L3 not merged): click or arrow-focus shows a card with kind, what it does, "Shows ..." signals, rent, Place and Close. No takes/gives, no bills line. Opened on empty board and ship-fit.
-(f) Holds: support desk, chaos, error budget read locked in the list on the empty board; the card says "After 100 subscribers." (bug 7). On ship-fit they are unlocked (as intended there).
-(g) Mostly holds on ship-fit seed 2: P focuses the list, arrows move, the card shows on focus, Enter picks the part up, arrows move the ghost (port names show on it), Enter places. Shipping: Queue buttons (Deploy/Launch) need Tab navigation through the rail; not run to completion by keyboard alone.
+## Taste
+- Status line "Chaos: after 100 subscribers." and card "After 100 subscribers." are plain and fit the voice.
+- No exclamation marks or emoji seen. Refusals say why in one clause ("Not placed: another tile already covers that place.", "Move item: no port was named").
+- The right rail panel stacks the part panel above the queue and scrolls inside itself, in line with "rails scroll inside themselves".
+
+## Corrections after review
+- Method: many button presses (rail entries, Place, Prompt, Read, Merge, Deploy, clock buttons) were done with a script calling `click()` on the element, not with a pointer click. The first `tab.click` on Place failed with "covered by canvas" although Place sits at x 15-80, outside the canvas (x 220+); a pointer click at its coordinates worked. I did not establish whether a real player click is ever blocked. Board placement, wiring, port and item selection were done with real pointer events.
+- (d): not measured. "26 parts" is a count from the first screenshot (feedback collector through mutation testing), not a bounding-box count.
+- (g): not complete. I did list -> card -> place (lint) by keyboard. Shipping a change by keyboard alone was not tried; treat (g) as untested past placing.
+- (f): the three locked rows show only "locked" on the rail; focus is not possible (tabindex -1, aria-disabled). The line "After 100 subscribers." showed after a pointer click on chaos. I did not click support desk or error budget. Treat (f) as failing for keyboard players and unverified for two of the three rows.
+- Lint was placed by the keyboard test late in the run (after the screenshots), at a spot I did not look at; it is not in 03-first-change-shipped-1440.png and may sit near other tiles. It does not change the layout described above.
+- Bug 4 detail: worker cheap 2's output was not wired to merge when the change finished ("1 for you" at the worker output). The first drag that I believed wired it may not have; the screenshot shows a worker->merge wire, so I cannot say which. The change moved only after Move with an item and the merge input port selected.
+- Screenshots: the 5-file limit was exceeded by scratch views in /tmp (3 extra); only 3 are kept in the output folder.
