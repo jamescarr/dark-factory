@@ -1,22 +1,23 @@
 /**
- * The parts shelf: every part row on offer, grouped by role, one button each with its icon at the
- * left, its kind, what it says and its rent. It reads the rows and nothing else, so a row added to
- * the catalog shows up with no change here. A group folds. A filter box narrows the list as the
- * player types, and `/` takes the focus to it. A part the company has not unlocked is an outline
- * with one line saying what unlocks it and cannot be picked up; once unlocked it is marked new
- * until it is first picked up. A sensor's entry has one more line saying what the sensor reveals.
- * A button picks its part up: a click or Enter holds it for the board to place, and a mouse drag
- * off the button carries it to the board in one gesture. With the keyboard the entries are one
- * stop in the Tab order: the arrow keys, Home and End move between them (Up from the first goes
- * back to the filter), and Enter in the filter picks up the first part it keeps that is unlocked.
+ * The parts shelf: every part row on offer, grouped by role, as a list of one line per part: its
+ * icon, its kind in full and, at the right, its rent in dollars under one head that names the unit
+ * for the column. It reads the rows and nothing else, so a row added to the catalog shows up with
+ * no change here. A group folds. A filter box narrows the list as the player types, and `/` takes
+ * the focus to it; while it holds text every group with a match is open and cannot be folded. A
+ * part the company has not unlocked is a dashed outline that reads `locked` in place of its rent and
+ * cannot be picked up; once unlocked it reads `new` until it is first picked up. What a part says,
+ * what a sensor reveals, its rent with its unit and what unlocks it are the entry's description
+ * and its title. A button picks its part up: a click or Enter holds it for the board to place, and
+ * a mouse drag off the button carries it to the board in one gesture. With the keyboard the entries
+ * are one stop in the Tab order: the arrow keys, Home and End move between them (Up from the first
+ * goes back to the filter), and Enter in the filter picks up the first part it keeps that is unlocked.
  */
 import type { PartRow, Role } from '../engine/part';
 import type { Grip } from './board';
 import { sentence } from './format';
 import { iconSvg } from './icon-draw';
 import { iconFor } from './icons';
-import { reveals } from './sensors';
-import { lockedLine, matches, rentLine, standing, unlockClause, type Standing } from './shelf';
+import { described, matches, rentCell, standing, unlockClause, type Standing } from './shelf';
 import { stripeSvg } from './stripe';
 
 /** Screen pixels a pressed mouse may move and still be a click on the button. */
@@ -52,8 +53,7 @@ interface Entry {
   readonly item: HTMLLIElement;
   readonly button: HTMLButtonElement;
   readonly mark: HTMLElement;
-  readonly line: HTMLElement;
-  readonly meta: HTMLElement;
+  readonly rent: HTMLElement;
   standing: Standing;
 }
 
@@ -73,6 +73,8 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: stri
 export class Palette {
   private readonly filter = element('input', 'filter');
   private readonly count = element('p', 'count');
+  /** The head of the rent column: it carries the unit once, so an entry's number is dollars alone. */
+  private readonly head = element('p', 'head', 'rent a month');
   private readonly groups: Group[] = [];
   /** The roles the player folded; a filter opens every group it keeps, and the folds come back when it is cleared. */
   private readonly folded = new Set<Role>();
@@ -123,7 +125,9 @@ export class Palette {
     });
     this.count.setAttribute('role', 'status');
     this.count.hidden = true;
-    root.append(element('h2', undefined, 'Parts'), this.filter, this.count);
+    // A screen reader hears the unit on every entry, in its description; the head is for the eye.
+    this.head.setAttribute('aria-hidden', 'true');
+    root.append(element('h2', undefined, 'Parts'), this.filter, this.count, this.head);
     for (const [role, label] of Object.entries(ROLES) as [Role, string][]) {
       const rowsOf = offered.filter(row => row.role === role);
       if (rowsOf.length === 0) continue;
@@ -135,6 +139,10 @@ export class Palette {
       summary.append(heading);
       section.append(summary, list);
       section.open = true;
+      // While the filter holds text every group with a match stays open, so no match hides in a fold.
+      summary.addEventListener('click', e => {
+        if (this.query() !== '') e.preventDefault();
+      });
       section.addEventListener('toggle', () => {
         if (this.query() !== '') return;
         if (section.open) this.folded.delete(role);
@@ -178,6 +186,8 @@ export class Palette {
       found += here;
     }
     this.roving();
+    this.root.classList.toggle('filtering', query !== '');
+    this.head.hidden = found === 0;
     this.count.hidden = query === '';
     this.count.textContent = found === 0 ? 'No part matches.' : `${found} ${found === 1 ? 'part matches' : 'parts match'}.`;
   }
@@ -205,42 +215,28 @@ export class Palette {
   }
 
   private paint(entry: Entry, now: Standing): void {
-    const { row, item, button, mark, line, meta } = entry;
+    const { row, item, button, mark, rent } = entry;
     entry.standing = now;
     const locked = now === 'locked';
     item.classList.toggle('locked', locked);
-    item.classList.toggle('fresh', now === 'new');
     mark.hidden = now !== 'new';
-    meta.hidden = locked;
+    rent.textContent = rentCell(row.rent, now);
     if (locked) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
-    button.setAttribute('aria-label', locked ? `${sentence(row.kind)}, locked` : `Place ${row.kind}`);
-    line.textContent = locked ? lockedLine(row.unlock) : row.says;
+    button.setAttribute('aria-label', locked ? `${sentence(row.kind)}, locked` : now === 'new' ? `Place ${row.kind}, new` : `Place ${row.kind}`);
+    // With the name from aria-label, the title is the entry's accessible description as well as its tooltip.
+    button.title = described(row, locked);
   }
 
   private entry(row: PartRow): Entry {
-    const id = row.kind.replace(/\s+/g, '-');
     const item = element('li');
     const button = element('button');
     const mark = element('span', 'mark', 'new');
-    const line = element('span', 'says');
-    const meta = element('span', 'meta');
+    const rent = element('span', 'rent');
     button.type = 'button';
-    button.append(iconSvg(iconFor(row), ICON_SIZE), element('span', 'kind', row.kind));
-    meta.append(mark, element('span', 'rent', rentLine(row.rent)));
-    line.id = `says-${id}`;
-    const described = [line.id];
-    item.append(button, line, meta);
-    const reveal = reveals(row);
-    if (reveal) {
-      // A sensor says in one more line what it reveals; the button is described by both for a screen reader.
-      const note = element('span', 'reveals', reveal);
-      note.id = `reveals-${id}`;
-      described.push(note.id);
-      item.append(note);
-    }
-    button.setAttribute('aria-describedby', described.join(' '));
-    const entry: Entry = { row, item, button, mark, line, meta, standing: 'ready' };
+    button.append(iconSvg(iconFor(row), ICON_SIZE), element('span', 'kind', row.kind), mark, rent);
+    item.append(button);
+    const entry: Entry = { row, item, button, mark, rent, standing: 'ready' };
     button.addEventListener('focus', () => {
       this.active = button;
       this.roving();

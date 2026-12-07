@@ -6,7 +6,8 @@ import { unlocked } from '../../src/engine/milestone';
 import { newsReadings } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { describeNews } from '../../src/app/incidents';
-import { lockedLine, matches, rentLine, standing, unlockClause } from '../../src/app/shelf';
+import { described, lockedLine, matches, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
+import { reveals } from '../../src/app/sensors';
 import { openRun } from '../open';
 
 const DAY = CLOCK.minutesPerDay;
@@ -74,6 +75,22 @@ describe('where a part stands on the shelf', () => {
   test('rent is in dollars a month, or none', () => {
     expect(rentLine(60)).toBe('$60 a month');
     expect(rentLine(0)).toBe('no rent');
+  });
+
+  test('the rent column shows dollars alone, or locked', () => {
+    expect(rentCell(60, 'ready')).toBe('$60');
+    expect(rentCell(0, 'ready')).toBe('$0');
+    expect(rentCell(1200, 'new')).toBe('$1,200');
+    expect(rentCell(60, 'locked')).toBe('locked');
+  });
+
+  test('an entry is described by what the part says, what a sensor reveals, and its rent with its unit or what unlocks it', () => {
+    const sensor = rows.find(row => row.reports.length > 0 && row.rent > 0)!;
+    expect(described(sensor, false)).toBe(`${sensor.says} ${reveals(sensor)} $${sensor.rent} a month.`);
+    const free = rows.find(row => row.reports.length === 0 && row.rent === 0)!;
+    expect(described(free, false)).toBe(`${free.says} No rent.`);
+    const reward = RULES.parts.get('support desk')!;
+    expect(described(reward, true)).toBe(`${reward.says} After 100 subscribers.`);
   });
 });
 
