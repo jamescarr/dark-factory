@@ -3,7 +3,8 @@ import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import { CLOCK } from '../../src/engine/clock';
 import { LAYOUTS } from '../../src/engine/layouts';
-import { parseSeeds, play, playSeeds } from '../../src/engine/play';
+import { longestDarkRun } from '../../src/engine/hand';
+import { parseSeeds, play, playSeeds, runOne } from '../../src/engine/play';
 import { readings } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
@@ -163,14 +164,17 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     expect(one.subscribers).toBe('0');
   }, 60000);
 
-  test('ships-fit is alive on day 360 with a month where revenue covered burn and at least one dark day, every seed', () => {
-    const lines = seedLines('ships-fit', 360, 1, 5);
-    expect(lines).toHaveLength(5);
-    for (const line of lines) {
-      expect(line).toMatch(/: alive on day 360, first month in profit: \d+, longest run of dark days: [1-9]\d*, parts unlocked: \d+ of \d+$/);
-      expect(Number(/parts unlocked: (\d+) of/.exec(line)![1])).toBeGreaterThan(4);
+  test('ships-fit is alive on day 720 with a month where revenue covered burn, at least 100 subscribers and at least one dark day, every seed', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const { run } = runOne(RULES, { layout: empty, bot: bot('ships-fit'), days: 720, seed });
+      const out = read(run);
+      expect(run.world.ended).toBeNull();
+      expect(out['first month in profit']).not.toBe('none');
+      expect(Number(out.subscribers)).toBeGreaterThanOrEqual(100);
+      expect(longestDarkRun(run.world)).toBeGreaterThanOrEqual(1);
+      expect(Number.parseInt(String(out['parts unlocked']), 10)).toBeGreaterThan(4);
     }
-  }, 60000);
+  }, 300000);
 
   test('ships-fit adds the parts that pay once they unlock: monitoring through a threshold to hold deploy, a fuel stop on the worker, and holdout scenarios before merge', () => {
     const run = new Run(RULES, 1);
@@ -204,6 +208,29 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     expect(Number(out['stages by responder'])).toBeGreaterThan(0);
     expect(Number(out['response tokens'])).toBeGreaterThan(0);
     expect(out['incidents waiting for a hand']).toBe('0');
+  }, 60000);
+
+  test('ships-fit builds from collected requests: collector and support desk into refinement, a tracker connector that asks, an error budget holding refinement, a doc gardener, marketing and a launch', () => {
+    const run = new Run(RULES, 1);
+    const policy = bot('ships-fit').start();
+    while (run.world.t < 360 * DAY && run.world.ended === null) {
+      for (const command of policy(run.world)) run.submit(command);
+      run.step();
+    }
+    const { world } = run;
+    const kinds = new Map([...world.parts.values()].map(part => [part.kind, part.id]));
+    const wired = (from: string, fromPort: string, to: string, toPort: string) =>
+      [...world.wires.values()].some(w => w.from === kinds.get(from) && w.fromPort === fromPort && w.to === kinds.get(to) && w.toPort === toPort);
+    expect(wired('feedback collector', 'requests', 'refinement', 'requests')).toBe(true);
+    expect(wired('support desk', 'done', 'refinement', 'requests')).toBe(true);
+    expect(wired('tracker connector', 'tools', 'worker cheap', 'tools')).toBe(true);
+    expect(wired('error budget', 'spent', 'refinement', 'hold')).toBe(true);
+    expect(wired('doc gardener', 'done', 'unit tests', 'in')).toBe(true);
+    const out = read(run);
+    for (const key of ['requests', 'pulled by workers', 'questions asked', 'answered by you', 'launches', 'marketing spend']) {
+      expect(Number(out[key])).toBeGreaterThan(0);
+    }
+    expect(world.marketing.budget).toBeGreaterThan(0);
   }, 60000);
 
   test('the clicker on prompt-deploy is alive on day 120 with its incidents per month rising, every seed', () => {

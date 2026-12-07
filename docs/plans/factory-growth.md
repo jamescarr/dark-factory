@@ -184,7 +184,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ### Balance and demo
 
-- [ ] **B4 — Retune: the arc holds at three sizes** (after: 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 35)
+- [x] **B4 — Retune: the arc holds at three sizes** (after: 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 33, 34, 35)
   *Change:* tuning files and bots only; add no mechanics. `ships-fit` now builds from collected requests, refines them, lets its workers pull from the backlog and ask through a connector, gardens debt, markets and launches. Tune so that each new part beats its own layout without it on the line its bullet named.
   *Done when:* on seeds 1 to 5 `never-ships` ends out of cash and `ships-fit` is alive on day 720 with a month in profit, at least 100 subscribers and at least one dark day.
   *Proof:* `bun run play --bot ships-fit --days 720 --seeds 1-5` → five `alive on day 720` lines, each with `first month in profit:` set.
