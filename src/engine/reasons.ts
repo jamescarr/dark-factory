@@ -6,6 +6,8 @@
 export const REASONS = {
   // The run and its commands.
   runEnded: 'the run has ended',
+  runStarted: 'the run has started',
+  noSuchStart: 'no start has that name',
   noSuchAct: 'no such act exists',
   noSuchNeed: 'that need does not exist',
   noSuchSize: 'that size does not exist',

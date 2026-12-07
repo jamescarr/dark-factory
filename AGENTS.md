@@ -14,7 +14,7 @@ This repository is a game that simulates agentic software development. Its subje
 ## Commands
 
 - Gate, before every push: `bun run check && bun test && bun run build`
-- Headless run of the engine: `bun run play --bot <name> --layout <name> --days <n> --seed <n>`
+- Headless run of the engine: `bun run play --bot <name> --layout <name> --days <n> --seed <n> [--start <name>]`
 - The compared layouts at three sizes: `bun run sweep [--days <n>] [--seed <n>]`. A layout joins the comparison with `compared: true`.
 - Every part row with its role, icon, unlock and what it says: `bun run parts`
 - Every icon checked, and the parts still on a role icon: `bun run icons`; the gallery to look at: `bun src/app/icons.html`

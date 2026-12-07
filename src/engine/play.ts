@@ -23,11 +23,18 @@ export interface PlayOptions {
   readonly seen?: boolean;
   /** The name of an act: the run ends with a line saying whether that act is possible and, if not, why. */
   readonly why?: string;
+  /** The name of the start the run opens with, submitted before the layout's inputs; `standard` when absent. */
+  readonly start?: string;
 }
 
 /** One run to its end or its last day, and whether its save replays to the same digest. */
-export function runOne(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { run: Run; replayMatches: boolean } {
+export function runOne(rules: Rules, { layout, bot, days, seed, users, deck, start }: PlayOptions): { run: Run; replayMatches: boolean } {
   const run = new Run(rules, seed);
+  if (start !== undefined) {
+    const command = { type: 'start', name: start } as const;
+    const why = refusal(run.world, command);
+    if (!run.submit(command)) throw new Error(`the start ${start} was refused, ${why}`);
+  }
   for (const command of layout.inputs) {
     const why = refusal(run.world, command);
     if (!run.submit(command)) throw new Error(`layout ${layout.name}: an input was refused, ${why} (${JSON.stringify(command)})`);
@@ -82,27 +89,33 @@ export interface PlaySeedsOptions extends Omit<PlayOptions, 'seed'> {
 }
 
 /**
- * The same layout and bot on every seed of a range. One line per seed says how the run ended, on
+ * The same layout and bot on every seed of a range. After `seeds:` comes the start every seed opens
+ * with. One line per seed says how the run ended, on
  * what day, the first month revenue covered burn, the longest run of dark days and the parts
  * unlocked; with `seen`, the first month shows only while a sensor reports spend. The digest folds the seeds' digests, and the
  * replay matches only when every seed's save does.
  */
 export function playSeeds(rules: Rules, options: PlaySeedsOptions): { lines: string[]; replayMatches: boolean } {
   const { seeds } = options;
-  const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seeds: ${seeds.from}-${seeds.to}`];
+  const rows: string[] = [];
+  let start: number | string | undefined;
   let digest = 0;
   let replayMatches = true;
   for (let seed = seeds.from; seed <= seeds.to; seed++) {
     const one = runOne(rules, { ...options, seed });
     const { world } = one.run;
-    const first = (options.seen === true ? seenReadings(world) : readings(world)).find(reading => reading.key === 'first month in profit');
+    const truth = readings(world);
+    const first = (options.seen === true ? seenReadings(world) : truth).find(reading => reading.key === 'first month in profit');
     const ended = world.ended === null ? 'alive' : world.ended;
     const profit = first === undefined && options.seen === true ? '' : `, first month in profit: ${first?.value ?? 'none'}`;
-    const open = readings(world).find(reading => reading.key === 'parts unlocked')?.value;
-    lines.push(`seed ${seed}: ${ended} on day ${dayOf(world.t)}${profit}, longest run of dark days: ${longestDarkRun(world)}, parts unlocked: ${open}`);
+    const open = truth.find(reading => reading.key === 'parts unlocked')?.value;
+    start ??= truth.find(reading => reading.key === 'start')?.value;
+    rows.push(`seed ${seed}: ${ended} on day ${dayOf(world.t)}${profit}, longest run of dark days: ${longestDarkRun(world)}, parts unlocked: ${open}`);
     digest = fingerprint(formatDigest(one.run.digest), digest);
     replayMatches &&= one.replayMatches;
   }
-  lines.push(`digest: ${formatDigest(digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
+  const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seeds: ${seeds.from}-${seeds.to}`];
+  if (start !== undefined) lines.push(`start: ${start}`);
+  lines.push(...rows, `digest: ${formatDigest(digest)}`, `replay: ${replayMatches ? 'match' : 'differs'}`);
   return { lines, replayMatches };
 }

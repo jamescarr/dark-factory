@@ -61,6 +61,8 @@ export interface World {
   readonly state: unknown[];
   /** Why the run ended, or null while it runs. An ended world no longer ticks and refuses inputs. */
   ended: string | null;
+  /** True once the run has taken a command other than a `start`: its first move. A `start` is taken only before it. */
+  moved: boolean;
 }
 
 export function newWorld(rules: Rules, seed: number): World {
@@ -90,6 +92,7 @@ export function newWorld(rules: Rules, seed: number): World {
     marketing: newMarketing(),
     state: rules.systems.map(s => s.init()),
     ended: null,
+    moved: false,
   };
 }
 
