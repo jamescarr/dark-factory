@@ -16,7 +16,7 @@
 - Describe a simulated instruction in the third person. Do: "A request carried a hidden instruction." Don't: quote one.
 - No exclamation marks, no emoji, no cheering.
 - A refused act says why, in one clause. Do: "Deploy: no deploy part reaches production." Don't: "Not possible now."
-- A locked part says what unlocks it, in one line. Do: "After the first deploy."
+- A locked part says what unlocks it, in one line. Do: "After 100 subscribers."
 
 ## Look
 
@@ -25,7 +25,7 @@
 - JetBrains Mono for everything, Share Tech Mono for headings and the clock, 14 px base, tabular numbers.
 - Square corners, 1 px borders, no shadows, no gradients as decoration.
 - The page is one viewport and never scrolls. The board takes most of it; panels sit in narrow rails beside it and scroll inside themselves.
-- An empty board is a finished screen: one line of hint, nothing else.
+- An empty board is a finished screen: one line that says where the player stands and, on a new run until its first move, the starting cash to choose from. Nothing else, and nothing that names a first move.
 - Motion only shows flow (an item moving, a light changing) and stops under reduced motion.
 - The board is a factory floor: a faint grid, parts as machine tiles, and work wires as thin lines with an arrow at the input and items riding them.
 - Every part has a line icon: 1.5 px strokes on a 24 px grid, square caps, no fill, in the text color. Two icons never differ by color alone.
@@ -58,3 +58,7 @@
 - 2026-12-06 — Parts unlock as the company grows. A new run waits at Day 0 until the first move.
 - 2026-12-06 — A dark day is a day with no act on which a release went live. Idle days no longer count.
 - 2026-12-06 — Belts replaced by thin arrowed wires, port names shown on demand, board text at least 11 px. The belts' double lines and chevrons drew the eye more than the parts did, and labels always on collided.
+- 2026-12-07 — The shelf is open from the start, as a city builder's tools are: money, rent, the player's hours and the market are the constraints. No part unlocks by an event. Three parts stay back as rewards for scale and arrive after 100 subscribers: support desk, chaos, error budget. This replaces "Parts unlock as the company grows".
+- 2026-12-07 — The empty board names no first move. Its line reads "An empty floor. Any part can go first."
+- 2026-12-07 — A new run offers one choice, its starting cash, as three amounts on the empty board until the first move. No dialog and no other setting.
+- 2026-12-07 — The parts shelf is a list: one line per part with its icon, its name and its rent. What a part does shows on a card at the foot of the parts rail when the part is selected; a click selects it and picks it up. The parts rail is 208 px wide so a name and a rent fit on one line.
