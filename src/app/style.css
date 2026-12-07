@@ -1007,7 +1007,7 @@ button[aria-pressed='true'] {
   stroke: var(--bg);
 }
 
-/* The part the first verb goes to: a list while there is a choice, its one part named while there is not. */
+/* The part the first verb goes to: a list while there is a choice, its one part named while there is not, and the parts it last named while none is free. */
 .queue .target {
   display: flex;
   align-items: baseline;

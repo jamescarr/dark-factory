@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
-import { offerReadings, waitingReadings, type WaitingReading } from '../../src/engine/readings';
-import { describeHand, describeOffer, describeWaiting, needChoices, refused, verb, verbOrder, withNeed } from '../../src/app/queue';
+import { actTargets, offerReadings, waitingReadings, type WaitingReading } from '../../src/engine/readings';
+import { describeHand, describeOffer, describeWaiting, keptTargets, needChoices, refused, verb, verbOrder, withNeed } from '../../src/app/queue';
 import { NEEDS } from '../../src/engine/market';
 import { Run } from '../../src/engine/run';
 import { openRun } from '../open';
@@ -90,5 +90,25 @@ describe('the Need list', () => {
     expect(withNeed(fromRequest, 4)).toBe(fromRequest);
     const prompt = { act: 'prompt', args: { part: 1 }, minutes: 20 };
     expect(withNeed(prompt, 4)).toBe(prompt);
+  });
+});
+
+describe('the Prompt to list', () => {
+  test('keeps naming the worker while it is busy, so the verbs under it do not move, and drops a removed part', () => {
+    const run = openRun(new Run(RULES, 1));
+    run.submit({ type: 'place', kind: 'worker mid', x: 0, y: 0 });
+    const placed = (part: number) => run.world.parts.has(part);
+    const free = actTargets(run.world, 'prompt');
+    expect(free).toEqual([1]);
+    const offer = offerReadings(run.world, waitingReadings(run.world), null).find(o => o.act === 'prompt')!;
+    expect(run.submit({ type: 'act', act: offer.act, args: offer.args })).toBe(true);
+    while (run.world.stations.get(1)!.work.length === 0) run.step();
+    // The only worker is at work: Prompt could go nowhere, and the list still names it.
+    expect(actTargets(run.world, 'prompt')).toEqual([]);
+    const kept = keptTargets(actTargets(run.world, 'prompt'), free, placed);
+    expect(kept).toEqual([1]);
+    expect(keptTargets([2], kept, placed)).toEqual([2]);
+    expect(run.submit({ type: 'remove', id: 1 })).toBe(true);
+    expect(keptTargets(actTargets(run.world, 'prompt'), kept, placed)).toEqual([]);
   });
 });

@@ -106,3 +106,11 @@ export function withNeed(offer: OfferReading, need: number | null): OfferReading
   if (need === null || !NEED_ACTS[offer.act] || offer.args.item !== undefined) return offer;
   return { ...offer, args: { ...offer.args, need } };
 }
+
+/**
+ * The parts the first verb's list names: the parts it could go to now, or, while none can take it, the parts it named
+ * last that are still placed. So the list stays while a worker is busy, and the verbs under it do not move.
+ */
+export function keptTargets(now: readonly number[], last: readonly number[], placed: (part: number) => boolean): readonly number[] {
+  return now.length > 0 ? now : last.filter(placed);
+}
