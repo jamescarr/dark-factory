@@ -8,17 +8,20 @@
  * and presses Enter. Below the list are the other items of the backlog with where each stands
  * (ready, taken by a worker, waiting on an answer, done, closed by an agent) and the agent that
  * filed it when one did, and then the features shipped from requests, each with what the request
- * was truly worth only while a sensor has revealed it. It names no act but the three verbs and
+ * was truly worth only while a sensor has revealed it. Under the requests it says where collected
+ * requests go instead when a wire takes them before they reach it. A pressed verb says beside the
+ * verbs, at once, that it was queued. It names no act but the three verbs and
  * Answer, no part kind and reads no hidden field of a request. Rows and buttons are built once and
  * kept, and every text node is written only when it changes.
  */
 import type { BacklogReading, BuiltRequest, OfferReading, QuestionReading, StatusReading, WaitingReading } from '../engine/readings';
-import { BACKLOG_KEPT, BACKLOG_VERBS, describeQuestion, describeRequest, describeShipped, describeStatus, filers, itemsOf, narrow, narrowAsked, offerOn } from './backlog';
-import { sentence, text } from './format';
+import { BACKLOG_KEPT, BACKLOG_VERBS, describeQuestion, describeRequest, describeRoutes, describeShipped, describeStatus, filers, itemsOf, narrow, narrowAsked, offerOn } from './backlog';
+import { text } from './format';
 import { iconSvg } from './icon-draw';
 import type { Icon } from './icons';
 import { describeWhy } from './note';
-import { describeOffer, refused, verb } from './queue';
+import { describeOffer, queuedNote, refused, verb } from './queue';
+import type { WireInfo } from './wiring';
 
 export interface BacklogHost {
   /** The requests that wait for the player, oldest first. */
@@ -29,6 +32,8 @@ export interface BacklogHost {
   questions(): readonly QuestionReading[];
   /** Where each item of the backlog stands. */
   statuses(): readonly StatusReading[];
+  /** Every wire on the board, to say where the requests one carries go. */
+  wires(): Iterable<WireInfo>;
   /** Everything that waits for a hand. */
   waiting(): readonly WaitingReading[];
   /** The ways to issue each act on the rows given. */
@@ -122,9 +127,13 @@ export class BacklogPanel {
   private readonly list = element('ul', undefined, 'waiting');
   private readonly shippedList = element('ol', undefined, 'shipped');
   private readonly empty = element('p', 'No request waits.', 'empty');
+  private readonly routes = element('ul', undefined, 'routes');
+  private routeOrder = '';
   private readonly more = element('p', undefined, 'more');
   private readonly count = document.createTextNode('');
   private readonly detail = element('p', undefined, 'detail');
+  /** What the last press said beside the verbs: kept there until another verb is pointed at, focused or pressed. */
+  private said: string | null = null;
   private readonly shippedHeading = element('h3', 'Shipped from requests');
   /** The request the verbs act on: the player's choice, else the oldest. */
   private chosen: number | null = null;
@@ -146,9 +155,12 @@ export class BacklogPanel {
       const reason = element('span', undefined, 'sr-only');
       reason.id = `${button.id}-why`;
       const entry: Verb = { act, button, label: '', offer: null, reason };
-      button.addEventListener('click', () => this.press(entry));
-      const describe = () => (this.detail.textContent = entry.label);
-      const clear = () => (this.detail.textContent = '');
+      button.addEventListener('click', () => this.issue(entry));
+      const describe = () => {
+        this.said = null;
+        this.detail.textContent = entry.label;
+      };
+      const clear = () => (this.detail.textContent = this.said ?? '');
       button.addEventListener('mouseenter', describe);
       button.addEventListener('focus', describe);
       button.addEventListener('mouseleave', clear);
@@ -167,7 +179,8 @@ export class BacklogPanel {
     this.questionHeading.append('Questions for you', ' ', asks);
     this.questionList.setAttribute('aria-label', 'Questions for you, oldest first');
     this.itemList.setAttribute('aria-label', 'Items by status');
-    root.replaceChildren(element('h2', 'Backlog'), this.questionHeading, this.questionList, buttons, this.detail, heading, this.list, this.more, this.empty, this.itemsHeading, this.itemList, this.shippedHeading, this.shippedList);
+    this.routes.setAttribute('aria-label', 'Where requests go');
+    root.replaceChildren(element('h2', 'Backlog'), this.questionHeading, this.questionList, buttons, this.detail, heading, this.list, this.more, this.empty, this.routes, this.itemsHeading, this.itemList, this.shippedHeading, this.shippedList);
   }
 
   /** Draw again when the run, or what the player has chosen, changed. */
@@ -183,6 +196,7 @@ export class BacklogPanel {
     this.rows(requests, filers(statuses));
     this.standing(itemsOf(statuses, questions));
     this.finished(this.host.shipped());
+    this.routing();
     setText(this.count, text(requests.length));
     this.offers();
   }
@@ -248,7 +262,7 @@ export class BacklogPanel {
         line.label = label;
         line.button.title = label;
         line.button.setAttribute('aria-label', label);
-        if (document.activeElement === line.button || line.button.matches(':hover')) this.detail.textContent = label;
+        if (this.said === null && (document.activeElement === line.button || line.button.matches(':hover'))) this.detail.textContent = label;
       }
       const disabled = String(offer === null);
       if (line.button.getAttribute('aria-disabled') !== disabled) line.button.setAttribute('aria-disabled', disabled);
@@ -276,9 +290,12 @@ export class BacklogPanel {
     const reason = element('span', undefined, 'sr-only');
     reason.id = `${button.id}-why`;
     const entry: Asked = { item, button, reason, label: '', offer: null };
-    button.addEventListener('click', () => this.answer(entry));
-    const describe = () => (this.detail.textContent = entry.label);
-    const clear = () => (this.detail.textContent = '');
+    button.addEventListener('click', () => this.issue(entry));
+    const describe = () => {
+      this.said = null;
+      this.detail.textContent = entry.label;
+    };
+    const clear = () => (this.detail.textContent = this.said ?? '');
     button.addEventListener('mouseenter', describe);
     button.addEventListener('focus', describe);
     button.addEventListener('mouseleave', clear);
@@ -382,49 +399,47 @@ export class BacklogPanel {
         entry.label = label;
         entry.button.title = label;
         entry.button.setAttribute('aria-label', label);
-        if (document.activeElement === entry.button || entry.button.matches(':hover')) this.detail.textContent = label;
+        if (this.said === null && (document.activeElement === entry.button || entry.button.matches(':hover'))) this.detail.textContent = label;
       }
       const disabled = String(offer === null);
       if (entry.button.getAttribute('aria-disabled') !== disabled) entry.button.setAttribute('aria-disabled', disabled);
     }
   }
 
-  private answer(entry: Asked): void {
-    const offer = entry.offer;
-    if (!offer || entry.button.getAttribute('aria-disabled') === 'true') {
-      this.detail.textContent = entry.label;
-      this.host.say(entry.label);
-      return;
-    }
-    const why = this.host.issue(offer);
-    if (why !== null) {
-      const label = refused(offer.act, why);
-      this.detail.textContent = label;
-      this.host.say(label);
-      return;
-    }
-    this.host.say(`${sentence(offer.act)} queued.`);
-    this.shown = '';
-    this.render();
+  /** Where the requests a wire carries go instead of the backlog, one line for each such wire. */
+  private routing(): void {
+    const lines = describeRoutes(this.host.wires(), part => this.host.name(part));
+    const order = lines.join('\n');
+    if (order === this.routeOrder) return;
+    this.routeOrder = order;
+    this.routes.hidden = lines.length === 0;
+    this.routes.replaceChildren(...lines.map(line => element('li', line)));
   }
 
-  private press(entry: Verb): void {
-    const offer = entry.offer;
-    // A refused act says why beside its button, and to a screen reader.
+  /** Says beside the verbs, at once and until another verb is pointed at, what a press did: queued its act, or why not. */
+  private tell(text: string): void {
+    this.said = text;
+    this.detail.textContent = text;
+    this.host.say(text);
+  }
+
+  /**
+   * Issues the act a button offers; a refused one says why beside the verbs, and to a screen reader. The panel is drawn
+   * again before the note, so a focus the drawing moves cannot clear it.
+   */
+  private issue(entry: Pick<Verb, 'offer' | 'label' | 'button'>): void {
+    const { offer } = entry;
     if (!offer || entry.button.getAttribute('aria-disabled') === 'true') {
-      this.detail.textContent = entry.label;
-      this.host.say(entry.label);
+      this.tell(entry.label);
       return;
     }
     const why = this.host.issue(offer);
     if (why !== null) {
-      const label = refused(offer.act, why);
-      this.detail.textContent = label;
-      this.host.say(label);
+      this.tell(refused(offer.act, why));
       return;
     }
-    this.host.say(`${sentence(offer.act)} queued.`);
     this.shown = '';
     this.render();
+    this.tell(queuedNote(offer.act));
   }
 }

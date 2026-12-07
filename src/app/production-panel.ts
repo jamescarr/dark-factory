@@ -12,6 +12,7 @@ import { describeDeploy, deploysAfter, visibleDeploys, type Deploy } from './dep
 import { describeIncident, describeLive, describeNews, NEWS, RESPOND, type IncidentNote, type NewsNote } from './incidents';
 import { sentence } from './format';
 import { describeWhy, writeNote } from './note';
+import { queuedNote } from './queue';
 import { refusedSentence } from './refusal';
 import { Readout } from './strip';
 
@@ -71,9 +72,12 @@ interface Row {
   readonly button: HTMLButtonElement;
   /** Holds the reason the button is refused for, as its description. */
   readonly reason: HTMLElement;
-  /** Beside the button: what a press was refused for. */
+  /** Beside the button: what a press was refused for, or that the response was queued. */
   readonly note: HTMLElement;
   label: string;
+  /** The stage the incident stands at, and the stage a response was queued at while the note says so. */
+  stage: string;
+  queuedAt: string | null;
 }
 
 export class ProductionPanel {
@@ -212,7 +216,7 @@ export class ProductionPanel {
     const note = element('p', undefined, 'why');
     note.setAttribute('role', 'status');
     note.hidden = true;
-    const row: Row = { item, known, who, age, stages: marks, button, reason, note, label: '' };
+    const row: Row = { item, known, who, age, stages: marks, button, reason, note, label: '', stage: '', queuedAt: null };
     button.addEventListener('click', () => this.press(id, row));
     const name = element('strong');
     name.textContent = `Incident ${id}`;
@@ -240,9 +244,15 @@ export class ProductionPanel {
       const state = stage.state === 'to come' ? 'later' : stage.state;
       if (slot.item.className !== state) slot.item.className = state;
     });
+    // A queued response is said beside the button until the incident moves to another stage.
+    row.stage = note.stages.find(s => s.state === 'current')?.name ?? '';
+    if (row.queuedAt !== null && row.queuedAt !== row.stage) {
+      row.queuedAt = null;
+      writeNote(row.note, null);
+    }
     if (note.respond !== row.label) {
       row.label = note.respond;
-      writeNote(row.note, null);
+      if (row.queuedAt === null) writeNote(row.note, null);
       describeWhy(row.button, row.reason, note.canRespond ? null : note.respond);
       row.button.title = note.respond;
       row.button.setAttribute('aria-label', note.respond);
@@ -259,9 +269,12 @@ export class ProductionPanel {
       this.host.say(said);
       return;
     }
-    this.host.say(`${sentence(RESPOND)} queued.`);
     this.shown = '';
     this.render();
+    row.queuedAt = row.stage;
+    const said = queuedNote(RESPOND);
+    writeNote(row.note, said, true);
+    this.host.say(said);
   }
 
   /** Writes what was announced since the last draw at the end of the log, and keeps the last few. */

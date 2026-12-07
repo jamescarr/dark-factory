@@ -11,8 +11,8 @@ import type { World } from './world';
  * with no arguments at all leaves it out. `minutes` is the working minutes the act needs, a whole
  * number of at least 1, read when the hand picks it up. `apply` runs when the time is spent, only
  * after `refuses` found nothing, and changes the world by emitting events. An act that can run on
- * a waiting thing or on nothing sets `prefersWaiting`: the offers a panel lists try the waiting
- * thing first.
+ * a waiting item or on nothing sets `prefersWaiting`: the offers a panel lists try the waiting
+ * item first, and never offer it on an incident.
  */
 export interface Act {
   readonly name: string;

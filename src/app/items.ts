@@ -10,7 +10,7 @@
 import { OUTCOMES, type ItemType } from '../engine/item';
 import type { LineReading, Place, PlanMark, Reading } from '../engine/readings';
 import { text as written } from './format';
-import { PART, type Point, type Rect } from './geometry';
+import { PART, PORT_NAME, type Point, type Rect } from './geometry';
 
 /**
  * Placeholders until the balance bullet, in world pixels except `max`, a count of glyphs per line.
@@ -38,13 +38,18 @@ export interface Spot {
   readonly plan?: PlanMark;
 }
 
-/** A count written beside a line. `waiting` is amber and `failed` red; a full queue also gets a bar across its line at `bar`. */
+/**
+ * A count written beside a line. `waiting` is amber and `failed` red; a full queue also gets a bar across its line at `bar`.
+ * A count beside a port's line is `lifted`: its baseline is `y`, the baseline of the port's name, so it sits clear of the wire
+ * and the items on it, past the far end of the row. The count of a line inside a body is centred on `y`.
+ */
 export interface Label {
   readonly text: string;
   readonly tone: 'muted' | 'waiting' | 'failed';
   readonly align: 'left' | 'right';
   readonly x: number;
   readonly y: number;
+  readonly lifted: boolean;
   readonly bar: Point | null;
 }
 
@@ -53,13 +58,14 @@ export interface Laid {
   readonly labels: Label[];
 }
 
-/** A port as the board draws it. */
+/** A port as the board draws it; `label` is the baseline its name is written at, `lift` above its wire when not given. */
 export interface PlacedPort {
   readonly part: number;
   readonly name: string;
   readonly dir: 'in' | 'out';
   readonly x: number;
   readonly y: number;
+  readonly label?: number;
 }
 
 /** Positions for every item in `lines`. A line whose part or port is not on the board is skipped. */
@@ -75,6 +81,7 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
     if (shown === 0) continue;
     let origin: Point;
     let way: 1 | -1 = 1;
+    let baseline: number | null = null;
     if (place === 'in work' || place === 'joining') {
       const body = bodies.get(part);
       if (!body) continue;
@@ -84,6 +91,7 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
       if (!at) continue;
       way = place === 'queued' ? -1 : 1;
       origin = { x: at.x + way * leadOf(port), y: at.y };
+      baseline = at.label ?? at.y - PORT_NAME.lift;
     }
     line.items.forEach((item, i) => spots.push({ id: item.id, type: item.type, place, part, port, x: origin.x + way * i * STEP, y: origin.y, ...(item.plan ? { plan: item.plan } : {}) }));
     const end = origin.x + way * ((shown - 1) * STEP + ITEM.size / 2);
@@ -106,7 +114,7 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
     const tone = gave ? 'failed' : full || place === 'held' || stale ? 'waiting' : 'muted';
     const bar = full ? { x: end + way * 3, y: origin.y } : null;
     // A join's count keeps clear of the ring an item is lit with.
-    labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : place === 'joining' ? 10 : 4), y: origin.y, bar });
+    labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : place === 'joining' ? 10 : 4), y: baseline ?? origin.y, lifted: baseline !== null, bar });
   }
   return { spots, labels };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Flights, FLIGHT } from '../../src/app/flights';
-import { MIN_ZOOM, PART, TEXT, fitView, pointAlong, zoomAt, type Rect } from '../../src/app/geometry';
+import { MIN_ZOOM, PART, PORT_NAME, TEXT, fitView, pointAlong, zoomAt, type Rect } from '../../src/app/geometry';
 import { ITEM, describeItem, itemAt, layItems, leadOf, type PlacedPort } from '../../src/app/items';
 import type { LineReading } from '../../src/engine/readings';
 
@@ -55,6 +55,21 @@ describe('where items are drawn', () => {
 
   test('a line whose part or port is not on the board is skipped', () => {
     expect(layItems([line('queued', 'nowhere', 2, 4), { ...line('in work', '', 1, 1), part: 9 }], bodies, ports).spots).toEqual([]);
+  });
+
+  test('a count beside a port is written on the baseline of the port name, past the end of its row and clear of the wire and its items', () => {
+    const { spots, labels } = layItems([line('queued', 'in', 3, 4), line('held', 'done', 2, 0)], bodies, ports);
+    for (const label of labels) {
+      const row = spots.filter(s => s.port === (label.align === 'right' ? 'in' : 'done'));
+      expect(label.lifted).toBe(true);
+      expect(label.y).toBe(86 - PORT_NAME.lift);
+      // The plate under the count stops above the items riding the wire.
+      expect(label.y + PORT_NAME.descent).toBeLessThanOrEqual(86 - ITEM.size / 2);
+      if (label.align === 'right') expect(label.x).toBeLessThan(Math.min(...row.map(s => s.x)) - ITEM.size / 2);
+      else expect(label.x).toBeGreaterThan(Math.max(...row.map(s => s.x)) + ITEM.size / 2);
+    }
+    const named = layItems([line('queued', 'in', 1, 4)], bodies, [{ ...ports[0]!, label: 70 }]).labels[0]!;
+    expect(named.y).toBe(70);
   });
 });
 

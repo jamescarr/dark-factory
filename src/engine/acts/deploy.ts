@@ -16,7 +16,7 @@ export const deploy: Act = {
   blocked(world) {
     const deployers = [...world.stations.values()].filter(station => station.row.deploys);
     if (deployers.length === 0) return REASONS.noDeployPart;
-    return deployers.every(station => station.work.length >= station.row.capacity) ? REASONS.deployPartBusy : REASONS.nothingMerged;
+    return deployers.every(station => station.work.length >= station.row.capacity) ? REASONS.deployPartBusy : REASONS.noMergedChange;
   },
   minutes: () => TUNING.minutes,
   apply: (world, args) => startDeploy(world, args.part as number, 'hand'),

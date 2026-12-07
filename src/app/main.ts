@@ -30,12 +30,17 @@
  * A part is placed where the player points: choosing it in the rail picks it up, a ghost follows the
  * pointer over the board on the grid, a click places it and Escape puts it back, and a drag from the
  * rail does the same in one gesture. With the keyboard, Enter on a rail entry picks it up at the
- * centre of the view, the arrow keys move it a cell and Enter places it. A ghost beside a part it
- * has exactly one pair of free ports with shows that wire, and placing it draws the wire too.
- * Placing never moves the view, and never puts a tile over another: over a taken place the ghost is
+ * centre of the view, the arrow keys move it a cell and Enter places it; Shift held as it is placed
+ * keeps one in hand. A ghost near a part it has exactly one pair of free work ports with shows that
+ * wire, settled with room from that part, and placing it draws the wire too. Placing never moves the
+ * view, and never puts a tile over another: over a taken place the ghost is
  * an outline with the word taken, and a click there places nothing and keeps the part held. A part
- * the run refuses goes back, and the board says why. Every refused act or edit says the engine's
- * reason beside its control. A new run waits at Day 0 until a part is placed, an act is issued or
+ * the run refuses goes back, and the board says why. Selecting a part never moves the view either:
+ * its panel moves to the other side of the board when it would cover the part, and C brings the part
+ * into view. Every refused act or edit says the engine's
+ * reason beside its control. The first verb of the queue names the part it goes to, and the player
+ * chooses which while more than one could take it. The clock's speed is kept for this tab only.
+ * A new run waits at Day 0 until a part is placed, an act is issued or
  * Play is pressed; a saved run opens as it was left.
  * P, Q and B take the focus to the parts, the queue and the board, opening a drawer when the rails are drawers. When cash goes below zero the
  * board locks under a panel with one button, which forgets the saved run and starts over.
@@ -46,7 +51,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, signalValueReading, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, actTargets, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, signalValueReading, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
@@ -159,6 +164,9 @@ function say(text: string): void {
   selectionStatus.textContent = text;
 }
 
+/** What a refusal of the board's own is led by, by what was refused. */
+const REFUSED = { place: 'Not placed', move: 'Not moved', zoom: 'Not zoomed', wire: 'Not wired' } as const;
+
 /** How long a refusal stays on the board, in wall milliseconds. */
 const REFUSAL_MS = 6000;
 let refusalUntil = 0;
@@ -221,7 +229,13 @@ function show(selection: Selection): Parameters<Inspector['show']>[0] {
 }
 
 function describe(selection: Selection): string {
-  if ('part' in selection) return run.world.parts.has(selection.part) ? `Selected ${nameOf(selection.part)}.` : '';
+  if ('part' in selection) {
+    if (!run.world.parts.has(selection.part)) return '';
+    const rect = board.screenRect(selection.part);
+    const seen = rect !== null && rect.x >= 0 && rect.y >= 0 && rect.x + rect.w <= canvas.clientWidth && rect.y + rect.h <= canvas.clientHeight;
+    // Selecting never moves the view: a part chosen out of it, as N may, says so and how to bring it in.
+    return `Selected ${nameOf(selection.part)}.${seen ? '' : ' It is out of view: C brings it into view.'}`;
+  }
   const wire = run.world.wires.get(selection.wire);
   return wire ? `Selected wire from ${nameOf(wire.from)} ${wire.fromPort} to ${nameOf(wire.to)} ${wire.toPort}.` : '';
 }
@@ -236,12 +250,12 @@ function remove(id: number): void {
 function pickUp(kind: string, grip: Grip): void {
   drawers.close();
   board.pickUp(kind, grip);
-  if (grip === 'key') say(`Holding ${kind}. Arrow keys move it, Enter places it, Escape puts it back.`);
-  else if (grip === 'click') say(`Holding ${kind}. Click the board to place it, Escape puts it back.`);
+  if (grip === 'key') say(`Holding ${kind}. Arrow keys move it, Enter places it, Shift and Enter places it and keeps one in hand, Escape puts it back.`);
+  else if (grip === 'click') say(`Holding ${kind}. Click the board to place it, Shift and click to keep one in hand, Escape puts it back.`);
 }
 
-/** Places a part where the board says, with the wire its ghost showed. The view stays where it is. */
-function placeAt(kind: string, x: number, y: number, link: Hookup | null): boolean {
+/** Places a part where the board says, with the wire its ghost showed; `held` says the board keeps one in hand. The view stays where it is. */
+function placeAt(kind: string, x: number, y: number, link: Hookup | null, held: boolean): boolean {
   const command: Command = { type: 'place', kind, x, y };
   const why = submit(command);
   if (why !== null) {
@@ -250,26 +264,47 @@ function placeAt(kind: string, x: number, y: number, link: Hookup | null): boole
   }
   const id = run.world.nextPartId - 1;
   const placed = `Placed ${nameOf(id)}`;
+  const still = held ? ` Still holding ${kind}.` : '';
   if (!link) {
-    say(`${placed}.`);
+    say(`${placed}.${still}`);
     return true;
   }
   const [from, to] = link.ghostDir === 'out' ? [{ part: id, port: link.ghostPort }, link] : [link, { part: id, port: link.ghostPort }];
   const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
-  say(edit(wire) ? `${placed}, wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.` : `${placed}.`);
+  say(`${edit(wire) ? `${placed}, wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.` : `${placed}.`}${still}`);
   return true;
 }
 
-/** How much of the canvas the inspector covers, as screen pixels at one edge. */
+/** The panel for a selection covers the whole width of a narrow board, and only its side of a wide one. */
+function across(over: DOMRect, under: DOMRect): boolean {
+  return over.width >= under.width * 0.9;
+}
+
+/** How much of the canvas the inspector covers, as screen pixels at the edge it is docked to. */
 function cover(): Inset {
   const none = { left: 0, top: 0, right: 0, bottom: 0 };
   const over = inspectorRoot.getBoundingClientRect();
   // A narrow screen hides the inspector under an open drawer: it covers nothing then.
   if (over.width === 0) return none;
   const under = canvas.getBoundingClientRect();
-  return over.width >= under.width * 0.9
-    ? { ...none, bottom: Math.max(0, under.bottom - over.top) }
-    : { ...none, right: Math.max(0, under.right - over.left) };
+  if (across(over, under)) return over.top - under.top < under.bottom - over.bottom ? { ...none, top: Math.max(0, over.bottom - under.top) } : { ...none, bottom: Math.max(0, under.bottom - over.top) };
+  return over.left - under.left < under.right - over.right ? { ...none, left: Math.max(0, over.right - under.left) } : { ...none, right: Math.max(0, under.right - over.left) };
+}
+
+/**
+ * Keeps the panel for a selected part off the part, since selecting never moves the view: the panel moves to the
+ * other side of the board (left or right beside it, top or foot on a narrow screen) when that covers less of the part.
+ */
+function dock(): void {
+  const chosen = board.selected;
+  const rect = chosen && 'part' in chosen ? board.screenRect(chosen.part) : null;
+  const over = inspectorRoot.getBoundingClientRect();
+  if (!rect || over.width === 0) return;
+  const under = canvas.getBoundingClientRect();
+  const now = { x: over.left - under.left, y: over.top - under.top, w: over.width, h: over.height };
+  const flipped = across(over, under) ? { ...now, y: under.height - now.y - now.h } : { ...now, x: under.width - now.x - now.w };
+  const covered = (box: typeof now) => Math.max(0, Math.min(box.x + box.w, rect.x + rect.w) - Math.max(box.x, rect.x)) * Math.max(0, Math.min(box.y + box.h, rect.y + rect.h) - Math.max(box.y, rect.y));
+  if (covered(flipped) < covered(now)) inspectorRoot.classList.toggle('away');
 }
 
 /** The item the player points at or has chosen, where its glyph is on the canvas. */
@@ -314,8 +349,8 @@ const inspector = new Inspector(inspectorRoot, {
   },
 });
 
-// A panel over the board that grows or shrinks may come to cover the part it is about: the view pans to keep that part clear.
-new ResizeObserver(() => board.bringSelected()).observe(inspectorRoot);
+// A panel over the board that grows or shrinks may come to cover the part it is about: it moves to the other side of the board.
+new ResizeObserver(dock).observe(inspectorRoot);
 // Escape inside the panel closes it and takes the focus back to the board.
 inspectorRoot.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || board.selected === null || board.carrying !== null) return;
@@ -332,6 +367,7 @@ const board: Board = new Board(canvas, {
   move: (id, x, y) => {
     const why = submit({ type: 'move', id, x, y });
     if (why !== null) refuse(refusedSentence('Not moved', why));
+    else dock();
   },
   remove,
   join: (from, to) => {
@@ -341,6 +377,7 @@ const board: Board = new Board(canvas, {
   unwire,
   selected(selection) {
     inspector.show(selection && show(selection));
+    dock();
     say(selection ? describe(selection) : '');
   },
   cover,
@@ -358,8 +395,8 @@ const board: Board = new Board(canvas, {
   },
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
-  place: (kind, x, y, link) => void placeAt(kind, x, y, link),
-  refuse: (action, reason) => refuse(refusedSentence(action === 'place' ? 'Not placed' : 'Not moved', reason)),
+  place: (kind, x, y, link, held) => placeAt(kind, x, y, link, held),
+  refuse: (action, reason) => refuse(refusedSentence(REFUSED[action], reason)),
   putBack: kind => say(`Put ${kind} back.`),
 });
 
@@ -370,6 +407,7 @@ const queue = new QueuePanel($('queue'), {
   names: () => RULES.acts.keys(),
   name: nameOf,
   part: () => (board.selected && 'part' in board.selected ? board.selected.part : null),
+  targets: act => actTargets(run.world, act),
   refusal: (act, rows, part) => offerRefusal(run.world, act, rows, part),
   issue: offer => submit({ type: 'act', act: offer.act, args: offer.args }),
   stamp: () => `${run.world.t}/${run.inputs.length}`,
@@ -381,6 +419,7 @@ const backlog = new BacklogPanel($('backlog'), {
   shipped: () => builtRequests(run.world),
   questions: () => questionReadings(run.world),
   statuses: () => statusReadings(run.world, BACKLOG_KEPT.finished),
+  wires: () => run.world.wires.values(),
   waiting: () => waitingReadings(run.world),
   offers: rows => offerReadings(run.world, rows, null),
   refusal: (act, rows) => offerRefusal(run.world, act, rows, null),
@@ -596,7 +635,14 @@ speedButtons.forEach((b, i) => b.addEventListener('click', () => setSpeed(SPEEDS
 document.addEventListener('keydown', e => {
   const target = e.target;
   if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return;
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // A key the board or a panel already acted on is done.
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  // The zoom keys work from anywhere but a field, as long as the board takes input.
+  if ((e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && !canvas.inert) {
+    e.preventDefault();
+    board.zoom(e.key === '-' || e.key === '_' ? -1 : 1);
+    return;
+  }
   if (e.key === 'Escape' && board.carrying !== null) {
     e.preventDefault();
     board.putBack();

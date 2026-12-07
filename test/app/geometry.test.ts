@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, PART, bodyGap, covering, partAt, reveal, snap, type Inset } from '../../src/app/geometry';
+import { CELL, PART, bodyGap, covering, inward, nameRoom, nameSpots, partAt, PORT_NAME, reveal, snap, type Inset } from '../../src/app/geometry';
+import { passPorts } from '../../src/engine/part';
 import { onGrid } from '../../src/app/setting';
 
 const NO_COVER: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -89,5 +90,35 @@ describe('a place another tile covers', () => {
     expect(covering(two, { x: CELL, y: 0 }, 1)).toBeNull();
     expect(covering(two, { x: 400 - CELL, y: 0 }, 1)).toBe(2);
     expect(covering([], { x: 0, y: 0 })).toBeNull();
+  });
+});
+
+describe('a part placed at the edge of what the canvas shows', () => {
+  const ports = passPorts('change', 4, true);
+  const room = nameRoom(ports);
+  const view = { x: -100, y: -50, k: 1 };
+  /** The left and right ends of every port name of a body at `at`, plates and all. */
+  const ends = (at: { x: number; y: number }) =>
+    nameSpots(at, ports).map(n => {
+      const width = PORT_NAME.char * n.name.length + PORT_NAME.pad;
+      return n.dir === 'in' ? [n.x - width, n.x] : [n.x, n.x + width];
+    });
+
+  test('lands far enough in, by whole cells, that every port name is on the canvas', () => {
+    for (const at of [{ x: -100, y: 0 }, { x: 800 - 100 - PART.w, y: 0 }]) {
+      const landed = inward(at, room, view, 800, 600, NO_COVER);
+      expect(Math.abs(landed.x - at.x) % CELL).toBe(0);
+      expect(landed.x).not.toBe(at.x);
+      for (const [left, right] of ends(landed)) {
+        expect(left!).toBeGreaterThanOrEqual(view.x);
+        expect(right!).toBeLessThanOrEqual(view.x + 800);
+      }
+    }
+  });
+
+  test('keeps clear of a panel over the canvas, and stays where it is when its names already show', () => {
+    const landed = inward({ x: -100, y: 0 }, room, view, 800, 600, { ...NO_COVER, left: 120 });
+    for (const [left] of ends(landed)) expect(left!).toBeGreaterThanOrEqual(view.x + 120);
+    expect(inward({ x: 200, y: 100 }, room, view, 800, 600, NO_COVER)).toEqual({ x: 200, y: 100 });
   });
 });

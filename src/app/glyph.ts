@@ -5,7 +5,7 @@
  * The pieces of a plan share a bar above their line (see `plans.ts`).
  */
 import type { ItemType } from '../engine/item';
-import type { Theme } from './body';
+import { plateText, type Theme } from './body';
 import { TEXT } from './geometry';
 import { ITEM, type Label } from './items';
 import { barWords, type PlanBar } from './plans';
@@ -88,7 +88,7 @@ export function drawPlanBar(ctx: CanvasRenderingContext2D, bar: PlanBar, lit: bo
   ctx.fillText(words, bar.x0, bar.y - 3);
 }
 
-/** The count beside a line, with the bar that closes a full queue. Amber waits, red gave up. */
+/** The count beside a line, with the bar that closes a full queue. Amber waits, red gave up. A lifted count is written on a plate, as a port's name is. */
 export function drawLabel(ctx: CanvasRenderingContext2D, label: Label, theme: Theme, k: number): void {
   const tone = label.tone === 'waiting' ? theme.amber : label.tone === 'failed' ? theme.red : theme.muted;
   if (label.bar) {
@@ -100,6 +100,10 @@ export function drawLabel(ctx: CanvasRenderingContext2D, label: Label, theme: Th
     ctx.stroke();
   }
   ctx.font = `${TEXT.world}px ${theme.mono}`;
+  if (label.lifted) {
+    plateText(ctx, label.text, label.x, label.y, label.align, tone, theme);
+    return;
+  }
   ctx.textAlign = label.align;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = tone;

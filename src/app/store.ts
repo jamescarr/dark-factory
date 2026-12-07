@@ -1,4 +1,8 @@
-/** The run and the clock setting in localStorage, one run per seed, and one per seed for each named layout. A blocked or full store is not an error: nothing is kept. */
+/**
+ * The run in localStorage, one run per seed, and one per seed for each named layout, and the clock setting in this tab's
+ * sessionStorage, so a new tab opens at normal speed whatever another tab last used. A blocked or full store is not an
+ * error: nothing is kept.
+ */
 import { parseSave, type Save } from '../engine/run';
 import { SPEEDS, type Speed } from './ticker';
 
@@ -41,7 +45,7 @@ export function clearRun(seed: number, layout: string | null): void {
 export function loadClock(): ClockSetting {
   const setting: ClockSetting = { speed: 1, paused: false };
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(CLOCK_KEY) ?? 'null');
+    const value: unknown = JSON.parse(sessionStorage.getItem(CLOCK_KEY) ?? 'null');
     if (typeof value !== 'object' || value === null) return setting;
     const { speed, paused } = value as Record<string, unknown>;
     const known = SPEEDS.find(s => s === speed);
@@ -54,7 +58,7 @@ export function loadClock(): ClockSetting {
 
 export function saveClock(setting: ClockSetting): void {
   try {
-    localStorage.setItem(CLOCK_KEY, JSON.stringify(setting));
+    sessionStorage.setItem(CLOCK_KEY, JSON.stringify(setting));
   } catch {
     // Nothing to keep it in.
   }

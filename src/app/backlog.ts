@@ -6,6 +6,7 @@
  */
 import type { BacklogReading, BuiltRequest, OfferReading, QuestionReading, StatusReading, ToolsReading, WaitingReading } from '../engine/readings';
 import { sentence, text } from './format';
+import type { WireInfo } from './wiring';
 
 /** The acts that work on a request, in the order of their buttons. An act the run does not have is left out. */
 export const BACKLOG_VERBS: readonly string[] = ['write ticket', 'refine', 'drop request'];
@@ -136,4 +137,14 @@ export function narrowAsked(waiting: readonly WaitingReading[], id: number): Wai
 /** The offer of an act that names this very request. An act that could also run on nothing is offered on nothing when the request is taken; that is not an offer on the request. */
 export function offerOn(offers: readonly OfferReading[], act: string, id: number): OfferReading | null {
   return offers.find(o => o.act === act && o.args.item === id) ?? null;
+}
+
+/**
+ * Where requests go when a wire takes them before they reach the backlog: one sentence for each wire that carries
+ * requests, `Requests from feedback collector 5 go to refinement 6.`, in the order the wires were drawn.
+ */
+export function describeRoutes(wires: Iterable<Pick<WireInfo, 'from' | 'to' | 'carries'>>, name: Namer): string[] {
+  const out: string[] = [];
+  for (const wire of wires) if (wire.carries === 'request') out.push(`Requests from ${name(wire.from)} go to ${name(wire.to)}.`);
+  return out;
 }

@@ -58,7 +58,7 @@ describe('the words of the queue', () => {
     expect(describeHand([{ id: 1, act: 'prompt', left: 12 }])).toEqual({ now: 'Prompt, 12 min left', next: 'Nothing' });
     const queued = ['merge', 'read result', 'write ticket', 'deploy', 'respond'].map((act, i) => ({ id: i + 2, act, left: null }));
     expect(describeHand([{ id: 1, act: 'prompt', left: 1 }, ...queued])).toEqual({ now: 'Prompt, 1 min left', next: 'Merge, Read result, Write ticket, +2' });
-    // Issued since the last minute: queued, not yet in hand.
-    expect(describeHand(queued.slice(0, 1))).toEqual({ now: 'Nothing', next: 'Merge' });
+    // Issued since the last minute: not started yet, and named in hand all the same.
+    expect(describeHand(queued.slice(0, 2))).toEqual({ now: 'Merge, not started', next: 'Read result' });
   });
 });
