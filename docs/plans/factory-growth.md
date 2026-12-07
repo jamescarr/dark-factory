@@ -72,7 +72,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a Market tab: the segments `analytics` has found, awareness with its direction, a marketing budget control, and a Launch verb that says how much is new since the last launch. Model events and competitor moves arrive on the news line; a worker on a retired model version reads held, with the reason.
   *Done when:* a player raises the marketing budget, launches, and sees awareness rise and fall back.
   *Proof:* PR body shows the tab before a launch, at its peak and thirty days after.
-- [ ] **UI3 — Icons for the growth parts** (after: 5, 8, 10, 11, 12, 16, 18, 19, 20, 21, 24, 28, 33, 34, 36)
+- [x] **UI3 — Icons for the growth parts** (after: 5, 8, 10, 11, 12, 16, 18, 19, 20, 21, 24, 28, 33, 34, 36)
   *Change:* one icon file for every row still on a role icon, following the Picture column of `docs/design/parts-catalog.md`.
   *Done when:* every row on the shelf has its own icon and the gallery shows no two alike at 16 px.
   *Proof:* `bun run icons` → `parts on a role icon: none` and `bad paths: 0`; PR body has the gallery.

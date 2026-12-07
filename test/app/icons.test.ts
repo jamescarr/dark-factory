@@ -71,11 +71,10 @@ describe('the registry', () => {
     expect(pips).toEqual([1, 2, 3]);
   });
 
-  // A growth part names its icon when its row is made and is drawn on a role icon until the icons bullet of its plan draws it.
-  test('every part row names its icon after its kind, and no two rows that have one draw alike', () => {
+  test('every part row names its icon after its kind, has an icon of its own, and no two rows draw alike', () => {
     for (const row of PARTS) expect([row.kind, row.icon]).toEqual([row.kind, row.kind.replace(/ /g, '-')]);
-    const drawn = PARTS.filter(row => !onRoleIcon(row));
-    expect(new Set(drawn.map(row => iconFor(row).d)).size).toBe(drawn.length);
+    expect(PARTS.filter(onRoleIcon).map(row => row.kind)).toEqual([]);
+    expect(new Set(PARTS.map(row => iconFor(row).d)).size).toBe(PARTS.length);
   });
 
   test('the five roles have five different icons', () => {
