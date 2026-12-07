@@ -10,7 +10,7 @@ export const metrics = partRow({
     { name: 'lead time', dir: 'out', carries: 'signal' },
     { name: 'changes waiting', dir: 'out', carries: 'signal' },
   ],
-  rent: 40,
+  rent: 100,
   reports: ['delivery'],
   lag: 60,
   noise: 0.05,

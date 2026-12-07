@@ -21,7 +21,7 @@ export const staging = partRow({
   time: 30,
   cost: 8,
   account: 'cloud',
-  rent: 80,
+  rent: 200,
   lens: 'staging',
   catchRates: { correctness: 0.3, fit: 0, operability: 0.7, maintainability: 0 },
   falsePositiveRate: 0.01,

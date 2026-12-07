@@ -151,6 +151,16 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     for (const line of lines) expect(line).toMatch(/: out of cash on day \d+, first month in profit: none,/);
   }, 60000);
 
+  test('overbuilt, which rents the whole shelf on day 0 and ships nothing, runs out of cash at least 60 days before never-ships, every seed', () => {
+    const never = seedLines('never-ships', 720, 1, 5).map(dayOfEnd);
+    const over = seedLines('overbuilt', 720, 1, 5);
+    expect(over).toHaveLength(5);
+    over.forEach((line, i) => {
+      expect(line).toMatch(/: out of cash on day \d+, first month in profit: none,/);
+      expect(never[i]! - dayOfEnd(line)).toBeGreaterThanOrEqual(60);
+    });
+  }, 120000);
+
   test('ships-misfit ships what nobody needs, gets no subscribers, and runs out of cash on a later day, every seed', () => {
     const never = seedLines('never-ships', 720, 1, 5).map(dayOfEnd);
     const misfit = seedLines('ships-misfit', 720, 1, 5);
@@ -176,13 +186,25 @@ describe('the bots prove the arc on seeds 1 to 5', () => {
     }
   }, 300000);
 
-  test('ships-fit adds the parts that pay once ten changes have merged: monitoring through a threshold to hold deploy, a fuel stop on the worker, and holdout scenarios before merge', () => {
+  test('ships-fit buys each part after its first three only once the month\'s revenue covers the rent of the board with it on, and so adds monitoring through a threshold to hold deploy, a fuel stop on the worker, and holdout scenarios before merge', () => {
     const run = new Run(RULES, 1);
     const policy = bot('ships-fit').start();
+    let bought = 0;
     while (run.world.t < 360 * DAY && run.world.ended === null) {
-      for (const command of policy(run.world)) run.submit(command);
+      const commands = policy(run.world);
+      const placed = commands.flatMap(command => (command.type === 'place' ? [command.kind] : []));
+      if (placed.length > 0 && run.world.parts.size > 0) {
+        bought += 1;
+        let subscribers = 0;
+        for (const count of run.world.production.subscribers.values()) subscribers += count;
+        const board = [...run.world.parts.values()].map(part => part.kind);
+        const rent = [...board, ...placed].reduce((sum, kind) => sum + RULES.parts.get(kind)!.rent, 0);
+        expect(subscribers * run.world.price).toBeGreaterThanOrEqual(rent);
+      }
+      for (const command of commands) run.submit(command);
       run.step();
     }
+    expect(bought).toBeGreaterThanOrEqual(5);
     const { world } = run;
     const kinds = new Map([...world.parts.values()].map(part => [part.kind, part.id]));
     const wired = (from: string, fromPort: string, to: string, toPort: string) =>

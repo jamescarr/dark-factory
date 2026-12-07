@@ -1,8 +1,8 @@
 /**
  * What `ships-fit`, `loop-first` and `top-first` share: a worker, a deploy and production first;
- * the loop once it pays, or at once; the upgrade, the support desk, the pull parts and the doc
- * gardener as the run earns them; tickets by hand until the loop takes them. The bots differ only
- * in their opening.
+ * then the loop, the upgrade, the support desk, the pull parts and the doc gardener, in the order
+ * of its tuning, each once the month's revenue covers the rent of the board with it on, or the loop
+ * at once; tickets by hand until the loop takes them. The bots differ only in their opening.
  */
 import type { Policy } from '../bot';
 import { dayOf } from '../clock';
@@ -31,19 +31,10 @@ const TUNING = {
   /** The reserve tank is topped up by `reserve` dollars whenever it falls below `reserveFloor`. */
   reserveFloor: 200,
   reserve: 500,
-  /** After the six needs are answered, tickets go on in turn until the company has merged `more` changes and `tickets` are written in all. */
-  more: 10,
+  /** Once the loop is wired, tickets go on in turn until `tickets` are written in all; the pull parts wait for them, so the backlog they feed starts after the product's own needs are in work. */
   tickets: 24,
-  /** It wires the loop once `loopReleases` releases are live and `loopIncidents` incidents have opened, and the month's revenue covers the loop's rent. */
-  loopReleases: 1,
-  loopIncidents: 1,
-  /** It adds the upgrade once `upgradeMerges` changes have merged. */
-  upgradeMerges: 10,
-  /** It pulls work from users once the company has `pullSubscribers` subscribers and has merged `pullMerges` changes, and the error budget is on the shelf. */
-  pullSubscribers: 1,
-  pullMerges: 10,
-  /** It places the doc gardener once `gardenMerges` changes have merged. */
-  gardenMerges: 50,
+  /** What it buys after its first parts, in this order, each once the month's revenue covers the rent of the board with it on and its parts are on the shelf. */
+  order: ['loop', 'upgrade', 'desk', 'pull', 'garden'] as const,
   /** The root tank is topped up by `root` dollars whenever it falls below `rootFloor`, or below `gauged` times what a fuel stop on the board stops at. */
   rootFloor: 500,
   root: 1000,
@@ -68,7 +59,7 @@ const TUNING = {
 /** The parts the loop adds to the board, in the order it places them. */
 const LOOP = ['unit tests', 'review', 'merge', 'monitoring', 'responder'] as const;
 
-/** The parts that pay once the company has merged `upgradeMerges` changes, in the order it places them. */
+/** The parts that hold deploy during an incident, the worker before its tank is dry, and a change that gamed its checks, in the order it places them. */
 const UPGRADE = ['threshold', 'fuel stop', 'holdout scenarios'] as const;
 
 /** The parts that turn what users ask for into work the worker takes itself, in the order it places them. */
@@ -83,38 +74,12 @@ function subscribers(world: World): number {
   return users;
 }
 
-/** Dollars a month the parts on the board and the loop would rent. */
-function rentWithLoop(world: World): number {
+/** Dollars a month the parts on the board and `kinds` would rent. */
+function rentWith(world: World, kinds: readonly string[]): number {
   let rent = 0;
   for (const part of world.parts.values()) rent += world.rules.parts.get(part.kind)!.rent;
-  for (const kind of LOOP) rent += world.rules.parts.get(kind)!.rent;
+  for (const kind of kinds) rent += world.rules.parts.get(kind)!.rent;
   return rent;
-}
-
-/** What it counts of the run, read off the log: releases gone live and changes merged. */
-interface Counts {
-  releases: number;
-  merges: number;
-}
-
-/** Counts releases and merges from the log, reading each event once: the events from `cursor` on are folded in on each call. */
-function counter(): (world: World) => Counts {
-  const counts: Counts = { releases: 0, merges: 0 };
-  let cursor = 0;
-  return world => {
-    const events = world.log.events;
-    for (; cursor < events.length; cursor++) {
-      const { kind, data } = events[cursor]!;
-      switch (kind) {
-        case 'deploy':
-          if (data.op === 'live') counts.releases += 1;
-          break;
-        case 'item':
-          if (data.op === 'merged') counts.merges += 1;
-      }
-    }
-    return counts;
-  };
 }
 
 /** The id of the first placed part whose row has the property. */
@@ -137,7 +102,7 @@ function gaugedAt(world: World): number {
 }
 
 /**
- * What the loop adds once `upgradeMerges` changes have merged: `monitoring`'s alert
+ * What the loop adds as the run earns it: `monitoring`'s alert
  * goes through a `threshold` to hold `deploy` while an incident is open, a `fuel stop` holds the
  * worker before the root tank is dry, and `holdout scenarios` stand between `review` and `merge`, so
  * a check a run removed is still caught.
@@ -229,42 +194,48 @@ function garden(world: World): Command[] {
   ];
 }
 
+/** The support desk, which answers users and files the real bugs, beside refinement. */
+const desk = (): Command[] => [{ type: 'place', kind: 'support desk', x: 720, y: 480 }];
+
+/** A stage of what it buys after its first parts: the parts it places, and the commands that place and wire them. */
+interface Stage {
+  readonly parts: readonly string[];
+  readonly commands: (world: World) => Command[];
+}
+
+const STAGES: Record<(typeof TUNING.order)[number], Stage> = {
+  loop: { parts: LOOP, commands: build },
+  upgrade: { parts: UPGRADE, commands: upgrade },
+  desk: { parts: ['support desk'], commands: desk },
+  pull: { parts: PULL, commands: pull },
+  garden: { parts: ['doc gardener'], commands: garden },
+};
+
 /** A fresh policy that opens as `opening` says and then plays as `ships-fit` does. */
 export function ships(opening: Opening): Policy {
   const needs = [...TUNING.byHand, ...TUNING.wired];
   let written = 0;
+  let bought = 0;
   let wired = false;
-  let upgraded = false;
-  let desk = false;
   let pulled = false;
-  let gardened = false;
   let launched = -Infinity;
   let planned = -1;
   let owed = 0;
   let counted = 0;
-  const count = counter();
   return world => {
     if (bare(world)) return firstParts(opening.worker);
-    const { releases, merges } = count(world);
-    if (wired && !upgraded && merges >= TUNING.upgradeMerges) {
-      upgraded = true;
-      return upgrade(world);
-    }
-    if (wired && !desk && unlocked(world, 'support desk')) {
-      desk = true;
-      return [{ type: 'place', kind: 'support desk', x: 720, y: 480 }];
-    }
-    if (upgraded && desk && !pulled && written >= TUNING.tickets && subscribers(world) >= TUNING.pullSubscribers && merges >= TUNING.pullMerges && unlocked(world, 'error budget')) {
-      pulled = true;
-      return pull(world);
-    }
-    if (pulled && !gardened && merges >= TUNING.gardenMerges) {
-      gardened = true;
-      return garden(world);
-    }
-    if (!wired && (opening.loopFirst || (releases >= TUNING.loopReleases && world.production.opened >= TUNING.loopIncidents && subscribers(world) * world.price >= rentWithLoop(world)))) {
-      wired = true;
-      return build(world);
+    const stageName = TUNING.order[bought];
+    if (stageName !== undefined) {
+      const stage = STAGES[stageName];
+      const now = stageName === 'loop' && opening.loopFirst;
+      const held = stageName === 'pull' && written < TUNING.tickets;
+      const pays = stage.parts.every(kind => unlocked(world, kind)) && subscribers(world) * world.price >= rentWith(world, stage.parts);
+      if (now || (!held && pays)) {
+        bought += 1;
+        if (stageName === 'loop') wired = true;
+        if (stageName === 'pull') pulled = true;
+        return stage.commands(world);
+      }
     }
     const out: Command[] = [];
     if (wired) {
@@ -280,7 +251,7 @@ export function ships(opening: Opening): Policy {
       const next =
         written < needs.length && (wired || written < TUNING.byHand.length)
           ? needs[written]!
-          : wired && (merges < TUNING.more || written < TUNING.tickets)
+          : wired && written < TUNING.tickets
             ? TUNING.wired[written % TUNING.wired.length]!
             : null;
       const how: Handwork = { ticket: next === null ? null : { need: next }, respond: !wired, ship: true, dispatch: wired };

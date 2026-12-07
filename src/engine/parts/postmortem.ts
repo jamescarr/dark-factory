@@ -6,6 +6,6 @@ export const postmortem = partRow({
   role: 'controller',
   icon: 'postmortem',
   says: 'Turns every closed incident into a permanent check.',
-  rent: 40,
+  rent: 100,
   learns: true,
 });

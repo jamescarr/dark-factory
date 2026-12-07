@@ -20,7 +20,7 @@ export const digitalTwin = partRow({
   ],
   capacity: 1,
   time: 45,
-  rent: 400,
+  rent: 800,
   lens: 'twin',
   catchRates: { correctness: 0.4, fit: 0, operability: 0.72, maintainability: 0 },
   falsePositiveRate: 0.02,
