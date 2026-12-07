@@ -79,6 +79,7 @@ bun run play [--layout <name>] [--bot <name>] --days <n> --seeds <a>-<b>
 
 The summary is `key: value` lines. It ends with `score:`, `digest:` and `replay:`.
 
+* `opening`: the first six parts placed, the layout's included, each with the day it was placed, as `worker cheap day 0, deploy day 0`; `none` before any.
 * `day`, `month`, `ended`: how far the run got; `ended: out of cash` means the balance went below zero. There is no win state.
 * `acts`, `acts by name`, `hours left`, `dark days in a row`: what the player's hands did. A day is dark when no act was issued or worked and at least one release went live.
 * `deploys`, `deploys failed`, `changes per deploy`, `change lead time`, `deploy frequency`, `change failure rate`, `time to restore`: delivery, computed from the event log.
