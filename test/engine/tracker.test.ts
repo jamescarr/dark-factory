@@ -53,7 +53,7 @@ describe('the rows', () => {
 
   test('only the tracker connector connects, and it is a controller with rent, a tools output and an access setting', () => {
     expect([...RULES.parts.values()].filter(r => r.connects).map(r => r.kind)).toEqual(['tracker connector']);
-    expect(connector).toMatchObject({ role: 'controller', unlock: 'ten merges' });
+    expect(connector).toMatchObject({ role: 'controller', unlock: '' });
     expect(connector.rent).toBeGreaterThan(0);
     expect(connector.ports).toEqual([{ name: 'tools', dir: 'out', carries: 'signal' }]);
     expect(connector.settings.map(s => [s.name, s.options])).toEqual([['access', ['read', 'comment', 'write']]]);

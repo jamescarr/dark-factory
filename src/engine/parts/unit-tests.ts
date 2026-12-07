@@ -7,7 +7,6 @@ export const unitTests = partRow({
   role: 'gate',
   icon: 'unit-tests',
   says: 'Checks a change for logic faults, quickly and cheaply.',
-  unlock: 'first deploy',
   ports: passPorts('change', 4, true),
   capacity: 1,
   time: 5,

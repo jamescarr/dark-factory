@@ -11,7 +11,6 @@ export const mergeQueue = partRow({
   role: 'gate',
   icon: 'merge-queue',
   says: 'Tests changes in order and catches conflicts.',
-  unlock: 'first conflict',
   ports: passPorts('change', 8, true),
   capacity: 1,
   time: 4,

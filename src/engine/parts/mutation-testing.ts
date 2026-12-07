@@ -6,7 +6,6 @@ export const mutationTesting = partRow({
   role: 'sensor',
   icon: 'mutation-testing',
   says: 'Reports what the gates really catch.',
-  unlock: 'hundred subscribers',
   rent: 60,
   reports: ['suite'],
   lag: 1440,

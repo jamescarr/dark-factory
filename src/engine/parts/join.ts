@@ -12,7 +12,6 @@ export const join = partRow({
   role: 'controller',
   icon: 'join',
   says: "Holds a plan's pieces until all of them arrive.",
-  unlock: 'fifty merges',
   ports: [{ name: 'in', dir: 'in', carries: 'change', queue: 8 }, { name: 'done', dir: 'out', carries: 'change' }, HOLD],
   joins: true,
 });

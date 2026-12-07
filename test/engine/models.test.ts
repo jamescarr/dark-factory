@@ -16,6 +16,8 @@ import { makeRules } from '../../src/engine/rules';
 import { restore, Run } from '../../src/engine/run';
 import { SYSTEMS } from '../../src/engine/systems';
 import { deckOf } from '../../src/engine/systems/deck';
+import { milestonesOf } from '../../src/engine/systems/milestones';
+import { MILESTONES } from '../../src/engine/milestones';
 import { marketOf } from '../../src/engine/systems/models';
 import { fresh, measure, modelsOf, swapTarget, tableFor, VERSION, watched } from '../../src/engine/versions';
 import { refusal } from '../../src/engine/input';
@@ -29,11 +31,11 @@ const place = (kind: string, x = 0): Command => ({ type: 'place', kind, x, y: 0 
 
 const row = (kind: string, market: MarketRow): OutsideRow => ({ kind, perDay: 1, market });
 
-/** The catalog with the deck and the market made for these rows only. */
+/** The catalog with the deck and the market made for these rows only, and a milestone at the first model event. */
 function rulesOf(...rows: OutsideRow[]) {
   return makeRules({
     parts: PARTS,
-    systems: SYSTEMS.map(s => (s.name === 'deck' ? deckOf(rows) : s.name === 'models' ? marketOf(rows) : s.name === 'outside' ? s : s)),
+    systems: SYSTEMS.map(s => (s.name === 'deck' ? deckOf(rows) : s.name === 'models' ? marketOf(rows) : s.name === 'milestones' ? milestonesOf([...MILESTONES, { name: 'a model event', count: 'model events', level: 1 }]) : s)),
     acts: ACTS,
   });
 }
@@ -89,7 +91,7 @@ describe('a new model', () => {
   test('opens no incident, is a model event and is announced', () => {
     expect(events(run, 'incident')).toHaveLength(0);
     expect(events(run, 'outside')).toHaveLength(0);
-    expect(events(run, 'milestone').map(e => e.data.name)).toContain('first model event');
+    expect(events(run, 'milestone').map(e => e.data.name)).toContain('a model event');
     expect(String(read(run)['model events'])).toStartWith('1 (day ');
     expect(read(run)['outside events']).toBe('0');
   });
@@ -165,7 +167,7 @@ describe('a silent update', () => {
     const was = measure(stationOf(run, tier).row.model!, fresh(stationOf(run, tier).row.model!));
     const now = watched(run.world).find(w => w.model.tier === tier)!;
     expect(measure(now.model, now.inForce)).not.toBe(was);
-    expect(events(run, 'milestone').map(e => e.data.name)).not.toContain('first model event');
+    expect(events(run, 'milestone').map(e => e.data.name)).not.toContain('a model event');
     expect(events(run, 'incident')).toHaveLength(0);
     expect(String(read(run)['model events'])).toStartWith('1 (day ');
   });

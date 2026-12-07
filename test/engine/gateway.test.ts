@@ -170,10 +170,10 @@ describe('the gateway', () => {
     expect(halted(run.world, run.world.stations.get(1)!)).toBe(true);
   });
 
-  test('the row: a controller on the shelf after the first provider outage, with a rent and no ports', () => {
+  test('the row: a controller on the shelf from the start, with a rent and no ports', () => {
     const row = RULES.parts.get('gateway')!;
     expect(row.role).toBe('controller');
-    expect(row.unlock).toBe('first provider outage');
+    expect(row.unlock).toBe('');
     expect(row.rent).toBeGreaterThan(0);
     expect(row.ports).toEqual([]);
     expect(GATEWAY.premium).toBeGreaterThan(1);

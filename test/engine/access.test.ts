@@ -46,12 +46,12 @@ describe('the rows', () => {
     expect(ok({ kind: 'x', role: 'controller', contains: true, ports: [{ name: 'out', dir: 'out', carries: 'signal' }] })).toThrow('no ports');
   });
 
-  test('the responder takes none, read or write, starting at none; the sandbox has a rent and unlocks with a hundred subscribers', () => {
+  test('the responder takes none, read or write, starting at none; the sandbox has a rent and is on the shelf from the start', () => {
     const responderRow = RULES.parts.get('responder')!;
     const access = responderRow.settings.find(s => s.name === 'production access')!;
     expect([access.options, access.value]).toEqual([['none', 'read', 'write'], 0]);
     const sandbox = RULES.parts.get('sandbox')!;
-    expect([sandbox.role, sandbox.contains, sandbox.unlock]).toEqual(['controller', true, 'hundred subscribers']);
+    expect([sandbox.role, sandbox.contains, sandbox.unlock]).toEqual(['controller', true, '']);
     expect(sandbox.rent).toBeGreaterThan(0);
   });
 });

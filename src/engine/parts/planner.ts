@@ -15,7 +15,6 @@ export const planner = partRow({
   role: 'worker',
   icon: 'planner',
   says: 'Splits a big ticket into small ones.',
-  unlock: 'fifty merges',
   ports: [
     { name: 'tickets', dir: 'in', carries: 'ticket', queue: 4 },
     { name: 'done', dir: 'out', carries: 'ticket' },

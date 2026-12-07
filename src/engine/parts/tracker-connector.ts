@@ -12,7 +12,6 @@ export const trackerConnector = partRow({
   role: 'controller',
   icon: 'tracker-connector',
   says: 'Lets a wired worker take, ask about and update backlog items.',
-  unlock: 'ten merges',
   ports: [{ name: TOOLS.name, dir: 'out', carries: 'signal' }],
   rent: 30,
   settings: [BACKLOG_ACCESS],

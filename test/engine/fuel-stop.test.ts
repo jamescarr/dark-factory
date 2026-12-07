@@ -49,7 +49,7 @@ describe('the fuel stop row', () => {
   test('is on the shelf with a floor of 0.02 to 0.5 of the tank', () => {
     const row = RULES.parts.get('fuel stop')!;
     expect(row.role).toBe('controller');
-    expect(row.unlock).toBe('ten merges');
+    expect(row.unlock).toBe('');
     expect(row.settings.map(s => [s.name, s.min, s.max])).toEqual([['floor', 0.02, 0.5]]);
   });
 });

@@ -11,7 +11,6 @@ export const modelRouter = partRow({
   role: 'controller',
   icon: 'model-router',
   says: 'Guesses how hard a ticket is and picks the tier.',
-  unlock: 'hundred subscribers',
   ports: [
     { name: 'in', dir: 'in', carries: 'ticket', queue: 4 },
     { name: 'easy', dir: 'out', carries: 'ticket' },

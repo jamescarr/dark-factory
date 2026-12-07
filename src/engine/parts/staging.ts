@@ -11,7 +11,6 @@ export const staging = partRow({
   role: 'gate',
   icon: 'staging',
   says: 'Runs a release in a copy of production before it goes live.',
-  unlock: 'first incident',
   ports: [
     { name: 'in', dir: 'in', carries: 'release', queue: 4 },
     { name: 'done', dir: 'out', carries: 'release' },

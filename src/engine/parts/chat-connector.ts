@@ -13,7 +13,6 @@ export const chatConnector = partRow({
   role: 'controller',
   icon: 'chat-connector',
   says: 'Lets a wired worker ask a requester, and work on while it waits.',
-  unlock: 'first subscriber',
   ports: [{ name: TOOLS.name, dir: 'out', carries: 'signal' }],
   rent: 20,
   chats: true,

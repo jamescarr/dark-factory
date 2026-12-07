@@ -12,7 +12,6 @@ export const responder = partRow({
   role: 'controller',
   icon: 'responder',
   says: 'Works the stages of an incident when an alert reaches it.',
-  unlock: 'first incident',
   ports: [{ name: 'alert', dir: 'in', carries: 'signal', queue: 1 }],
   capacity: 1,
   cost: 20,

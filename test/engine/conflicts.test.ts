@@ -91,7 +91,7 @@ describe('eight workers on one module', () => {
     for (const run of clashed(wide)) expect(run.data.correctness as number).toBeLessThanOrEqual(CONFLICT.correctness);
   });
 
-  test('a conflict a gate catches bounces the change to rework, and the first one opens the merge queue', () => {
+  test('a conflict a gate catches bounces the change to rework, and a loop of one worker catches none', () => {
     const wide = started(layout('wide-loop').inputs, 60);
     const caught = wide.world.log.events.filter(e => e.kind === 'item' && e.data.op === 'caught' && e.data.conflict === true);
     expect(caught.length).toBe(read(wide).conflicts as number);
@@ -99,8 +99,7 @@ describe('eight workers on one module', () => {
       const change = wide.world.items.get(event.data.id as number) as Change;
       expect(change.attempt).toBeGreaterThanOrEqual(event.data.attempt as number);
     }
-    expect(wide.world.unlocks.reached).toContain('first conflict');
-    expect(started(layout('loop').inputs, 60).world.unlocks.reached).not.toContain('first conflict');
+    expect(read(started(layout('loop').inputs, 60)).conflicts).toBe(0);
   });
 });
 
@@ -123,7 +122,7 @@ describe('the merge queue', () => {
   test('is a gate that sees conflicts, and only a gate with a lens may', () => {
     const row = RULES.parts.get('merge queue')!;
     expect([row.role, row.lens, row.seesConflicts]).toEqual(['gate', 'queue', true]);
-    expect(row.unlock).toBe('first conflict');
+    expect(row.unlock).toBe('');
     expect(() => checkRow(partRow({ kind: 'k', role: 'gate', seesConflicts: true }))).toThrow(/gate with a lens/);
     expect(() => checkRow(partRow({ kind: 'k', role: 'worker', seesConflicts: true, lens: 'k' }))).toThrow(/gate with a lens/);
   });

@@ -12,7 +12,6 @@ export const advisor = partRow({
   role: 'controller',
   icon: 'advisor',
   says: "A stronger model lifts a weaker worker's runs.",
-  unlock: 'hundred subscribers',
   ports: [{ name: 'advice', dir: 'out', carries: 'signal' }],
   rent: 100,
   settings: [TIER],

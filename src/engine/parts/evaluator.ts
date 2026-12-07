@@ -8,7 +8,6 @@ export const evaluator = partRow({
   role: 'gate',
   icon: 'evaluator',
   says: 'Fails a change, fixes it itself and looks again.',
-  unlock: 'ten merges',
   ports: passPorts('change', 4, true),
   capacity: 1,
   time: 20,

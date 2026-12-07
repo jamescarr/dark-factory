@@ -11,7 +11,6 @@ export const integrationSuite = partRow({
   role: 'gate',
   icon: 'integration-suite',
   says: 'Checks how a change behaves with the rest, slowly and at a cost.',
-  unlock: 'first incident',
   ports: passPorts('change', 4, true),
   capacity: 2,
   time: 20,
