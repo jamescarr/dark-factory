@@ -86,7 +86,7 @@ export interface NewsNote {
 /**
  * One announcement, or null for news that is not announced as a line: a release going live is shown
  * in the list of deploys, and an incident a defect or a crashed deploy opened is not known to anyone
- * until it is found.
+ * until it is found. A model version or a competitor is told on the news line, not here.
  */
 export function describeNews(news: NewsReading, nameOf: (part: number) => string): NewsNote | null {
   const when = `Day ${text(news.day)} ${clockTime(news.minute)}`;
@@ -106,6 +106,8 @@ export function describeNews(news: NewsReading, nameOf: (part: number) => string
       return { when, text: `${sentence(news.item)} ${text(news.thing)} was taken off the board by ${nameOf(news.part)}.` };
     case 'opened':
     case 'live':
+    case 'model':
+    case 'competitor':
       return null;
   }
 }

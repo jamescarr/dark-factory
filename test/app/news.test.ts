@@ -8,7 +8,7 @@ import { LAYOUTS } from '../../src/engine/layouts';
 import { newsReadings, readings, type NewsReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 
-const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'landed', incident: 3, event: 'provider outage', release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: 20, minute: 89, ...over });
+const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'landed', incident: 3, event: 'provider outage', tier: '', version: 0, stop: 0, release: 0, changes: 0, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: 20, minute: 89, ...over });
 
 describe('the words of the news line', () => {
   test('every outside event of the deck has its own plain line, and none asks the player for anything', () => {
@@ -17,7 +17,7 @@ describe('the words of the news line', () => {
   });
 
   test('a landing reads as its day, its time and its line, and an event with no line is told by its name', () => {
-    expect(describeOutside(news({ event: 'provider outage', incident: 2, day: 21, minute: 123 }))).toEqual({ day: 21, when: 'Day 21 02:03', text: 'A provider is down.', incident: 2 });
+    expect(describeOutside(news({ event: 'provider outage', incident: 2, day: 21, minute: 123 }))).toEqual({ key: 'incident 2', day: 21, when: 'Day 21 02:03', text: 'A provider is down.', incident: 2 });
     expect(describeOutside(news({ event: 'sea change' }))?.text).toBe('Sea change.');
   });
 
@@ -66,8 +66,9 @@ describe('the news on a live run', () => {
     expect(named.length).toBeGreaterThan(0);
     expect(line).toStartWith(`${named.length} (`);
     // The same events, in the same order, newest first, each on the day the line gives and with the words of its kind.
-    expect(kept.map(n => [n.day, n.text])).toEqual(named.map(e => [e.day, OUTSIDE_WORDS[e.kind]!]).reverse());
+    const opened = kept.filter(n => n.incident > 0);
+    expect(opened.map(n => [n.day, n.text])).toEqual(named.map(e => [e.day, OUTSIDE_WORDS[e.kind]!]).reverse());
     for (const e of named) expect(seenOn.get(e.day)).toContain(e.kind);
-    expect(new Set(kept.map(n => n.incident)).size).toBe(kept.length);
+    expect(new Set(opened.map(n => n.incident)).size).toBe(opened.length);
   });
 });

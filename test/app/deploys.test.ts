@@ -183,7 +183,7 @@ describe('a deploy that crashes', () => {
 });
 
 describe('the list of deploys', () => {
-  const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'live', incident: 0, event: '', release: 1, changes: 1, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: 3, minute: 605, ...over });
+  const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'live', incident: 0, event: '', tier: '', version: 0, stop: 0, release: 1, changes: 1, by: '', minutes: 0, milestone: '', parts: [], part: 0, item: '', thing: 0, day: 3, minute: 605, ...over });
 
   test('the newest release leads and only the last few are on screen', () => {
     let list: readonly Deploy[] = [];

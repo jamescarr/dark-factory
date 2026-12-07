@@ -1,6 +1,6 @@
 /**
- * The price control: one number field for what a subscription costs per month, on the grid the
- * engine's setting row gives. A typed price is an input to the run; the field always shows what
+ * A money control: one number field for what a subscription costs per month, or what marketing
+ * costs a month, on the grid the engine's setting row gives. A typed price is an input to the run; the field always shows what
  * the run holds, so a refused price puts the old one back.
  */
 import type { SettingRow } from '../engine/part';
@@ -22,6 +22,8 @@ export class PriceControl {
     private readonly host: PriceHost,
     /** Beside the field: what the run refused, in a sentence. */
     private readonly note: HTMLElement,
+    /** What the refusal is about, as the sentence names it. */
+    private readonly what = 'Price',
   ) {
     field.min = String(setting.min);
     field.max = String(setting.max);
@@ -29,7 +31,7 @@ export class PriceControl {
     field.addEventListener('change', () => {
       const typed = Number(field.value);
       const why = field.value.trim() !== '' && Number.isFinite(typed) ? this.host.set(onGrid(this.setting, typed)) : null;
-      writeNote(this.note, why === null ? null : refusedSentence('Price', why));
+      writeNote(this.note, why === null ? null : refusedSentence(this.what, why));
       this.write();
     });
   }

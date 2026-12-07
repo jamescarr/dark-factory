@@ -143,13 +143,13 @@ describe('the inspector wires a signal by keyboard', () => {
 
 describe('words', () => {
   test('a held part names every part holding it', () => {
-    const held: ControlReading = { heldBy: [8, 9], live: null, level: null, on: ['hold'] };
+    const held: ControlReading = { heldBy: [8, 9], live: null, level: null, on: ['hold'], stopped: null };
     expect(tileLine(held, name)).toBe('held by part 8, part 9');
     expect(inspectorLines(held, name)[0]).toStartWith('Held by part 8, part 9');
   });
 
   test('a part with nothing to say has no line', () => {
-    expect(tileLine({ heldBy: [], live: null, level: null, on: [] }, name)).toBeNull();
+    expect(tileLine({ heldBy: [], live: null, level: null, on: [], stopped: null }, name)).toBeNull();
     expect(tileLine(null, name)).toBeNull();
     expect(inspectorLines(null, name)).toEqual([]);
   });
