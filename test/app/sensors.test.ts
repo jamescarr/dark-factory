@@ -68,12 +68,13 @@ describe('the strip and the score panel read only what a sensor reports', () => 
   });
 
   test('margin and token spend per revenue dollar need both the market and the spend', () => {
-    expect(screen(runWith('analytics').run).scores).toEqual(['longest run of dark days']);
+    expect(screen(runWith('analytics').run).scores).toEqual(['longest run of dark days', 'scale tier reached']);
     expect(screen(runWith('analytics', 'cost meter').run).scores).toEqual([
       'longest run of dark days',
       'months of runway',
       'margin',
       'token spend per revenue dollar',
+      'scale tier reached',
     ]);
   });
 

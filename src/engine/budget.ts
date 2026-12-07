@@ -5,10 +5,13 @@
  * Tokens move between tanks and are drained by passes; none is made or lost. At any minute
  * root + reserve + every part's tank + every item's tank + spent = the start + everything funded.
  */
+import { saved, sessionFor } from './ceiling';
 import { contextFor } from './codebase';
+import { burdenFor } from './debt';
 import type { Station } from './factory';
+import { sizeOf } from './item';
 import { REASONS, type Reason } from './reasons';
-import { EFFORT, terms } from './roll';
+import { effortOf, terms } from './roll';
 import { holding } from './signal';
 import { FLOOR, isTank, TANK, TANKS, type ItemTank, type TankName } from './tank';
 import { emit, type World } from './world';
@@ -31,6 +34,15 @@ export function drawReserve(world: World, amount: number): boolean {
   const { tanks } = world;
   if (!(amount > 0) || tanks.reserve < amount) return false;
   tanks.reserve -= amount;
+  tanks.spent += amount;
+  return true;
+}
+
+/** Takes `amount` from the root for a part that answers support. Nothing is taken when the root holds less. */
+export function drawRoot(world: World, amount: number): boolean {
+  const { tanks } = world;
+  if (!(amount > 0) || tanks.root < amount) return false;
+  tanks.root -= amount;
   tanks.spent += amount;
   return true;
 }
@@ -84,13 +96,16 @@ function newItemTank(world: World, itemId: number): ItemTank {
  * When that fill would not cover the pass the item `wait`s, and nothing is taken. An item that has
  * been filled and still cannot pay `gave up`, if the part has a port to give up by for its type; else it waits.
  * `rate` is the multiple of the row's price the run bills (see `gateway.ts`), and `advice` the tokens
- * the advisors wired to the part bill for it on top (see `advice.ts`).
+ * the advisors wired to the part bill for it on top (see `advice.ts`), with the tokens a context compactor bills for its compactions (see `ceiling.ts`).
  */
 export function pass(world: World, id: number, station: Station, itemId: number, rate = 1, advice = 0): Verdict {
   const { tanks } = world;
   const { row } = station;
   let tank = tanks.items.get(itemId);
-  const bills = row.account === 'tokens' ? terms(row, station.settings[EFFORT.name] ?? EFFORT.value, 0, contextFor(world, row)).tokens * rate + advice : 0;
+  const size = sizeOf(world.items.get(itemId));
+  const context = contextFor(world, row);
+  const burden = burdenFor(world, row);
+  const bills = row.account === 'tokens' ? (terms(row, effortOf(station.settings), 0, context, size, burden).tokens - saved(world, station, context, size, burden)) * rate + advice + sessionFor(world, row, size, context).tokens : 0;
   const owed = Math.max(bills, tank?.through.has(id) ? TANKS.pass : 0);
   if ((tank?.level ?? 0) < owed) {
     const own = station.settings[TANK.name] !== undefined;

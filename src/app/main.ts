@@ -8,15 +8,18 @@
  * way the engine says it could be issued now. The page is one viewport and never scrolls: a top bar
  * holds the clock, the speed controls and what is always shown (balance, hours left, dark days and
  * what waits), the parts are a rail on the left, and the other panels sit in a rail on the right
- * behind tabs: Queue, Production, News, Readings, Money and Score. A line in the top bar tells the last few outside events, newest first,
+ * behind tabs: Queue, Backlog, Production, News, Readings, Money and Score. The Backlog tab lists each request that waits, with the icon of its source, its kind, how much users seem to want it and how long it has waited, and the verbs that work on one: write a ticket, refine, drop; the features shipped from requests show what each was truly worth only where analytics has revealed it. A line in the top bar tells the last few outside events, newest first,
  * and the News tab keeps the last thirty, each with a button to the incident it opened while that is open. Readings draws each placed sensor as an
  * instrument: its icon and name, its readings with how old each is, how rough it reads and what it
- * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. A
+ * bills, so a number shows only while a sensor reads it, and goes the frame the sensor is removed. The
+ * stocks a sensor reports (codebase size, debt, knowledge freshness) are gauges there; a worker's tile shows its
+ * context against its ceiling while a sensor reports the codebase, and a tile flashes once when a gate
+ * catches a conflict on it, which a queue row also names while the change waits for the player. A
  * signal wire shows the number it carries at its midpoint, and the inspector lists a sensor's signal
  * ports and what each carries. At 900 px and narrower the two rails are drawers over the foot of the board, closed at first.
  * A price is an input to the run, so it is saved and replayed with it. The root token tank has a funding control beside the
  * price, which is an input too; parts and items show their tanks as gauges, and the inspector says
- * what a part's tank holds. Items that gave up are marked on the board and in the queue. A production
+ * what a part's tank holds. Items that gave up are marked on the board and in the queue. The pieces of one plan share a bar; pointing at one, or choosing it with the keyboard, lights the rest of its plan, a join counts the pieces that have come, and a plan that has gone stale (where a sensor that reports delivery is placed) is amber and says stale. A production
  * band shows whether production is up and how many features are live, the last deploys with how each
  * went (live, or failed once its incident is found, which a placed monitor makes quick), each open
  * incident with its five stages and who has the stage, a Respond button (the same act as the
@@ -43,13 +46,16 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, arrivalReadings, conditionReadings, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, arrivalReadings, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, seenReadings, signalValueReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
+import { BacklogPanel } from './backlog-panel';
+import { sourceIcon } from './backlog';
 import { Board, type Grip, type Pointed, type Selection } from './board';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
 import { FundControl } from './fund';
+import { iconFor } from './icons';
 import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
@@ -340,6 +346,7 @@ const board: Board = new Board(canvas, {
   lines: limit => lineReadings(run.world, limit),
   tank: id => partTankReading(run.world, id),
   state: id => partStateReading(run.world, id),
+  context: id => contextReading(run.world, id),
   control: id => controlReading(run.world, id),
   name: nameOf,
   signal: id => {
@@ -362,6 +369,20 @@ const queue = new QueuePanel($('queue'), {
   name: nameOf,
   part: () => (board.selected && 'part' in board.selected ? board.selected.part : null),
   refusal: (act, rows, part) => offerRefusal(run.world, act, rows, part),
+  issue: offer => submit({ type: 'act', act: offer.act, args: offer.args }),
+  stamp: () => `${run.world.t}/${run.inputs.length}`,
+  say,
+});
+
+const backlog = new BacklogPanel($('backlog'), {
+  requests: () => backlogReadings(run.world),
+  shipped: () => builtRequests(run.world),
+  waiting: () => waitingReadings(run.world),
+  offers: rows => offerReadings(run.world, rows, null),
+  refusal: (act, rows) => offerRefusal(run.world, act, rows, null),
+  names: () => RULES.acts.keys(),
+  name: nameOf,
+  icon: source => iconFor({ icon: sourceIcon(source, RULES.parts.get(source)?.icon), role: 'source' }),
   issue: offer => submit({ type: 'act', act: offer.act, args: offer.args }),
   stamp: () => `${run.world.t}/${run.inputs.length}`,
   say,
@@ -428,7 +449,7 @@ function lock(): void {
   board.select(null);
   pointed = null;
   showTip();
-  for (const id of ['palette', 'board', 'inspector', 'queue', 'production', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
+  for (const id of ['palette', 'board', 'inspector', 'queue', 'backlog', 'production', 'news', 'news-line', 'clock-controls', 'price-row', 'fund-row', 'open-palette']) $(id).inert = true;
 }
 
 /** Starts over: forgets the saved run and opens the same seed, or layout, again. */
@@ -455,6 +476,7 @@ function paint(): void {
   fund.render(seen);
   inspector.render();
   queue.render();
+  backlog.render();
   production.render();
   news.render();
   endPanel.render(ending(seen));
@@ -618,6 +640,7 @@ function frame(now: number): void {
       production.tell(told);
       news.tell(told);
       board.fly(arrivalReadings(run.world, from));
+      board.conflicts(conflictReadings(run.world, from));
       board.invalidate();
     }
   }

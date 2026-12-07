@@ -2,12 +2,13 @@
  * Where each item is drawn, and what a player may be told of one. Pure: lines of items in,
  * positions and words out. A queue grows left from its input port along the wire's line, the work
  * of a part sits in the bottom strip of its body, and the items at an output grow right from its
- * port. A line draws at most `ITEM.max` items and writes its count beside them. An item that gave up
+ * port. The changes a join holds sit in that strip too, a group for each plan, with how many of its
+ * pieces have come. A line draws at most `ITEM.max` items and writes its count beside them. An item that gave up
  * waits at its part's `gave up` output and is marked there. It names no part kind and reads nothing
  * of an item but what the readings interface gives.
  */
 import { OUTCOMES, type ItemType } from '../engine/item';
-import type { LineReading, Place, Reading } from '../engine/readings';
+import type { LineReading, Place, PlanMark, Reading } from '../engine/readings';
 import { text as written } from './format';
 import { PART, type Point, type Rect } from './geometry';
 
@@ -33,6 +34,8 @@ export interface Spot {
   /** The centre of the glyph. */
   readonly x: number;
   readonly y: number;
+  /** The plan the item is a piece of, when it is one. */
+  readonly plan?: PlanMark;
 }
 
 /** A count written beside a line. `waiting` is amber and `failed` red; a full queue also gets a bar across its line at `bar`. */
@@ -63,6 +66,8 @@ export interface PlacedPort {
 export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<number, Rect>, ports: readonly PlacedPort[]): Laid {
   const spots: Spot[] = [];
   const labels: Label[] = [];
+  /** How far along its strip each join's next group of pieces starts. */
+  const strip = new Map<number, number>();
   const portOf = (part: number, dir: 'in' | 'out', name: string) => ports.find(p => p.part === part && p.dir === dir && p.name === name);
   for (const line of lines) {
     const { part, port, place } = line;
@@ -70,33 +75,38 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
     if (shown === 0) continue;
     let origin: Point;
     let way: 1 | -1 = 1;
-    if (place === 'in work') {
+    if (place === 'in work' || place === 'joining') {
       const body = bodies.get(part);
       if (!body) continue;
-      origin = { x: body.x + ITEM.inset + ITEM.size / 2, y: body.y + PART.h - ITEM.strip };
+      origin = { x: body.x + ITEM.inset + ITEM.size / 2 + (place === 'joining' ? (strip.get(part) ?? 0) : 0), y: body.y + PART.h - ITEM.strip };
     } else {
       const at = portOf(part, place === 'queued' ? 'in' : 'out', port);
       if (!at) continue;
       way = place === 'queued' ? -1 : 1;
       origin = { x: at.x + way * leadOf(port), y: at.y };
     }
-    line.items.forEach((item, i) => spots.push({ id: item.id, type: item.type, place, part, port, x: origin.x + way * i * STEP, y: origin.y }));
+    line.items.forEach((item, i) => spots.push({ id: item.id, type: item.type, place, part, port, x: origin.x + way * i * STEP, y: origin.y, ...(item.plan ? { plan: item.plan } : {}) }));
     const end = origin.x + way * ((shown - 1) * STEP + ITEM.size / 2);
     const full = place === 'queued' && line.count >= line.size;
     const gave = gaveUp(line);
+    const stale = place === 'joining' && line.items[0]!.plan?.stale === true;
     const text = gave
       ? `${line.count} gave up${place === 'held' ? ', for you' : ''}`
-      : place === 'queued'
-        ? `${line.count}/${line.size}${full ? ' full' : ''}`
-        : place === 'held'
-          ? `${line.count} for you`
-          : line.count > shown
-            ? String(line.count)
-            : '';
+      : place === 'joining'
+        ? `${line.count} of ${line.size}${stale ? ', stale' : ''}`
+        : place === 'queued'
+          ? `${line.count}/${line.size}${full ? ' full' : ''}`
+          : place === 'held'
+            ? `${line.count} for you`
+            : line.count > shown
+              ? String(line.count)
+              : '';
     if (text === '') continue;
-    const tone = gave ? 'failed' : full || place === 'held' ? 'waiting' : 'muted';
+    if (place === 'joining') strip.set(part, (strip.get(part) ?? 0) + (shown - 1) * STEP + ITEM.size + ITEM.gap + ITEM.char * text.length + ITEM.lead);
+    const tone = gave ? 'failed' : full || place === 'held' || stale ? 'waiting' : 'muted';
     const bar = full ? { x: end + way * 3, y: origin.y } : null;
-    labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : 4), y: origin.y, bar });
+    // A join's count keeps clear of the ring an item is lit with.
+    labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : place === 'joining' ? 10 : 4), y: origin.y, bar });
   }
   return { spots, labels };
 }
@@ -151,11 +161,12 @@ const WHERE: Record<Place, (part: string, port: string) => string> = {
   'in work': part => `In work at ${part}`,
   leaving: (part, port) => (port === GAVE_UP ? `Gave up at ${part}, waiting to leave` : `Waiting to leave ${part}, ${port}`),
   held: (part, port) => (port === GAVE_UP ? `Gave up at ${part}, waiting for you` : `Waiting for you at ${part}, ${port}`),
+  joining: part => `Held at ${part}, for the rest of its plan`,
 };
 
 const HEAD = new Set(['type', 'number', 'place', 'part', 'port']);
 
-/** An item's readings as words; null when they do not say what it is and where. The tank's level and size read as one fact. */
+/** An item's readings as words; null when they do not say what it is and where. The tank's level and size read as one fact, and so do a plan's number, its pieces and whether it is stale. */
 export function describeItem(readings: readonly Reading[], nameOf: (part: number) => string): ItemNote | null {
   const get = (key: string) => readings.find(r => r.key === key)?.value;
   const type = get('type');
@@ -167,14 +178,17 @@ export function describeItem(readings: readonly Reading[], nameOf: (part: number
   const words = WHERE[place as Place];
   if (!words) return null;
   const size = get('tank size');
+  const pieces = get('plan pieces');
+  const stale = get('stale') === 'yes';
   return {
     title: `${type.charAt(0).toUpperCase()}${type.slice(1)} ${number}`,
     where: words(nameOf(part), port),
     facts: readings
-      .filter(r => !HEAD.has(r.key) && r.key !== 'tank size')
+      .filter(r => !HEAD.has(r.key) && r.key !== 'tank size' && r.key !== 'plan pieces' && r.key !== 'stale')
       .map(r => {
         if (r.key === 'tank' && typeof r.value === 'number' && typeof size === 'number') return { key: 'tank', value: `${written(r.value)} of ${written(size)} tokens` };
         if (r.key === 'failed at' && typeof r.value === 'number') return { key: 'failed', value: failedBy(r.value, nameOf) };
+        if (r.key === 'plan' && typeof r.value === 'number' && typeof pieces === 'number') return { key: 'plan', value: `${r.value}, ${pieces} pieces${stale ? ', stale' : ''}` };
         return r;
       }),
   };

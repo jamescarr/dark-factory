@@ -9,6 +9,7 @@ import { liveResponder } from './live-responder';
  */
 export const autoRollback: Layout = {
   name: 'auto-rollback',
+  compared: true,
   inputs: [
     ...liveResponder.inputs,
     { type: 'place', kind: 'rollback', x: 1200, y: 400 },

@@ -97,7 +97,7 @@ describe('the offers the queue panel takes its verbs from', () => {
     const rows = waitingReadings(run.world);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(Object.keys(row).sort()).toEqual(['arg', 'gate', 'ids', 'part', 'place', 'port', 'state', 'what']);
+      expect(Object.keys(row).sort()).toEqual(['arg', 'conflict', 'gate', 'ids', 'part', 'place', 'port', 'state', 'what']);
     }
     expect(rows.every(r => r.place === 'held')).toBe(true);
     expect(rows.reduce((n, r) => n + r.ids.length, 0)).toBe(24);

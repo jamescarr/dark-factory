@@ -5,6 +5,7 @@
  * row deploys, production a part whose row serves.
  */
 import { minutesLeft } from './hand';
+import { asking } from './questions';
 import { canDeploy, type Station } from './factory';
 import { findWorker, held } from './held';
 import type { ActArgs, Command } from './input';
@@ -46,7 +47,7 @@ function detected(world: World): number | null {
 
 /**
  * The next act, or null when the hand is busy, the day is spent or there is nothing to do. In this
- * order: respond to an incident; carry a held release to production; deploy by hand what has
+ * order: respond to an incident; answer the oldest question a worker waits on the player for; carry a held release to production; deploy by hand what has
  * merged; carry a merged change to a deploy; merge a change read and found clean; prompt a failed
  * change again; give the oldest held ticket to a worker; read the oldest change not yet read; write
  * a ticket.
@@ -58,6 +59,8 @@ export function handwork(world: World, how: Handwork): Command | null {
     const incident = detected(world);
     if (incident !== null) return act('respond', { incident });
   }
+  const asked = asking(world)[0];
+  if (asked !== undefined) return act('answer', { item: asked });
 
   let ticket: number | null = null;
   let release: number | null = null;

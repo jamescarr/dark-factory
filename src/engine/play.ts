@@ -26,7 +26,7 @@ export interface PlayOptions {
 }
 
 /** One run to its end or its last day, and whether its save replays to the same digest. */
-function runOne(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { run: Run; replayMatches: boolean } {
+export function runOne(rules: Rules, { layout, bot, days, seed, users, deck }: PlayOptions): { run: Run; replayMatches: boolean } {
   const run = new Run(rules, seed);
   for (const command of layout.inputs) {
     const why = refusal(run.world, command);

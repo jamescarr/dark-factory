@@ -4,7 +4,7 @@ import type { WaitingReading } from '../../src/engine/readings';
 import { describeHand, describeOffer, describeWaiting, refused, verb, verbOrder } from '../../src/app/queue';
 
 const name = (part: number) => `worker mid ${part}`;
-const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', gate: 0, ids: [4], ...over });
+const row = (over: Partial<WaitingReading>): WaitingReading => ({ what: 'ticket', arg: 'item', place: 'desk', part: 0, port: '', state: '', gate: 0, conflict: false, ids: [4], ...over });
 
 describe('the words of the queue', () => {
   test('Prompt is the first verb on screen whatever order the acts are registered in', () => {
@@ -18,7 +18,7 @@ describe('the words of the queue', () => {
 
   test('a button carries one verb in sentence case, and the whole act name when two acts share their first word', () => {
     const names = verbOrder([...RULES.acts.keys()]);
-    expect(names.map(act => verb(act, names))).toEqual(['Prompt', 'Add', 'Deploy', 'Improve', 'Launch', 'Merge', 'Move', 'Re-prompt', 'Read', 'Respond', 'Sunset', 'Write scenario', 'Write ticket']);
+    expect(names.map(act => verb(act, names))).toEqual(['Prompt', 'Add', 'Answer', 'Deploy', 'Drop', 'Improve', 'Launch', 'Merge', 'Move', 'Re-prompt', 'Read', 'Refine', 'Respond', 'Sunset', 'Update', 'Write scenario', 'Write ticket']);
     expect(new Set(names.map(act => verb(act, names))).size).toBe(names.length);
   });
 

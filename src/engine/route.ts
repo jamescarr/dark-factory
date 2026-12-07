@@ -19,7 +19,7 @@
  * Placeholder numbers until the balance bullet.
  */
 import { draw, drawKey } from './draw';
-import type { Item } from './item';
+import { KINDS, type Item } from './item';
 import type { PortRow, SettingRow } from './part';
 
 export const ROUTE_RULES = ['first free', 'in turn', 'by condition', 'copy to each'] as const;
@@ -38,11 +38,14 @@ export interface Condition {
 /**
  * What a condition may ask about an item: what a player may know of it. Never a hidden number: not
  * a change's quality fields and not the difficulty of the work. `attempt` is the run a change is on,
- * 0 for any other item; `changes` is how many changes a release carries, 0 for any other item.
+ * 0 for any other item; `changes` is how many changes a release carries, 0 for any other item; `kind` is
+ * where the kind of work of a request, a ticket or a change falls in `KINDS` (feature 0, bug 1, debt 2,
+ * reliability 3), and -1 for a release.
  */
 export const FACTS: Readonly<Record<string, (item: Item) => number>> = {
   attempt: item => (item.type === 'change' ? item.attempt : 0),
   changes: item => (item.type === 'release' ? item.changes.length : 0),
+  kind: item => (item.type === 'release' ? -1 : KINDS.indexOf(item.kind)),
   number: item => item.id,
 };
 

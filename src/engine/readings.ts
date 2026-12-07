@@ -5,6 +5,7 @@
  */
 import type { Act } from './act';
 import { gauge } from './budget';
+import { contextOf } from './codebase';
 import { spent } from './error-budget';
 import { dayOf, minuteOfDay, monthOf } from './clock';
 import { load } from './factory';
@@ -12,9 +13,12 @@ import { halted } from './gateway';
 import { retired } from './versions';
 import { handReadings } from './hand';
 import { cutter, down, outage, stageMinutes } from './incident';
+import { knowledgeContext } from './knowledge';
+import { asking } from './questions';
 import { backlog } from './request';
 import type { ActArgs } from './input';
-import type { ItemType } from './item';
+import type { Item, ItemType } from './item';
+import { plansOf } from './plan';
 import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
 import { selected } from './route';
@@ -155,6 +159,24 @@ export function instrumentReadings(world: World): InstrumentReading[] {
 }
 
 /**
+ * What a sensor says of one number now, as `seenReadings` would show it: the newest sample at least the
+ * group's lag old, off by up to its noise. Null for a number no sensor reports, or one no sample is old
+ * enough for yet. A world with no `sensors` system says the truth where a sensor reports it.
+ */
+export function seenValue(world: World, key: string): number | null {
+  const group = sightOf(key);
+  if (group === 'always' || group === 'never') return null;
+  const how = sensing(world).get(group);
+  if (!how) return null;
+  const state = sensorState(world);
+  if (!state) {
+    const truth = readings(world).find(r => r.key === key)?.value;
+    return typeof truth === 'number' ? truth : null;
+  }
+  return sensed(world, state.samples.get(group), key, how.lag, how.noise)?.value ?? null;
+}
+
+/**
  * The number a signal wire carries now, or null when no such signal wire is placed, or when the wire
  * leaves a sensor's reading port and the sensor has read nothing yet (the wire holds its starting 0,
  * which no sensor said).
@@ -199,55 +221,91 @@ export function conditionReadings(world: World, wire: number): Reading[] {
   ];
 }
 
-/** Where an item is on the board. A `held` item waits at an output nothing is wired to; a `leaving` one waits at an output that has a wire. */
-export type Place = 'queued' | 'in work' | 'leaving' | 'held';
+/**
+ * Where an item is on the board. A `held` item waits at an output nothing is wired to; a `leaving` one waits at an output that has a wire.
+ * A `joining` one is a change held by a part that joins, until the rest of its plan arrives.
+ */
+export type Place = 'queued' | 'in work' | 'leaving' | 'held' | 'joining';
+
+/**
+ * The plan a ticket or a change is a piece of: the number every piece shares and how many there are.
+ * `stale` is true while a sensor that reports delivery is placed and a merge that was not one of the
+ * plan's own has landed since the plan was made. Never whether the plan is wrong.
+ */
+export interface PlanMark {
+  readonly id: number;
+  readonly pieces: number;
+  readonly stale: boolean;
+}
 
 export interface LineItem {
   readonly id: number;
   readonly type: ItemType;
+  /** Set on a ticket or a change that is a piece of a plan. */
+  readonly plan?: PlanMark;
 }
 
-/** One line of items: a queue at an input, the work in a part, or the items at an output. */
+/** One line of items: a queue at an input, the changes of a plan a part joins, the work in a part, or the items at an output. */
 export interface LineReading {
   readonly part: number;
-  /** The port the line belongs to; empty for work. */
+  /** The port the line belongs to; empty for work and for a plan being joined. */
   readonly port: string;
   readonly place: Place;
-  /** Items in the line, all of them. */
+  /** Items in the line, all of them; at a `joining` line, the pieces that have arrived. */
   readonly count: number;
-  /** What the line holds at most: a queue's size or a part's capacity; 0 at an output, which never fills. */
+  /** What the line holds at most: a queue's size or a part's capacity; the pieces in the plan at a `joining` line; 0 at an output, which never fills. */
   readonly size: number;
   /** The oldest `limit` of them. */
   readonly items: readonly LineItem[];
 }
 
-function firstOf(world: World, ids: readonly number[], limit: number): LineItem[] {
-  return ids.slice(0, limit).map(id => ({ id, type: world.items.get(id)!.type }));
+/** The plan mark of an item; none for an item that is not a piece of a plan. */
+function markerOf(world: World): (item: Item) => PlanMark | undefined {
+  const group = sightOf('stale plans');
+  const watching = group === 'always' || (group !== 'never' && sensing(world).has(group));
+  const open = plansOf(world)?.open;
+  return item => {
+    const plan = item.type === 'ticket' || item.type === 'change' ? item.plan : undefined;
+    return plan && { id: plan.id, pieces: plan.pieces, stale: watching && (open?.get(plan.id)?.unrelated ?? 0) > 0 };
+  };
+}
+
+function firstOf(world: World, mark: (item: Item) => PlanMark | undefined, ids: readonly number[], limit: number): LineItem[] {
+  return ids.slice(0, limit).map(id => {
+    const item = world.items.get(id)!;
+    const plan = mark(item);
+    return plan ? { id, type: item.type, plan } : { id, type: item.type };
+  });
 }
 
 /**
  * Every line that holds an item, as the board draws it: parts in the order they were placed; in
- * each, its queues, then its work, then its outputs, ports in row order. Each line names its
- * oldest `limit` items.
+ * each, its queues, then the plans it holds for a join, then its work, then its outputs, ports in row order.
+ * Each line names its oldest `limit` items.
  */
 export function lineReadings(world: World, limit: number): LineReading[] {
   const out: LineReading[] = [];
+  const mark = markerOf(world);
   for (const [part, station] of world.stations) {
     for (const port of station.row.ports) {
       const queue = port.dir === 'in' ? station.queues.get(port.name) : undefined;
       if (queue && queue.items.length > 0) {
-        out.push({ part, port: port.name, place: 'queued', count: queue.items.length, size: queue.size, items: firstOf(world, queue.items, limit) });
+        out.push({ part, port: port.name, place: 'queued', count: queue.items.length, size: queue.size, items: firstOf(world, mark, queue.items, limit) });
       }
+    }
+    for (const ids of station.pieces.values()) {
+      const pieces = mark(world.items.get(ids[0]!)!)?.pieces ?? ids.length;
+      out.push({ part, port: '', place: 'joining', count: ids.length, size: pieces, items: firstOf(world, mark, ids, limit) });
     }
     if (station.work.length > 0) {
       const ids = station.work.map(w => w.item);
-      out.push({ part, port: '', place: 'in work', count: ids.length, size: station.row.capacity, items: firstOf(world, ids, limit) });
+      out.push({ part, port: '', place: 'in work', count: ids.length, size: station.row.capacity, items: firstOf(world, mark, ids, limit) });
     }
     for (const port of station.row.ports) {
       const outlet = port.dir === 'out' ? station.outlets.get(port.name) : undefined;
       if (outlet && outlet.items.length > 0) {
         const place = outlet.wires.length > 0 ? 'leaving' : 'held';
-        out.push({ part, port: port.name, place, count: outlet.items.length, size: 0, items: firstOf(world, outlet.items, limit) });
+        out.push({ part, port: port.name, place, count: outlet.items.length, size: 0, items: firstOf(world, mark, outlet.items, limit) });
       }
     }
   }
@@ -256,8 +314,9 @@ export function lineReadings(world: World, limit: number): LineReading[] {
 
 /**
  * What a player may know of an item on the board: what it is, its number, where it is and which
- * attempt it is on. Never a change's quality fields, how hard the work is, or the need it answers.
- * Empty when the item is not on the board.
+ * attempt it is on, and for a piece of a plan, the plan, how many pieces it has and whether it has
+ * gone stale (see `PlanMark`). Never a change's quality fields, how hard the work is, the need it
+ * answers or whether its plan is wrong. Empty when the item is not on the board.
  */
 export function itemReadings(world: World, id: number): Reading[] {
   const item = world.items.get(id);
@@ -280,8 +339,12 @@ export function itemReadings(world: World, id: number): Reading[] {
     // The part whose gate failed this attempt; 0 when the player's own read did.
     if (item.report?.attempt === item.attempt) out.push({ key: 'failed at', value: item.report.gates?.[0] ?? 0 });
   }
+  if (item.type === 'ticket' || item.type === 'change') out.push({ key: 'kind', value: item.kind });
+  if ((item.type === 'ticket' || item.type === 'change') && item.modules !== undefined) out.push({ key: 'modules', value: item.modules });
   if (item.type === 'release') out.push({ key: 'changes', value: item.changes.length });
   if (item.type === 'request') out.push({ key: 'kind', value: item.kind }, { key: 'source', value: item.source }, { key: 'wanted', value: item.wanted }, { key: 'arrived', value: item.arrived });
+  const plan = line.items.find(i => i.id === id)?.plan;
+  if (plan) out.push({ key: 'plan', value: plan.id }, { key: 'plan pieces', value: plan.pieces }, ...(plan.stale ? [{ key: 'stale', value: 'yes' }] : []));
   const tank = itemTankReading(world, id);
   if (tank) out.push({ key: 'tank', value: tank.level }, { key: 'tank size', value: tank.size });
   return out;
@@ -336,6 +399,29 @@ export function revealedValues(world: World): RevealedValue[] {
   return out;
 }
 
+/** A feature the player shipped from a request: what the request looked like when it arrived, and what it was truly worth only where a sensor has revealed that. */
+export interface BuiltRequest {
+  /** The request, and the ticket and change made from it, share this number. */
+  readonly id: number;
+  readonly kind: string;
+  /** `hand` for the player's own idea, else the kind of part that collected it. */
+  readonly source: string;
+  /** How much users seemed to want it when it arrived, in [0, 1]. */
+  readonly wanted: number;
+  /** The day it arrived. */
+  readonly arrived: number;
+  /** The true value as `revealedValues` gives it; null while it is not revealed, and while no sensor that reports the market is placed. */
+  readonly value: number | null;
+}
+
+/** The features built from requests, in the order they shipped, each with its value when a sensor has revealed it and none otherwise. */
+export function builtRequests(world: World): BuiltRequest[] {
+  const worth = worthState(world);
+  if (!worth) return [];
+  const values = new Map(revealedValues(world).map(r => [r.id, r.value]));
+  return worth.built.map(({ id, of }) => ({ id, kind: of.kind, source: of.source, wanted: of.wanted, arrived: of.arrived, value: values.get(id) ?? null }));
+}
+
 /** Tokens in a tank, and what it holds when full. */
 export interface TankReading {
   readonly level: number;
@@ -346,6 +432,45 @@ export interface TankReading {
 export function partTankReading(world: World, id: number): TankReading | null {
   const size = world.stations.get(id)?.settings[TANK.name];
   return size === undefined ? null : { level: world.tanks.parts.get(id) ?? 0, size };
+}
+
+/** How full a worker's context is: what a run on it carries of the codebase, and the ceiling of its model, in the units of `codebase.ts`. */
+export interface ContextReading {
+  readonly context: number;
+  readonly ceiling: number;
+}
+
+/**
+ * What a placed part with a model carries of the codebase against its model's ceiling, as the codebase
+ * size a sensor says gives it (with what a knowledge base adds). Null when no such part is placed, its
+ * row has no model, or no sensor reports the codebase size: the gauge shows only what a sensor sees.
+ */
+export function contextReading(world: World, id: number): ContextReading | null {
+  const row = world.stations.get(id)?.row;
+  if (!row?.model) return null;
+  const size = seenValue(world, 'codebase size');
+  return size === null ? null : { context: contextOf(size) + knowledgeContext(world, row), ceiling: row.model.context };
+}
+
+/** A conflict a gate caught: the change, the part that caught it and the minute. */
+export interface CaughtConflict {
+  readonly item: number;
+  readonly part: number;
+  readonly t: number;
+}
+
+/** Every conflict a gate caught from minute `since` on, oldest first. */
+export function conflictReadings(world: World, since: number): CaughtConflict[] {
+  const events = world.log.events;
+  const out: CaughtConflict[] = [];
+  for (let i = events.length - 1; i >= 0 && events[i]!.t >= since; i--) {
+    const { data, t } = events[i]!;
+    switch (events[i]!.kind) {
+      case 'item':
+        if (data.op === 'caught' && data.conflict === true) out.push({ item: data.id as number, part: data.part as number, t });
+    }
+  }
+  return out.reverse();
 }
 
 /**
@@ -514,21 +639,25 @@ export type Waiting = ItemType | 'incident';
 
 /**
  * Things of one kind in one state that wait for the player in one place. `desk` is the player's own
- * desk, `held` an output nothing is wired to, `production` the running product. `arg` is the name of
- * the act argument that takes one of `ids`. `state` is what the player knows of the thing: for a
- * change `unread`, `read`, `failed` or `merged`; for an incident the stage it waits in; empty for
- * the rest. `gate` is the placed part whose gate failed the changes of a `failed` row, 0 when the
+ * desk, `held` an output nothing is wired to, `production` the running product, `asked` the items a
+ * worker has posted a question about for the player to answer (their `state` is `asked`, and they are
+ * in no line of the backlog while the question is open). `arg` is the name of the act argument that
+ * takes one of `ids`. `state` is what the player knows of the thing: for a change `unread`, `read`,
+ * `failed` or `merged`; for an incident the stage it waits in; `asked` for an item with a question
+ * open; empty for the rest. `gate` is the placed part whose gate failed the changes of a `failed` row, 0 when the
  * player's own read did (no gate looked at it) and for every other row. Never a hidden quality, how hard the work is, the need it answers or a report's fields.
  */
 export interface WaitingReading {
   readonly what: Waiting;
   readonly arg: 'item' | 'incident';
-  readonly place: 'desk' | 'held' | 'production';
+  readonly place: 'desk' | 'held' | 'production' | 'asked';
   /** The part an output belongs to; 0 on the desk and in production. */
   readonly part: number;
   readonly port: string;
   readonly state: string;
   readonly gate: number;
+  /** True for a failed change whose gate caught it as a conflict between changes; such a change is listed apart. */
+  readonly conflict: boolean;
   /** Oldest first. */
   readonly ids: readonly number[];
 }
@@ -547,10 +676,11 @@ function rows(world: World, ids: readonly number[], place: 'desk' | 'held', part
     if (!item) continue;
     const state = item.type === 'change' ? changeState(world, id, item) : '';
     const gate = state === 'failed' && item.type === 'change' ? (item.report?.gates?.[0] ?? 0) : 0;
-    let row = out.find(r => r.reading.what === item.type && r.reading.state === state && r.reading.gate === gate);
+    const conflict = state === 'failed' && item.type === 'change' && item.conflict === true && item.report?.fields.includes('correctness') === true && (item.report.gates?.length ?? 0) > 0;
+    let row = out.find(r => r.reading.what === item.type && r.reading.state === state && r.reading.gate === gate && r.reading.conflict === conflict);
     if (!row) {
       const list: number[] = [];
-      row = { reading: { what: item.type, arg: 'item', place, part, port, state, gate, ids: list }, ids: list };
+      row = { reading: { what: item.type, arg: 'item', place, part, port, state, gate, conflict, ids: list }, ids: list };
       out.push(row);
     }
     row.ids.push(id);
@@ -570,9 +700,13 @@ export function waitingReadings(world: World): WaitingReading[] {
       if (outlet && outlet.wires.length === 0 && outlet.items.length > 0) out.push(...rows(world, outlet.items, 'held', part, port.name));
     }
   }
+  for (const what of ['ticket', 'request'] as const) {
+    const ids = asking(world).filter(id => world.items.get(id)?.type === what);
+    if (ids.length > 0) out.push({ what, arg: 'item', place: 'asked', part: 0, port: '', state: 'asked', gate: 0, conflict: false, ids });
+  }
   for (let stage = 1; stage < STAGES.length; stage++) {
     const ids = [...world.production.incidents.values()].filter(i => i.stage === stage && i.responder === null).map(i => i.id);
-    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, gate: 0, ids });
+    if (ids.length > 0) out.push({ what: 'incident', arg: 'incident', place: 'production', part: 0, port: '', state: STAGES[stage]!, gate: 0, conflict: false, ids });
   }
   return out;
 }

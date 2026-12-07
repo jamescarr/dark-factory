@@ -175,9 +175,9 @@ describe('rows', () => {
     expect(ok({ ...spec, settings: [LEVEL] })).toThrow('a part that compares has a test setting');
   });
 
-  test('the three workers, merge and deploy list a hold input and nothing else does', () => {
+  test('the workers, the refinement, the planner, join, merge and deploy list a hold input and nothing else does', () => {
     const holding = [...RULES.parts.values()].filter(row => row.ports.some(p => p.name === 'hold')).map(row => row.kind);
-    expect(holding.sort()).toEqual(['deploy', 'merge', 'worker cheap', 'worker mid', 'worker top']);
+    expect(holding.sort()).toEqual(['deploy', 'join', 'merge', 'planner', 'refinement', 'worker cheap', 'worker mid', 'worker top']);
   });
 });
 

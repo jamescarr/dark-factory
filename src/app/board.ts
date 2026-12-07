@@ -8,8 +8,8 @@
  * part's kind. It redraws only when something it shows changes.
  */
 import type { PartRow } from '../engine/part';
-import type { ControlReading, LineReading, StateReading, TankReading } from '../engine/readings';
-import { drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
+import type { CaughtConflict, ContextReading, ControlReading, LineReading, StateReading, TankReading } from '../engine/readings';
+import { NO_MARKS, drawBody, drawPorts, readTheme, type PortState, type Theme } from './body';
 import { tileLine } from './control';
 import { Flights, type Flying } from './flights';
 import {
@@ -36,8 +36,9 @@ import {
   type View,
 } from './geometry';
 import { drawItemGauge, drawStrike } from './gauge';
-import { drawItem, drawLabel } from './glyph';
+import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Spot } from './items';
+import { piecesOf, planBars, planOf } from './plans';
 import { BELT, advancePhase, beltSpeed, stoppedWires } from './belt';
 import { TAKEN } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
@@ -76,6 +77,8 @@ export interface BoardHost {
   tank(part: number): TankReading | null;
   /** What a placed part is doing, or null when no such part is placed. */
   state(part: number): StateReading | null;
+  /** How full a placed worker's context is against its ceiling, or null when no sensor reports the codebase or the part carries none. */
+  context(part: number): ContextReading | null;
   /** The signals that steer a placed part, or null when no such part is placed. */
   control(part: number): ControlReading | null;
   /** What a part is called on screen. */
@@ -149,6 +152,8 @@ const TAKEN_WORD = 'taken';
 
 /** Port names are written at this zoom and above, and always on the selected part. */
 const LABEL_ZOOM = 0.7;
+/** How long a conflict flashes on a tile, in milliseconds of the wall clock. */
+const FLASH_MS = 1200;
 const NO_STATES: ReadonlyMap<string, PortState> = new Map();
 const NO_LIT: ReadonlySet<string> = new Set();
 
@@ -222,6 +227,9 @@ export class Board {
   private told = '';
   /** The view frames every part, and follows the canvas when it resizes, until the player moves it. */
   private framed = false;
+  /** The wall-clock time each part's flash ends, by part id: a gate caught a conflict there. */
+  private readonly flashes = new Map<number, number>();
+  private flashEnd: ReturnType<typeof setTimeout> | undefined;
   /** A touch that began on an item, or none: lifted without moving, it picks the item. */
   private touch: { pointer: number; at: Point; item: number | null } | null = null;
   private carry: Carry | null = null;
@@ -316,6 +324,17 @@ export class Board {
     if (arrivals.length === 0) return;
     this.flights.launch(arrivals, this.flow);
     this.schedule();
+  }
+
+  /** Flash the tile of each part that caught one of these conflicts, once. */
+  conflicts(caught: readonly CaughtConflict[]): void {
+    if (caught.length === 0) return;
+    const until = performance.now() + FLASH_MS;
+    for (const { part } of caught) this.flashes.set(part, until);
+    this.schedule();
+    // The flash ends without anything else drawing: draw once more when it is over.
+    clearTimeout(this.flashEnd);
+    this.flashEnd = setTimeout(() => this.schedule(), FLASH_MS + 20);
   }
 
   /** The clock started, stopped or changed speed, or the motion setting changed. */
@@ -963,8 +982,13 @@ export class Board {
     const away = new Set(flights.map(f => f.item));
     this.spots = laid.spots.filter(s => !away.has(s.id));
     for (const label of laid.labels) drawLabel(this.ctx, label, this.theme, k);
+    // Pointing at a piece of a plan lights the rest of it: its bars and rings.
+    const lit = this.looking ? planOf(laid.spots, this.looking.id) : null;
+    const siblings = lit === null ? new Set<number>() : piecesOf(laid.spots, lit);
+    const ringOf = (id: number): Ring => (this.looking?.id === id ? 'looked' : siblings.has(id) ? 'lit' : 'none');
+    for (const bar of planBars(this.spots)) drawPlanBar(this.ctx, bar, bar.plan === lit, this.theme, k);
     for (const s of this.spots) {
-      drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', this.looking?.id === s.id, this.theme, k);
+      drawItem(this.ctx, s.x, s.y, s.type, s.place === 'in work', ringOf(s.id), this.theme, k);
       const fill = gaugeOf(s, this.host.itemTank(s.id));
       if (fill !== null) drawItemGauge(this.ctx, s.x, s.y, fill, this.theme, k);
       if (gaveUp(s)) drawStrike(this.ctx, s.x, s.y, this.theme, k);
@@ -974,7 +998,7 @@ export class Board {
       const path = wire && this.path(wire, bodies, ports);
       if (!path) continue;
       const at = pointAlong(path, f.progress);
-      drawItem(this.ctx, at.x, at.y, f.type, false, this.looking?.id === f.item, this.theme, k);
+      drawItem(this.ctx, at.x, at.y, f.type, false, ringOf(f.item), this.theme, k);
     }
     this.report(away);
     return flying.length > 0;
@@ -1009,7 +1033,7 @@ export class Board {
       drawWire(ctx, route(from, to, [...bodies.values(), { x: carry.at.x, y: carry.at.y, w: PART.w, h: PART.h }]), joined.carries, true, theme, k);
     }
     ctx.globalAlpha = GHOST_ALPHA;
-    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, null, theme, k);
+    drawBody(ctx, carry.at.x, carry.at.y, null, row, false, null, null, null, NO_MARKS, theme, k);
     drawPorts(ctx, carry.at, row, link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES, NO_LIT, true, theme, k);
     ctx.globalAlpha = 1;
   }
@@ -1040,13 +1064,17 @@ export class Board {
   private drawParts(far: Point, states: ReadonlyMap<number, ReadonlyMap<string, PortState>>): void {
     const { x, y, k } = this.view;
     const drag = this.drag;
+    const now = performance.now();
     const body = (kind: string, px: number, py: number, id: number) => {
       const row = this.host.row(kind);
       // Port names reach past the body, so a part just off screen still draws.
       if (!row || px > far.x + PART.w || py > far.y || px + 2 * PART.w < x || py + PART.h < y) return;
       const selected = id === this.selectedPart;
       const control = this.host.control(id);
-      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), this.theme, k);
+      const until = this.flashes.get(id);
+      if (until !== undefined && until <= now) this.flashes.delete(id);
+      const marks = { context: this.host.context(id), conflict: until !== undefined && until > now };
+      drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), marks, this.theme, k);
       drawPorts(this.ctx, { x: px, y: py }, row, states.get(id) ?? NO_STATES, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, selected || k >= LABEL_ZOOM, this.theme, k);
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);

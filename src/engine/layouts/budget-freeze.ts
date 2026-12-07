@@ -9,6 +9,7 @@ import { liveResponder } from './live-responder';
  */
 export const budgetFreeze: Layout = {
   name: 'budget-freeze',
+  compared: true,
   inputs: [
     ...liveResponder.inputs,
     { type: 'place', kind: 'error budget', x: 1200, y: 80 },

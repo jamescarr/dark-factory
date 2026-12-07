@@ -6,6 +6,7 @@
     "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.web.json",
     "test": "bun test",
     "play": "bun src/cli/play.ts",
+    "sweep": "bun src/cli/sweep.ts",
     "parts": "bun src/cli/parts.ts",
     "icons": "bun src/cli/icons.ts",
     "dev": "bun src/app/index.html",

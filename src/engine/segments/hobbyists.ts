@@ -10,4 +10,5 @@ export const hobbyists: SegmentRow = {
   ],
   price: 20,
   patience: 0.5,
+  appetite: 4,
 };

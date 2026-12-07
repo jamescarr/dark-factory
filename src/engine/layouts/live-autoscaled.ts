@@ -9,6 +9,7 @@ import { live } from './live';
  */
 export const liveAutoscaled: Layout = {
   name: 'live-autoscaled',
+  compared: true,
   inputs: [
     ...live.inputs,
     { type: 'place', kind: 'autoscaler', x: 960, y: 240 },

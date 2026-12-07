@@ -6,6 +6,7 @@
  */
 import { byMonth, monthOf } from '../clock';
 import { CODEBASE, type Codebase } from '../codebase';
+import { rolls } from '../part';
 import type { System } from '../system';
 
 export const codebase: System<Codebase> = {
@@ -24,7 +25,8 @@ export const codebase: System<Codebase> = {
             return;
           }
           case 'started': {
-            if (!world.stations.get(event.data.part as number)?.row.model) return;
+            const row = world.stations.get(event.data.part as number)?.row;
+            if (!row || !rolls(row)) return;
             const month = monthOf(event.t);
             state.tokens[month] = (state.tokens[month] ?? 0) + (event.data.tokens as number);
             state.runs[month] = (state.runs[month] ?? 0) + 1;

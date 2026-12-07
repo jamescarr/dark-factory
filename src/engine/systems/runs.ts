@@ -7,6 +7,7 @@
  * Until sensors exist the readings interface returns every number; these are among them.
  */
 import { DEFECT, QUALITY } from '../item';
+import { rolls } from '../part';
 import type { System } from '../system';
 
 /** Every number is a placeholder until a balance bullet tunes it. */
@@ -82,7 +83,7 @@ export const runs: System<RunsState> = {
   },
   readings(world, state) {
     if (state.runs === 0) return [];
-    const tiers = [...world.rules.parts.values()].flatMap(row => (row.role === 'worker' && row.model ? [row.model] : [])).sort((a, b) => a.reach - b.reach);
+    const tiers = [...world.rules.parts.values()].flatMap(row => (row.role === 'worker' && rolls(row) ? [row.model] : [])).sort((a, b) => a.reach - b.reach);
     const counts = (which: keyof Tally) => tiers.map(t => state.defects.get(t.tier)?.[which] ?? 0).join(' ');
     return [
       { key: 'runs', value: state.runs },

@@ -3,6 +3,7 @@
  * time, cost and the rest. No code branches on a part's kind.
  */
 import { ADVICE, TIER } from './advice';
+import { GARDEN_EVERY } from './debt';
 import { EVERY, FIRES, STRATEGY } from './deploy';
 import { OUTCOMES, QUALITY, SCRIPTED_TYPES, type Carries, type ItemType, type Quality } from './item';
 import { STAGES } from './production';
@@ -15,9 +16,11 @@ import { ESTIMATE_OUTS, LEVEL as DIFFICULTY_LEVEL, SELECT, SWITCH_OUTS } from '.
 import { OBJECTIVE } from './error-budget';
 import { COOLDOWN, HOLD, LEVEL, SCALE, TEST, TRIGGER } from './signal';
 import { GROUPS, signalReading, type Group } from './sight';
-import { EFFORT } from './roll';
+import { DEPTH, EFFORT } from './roll';
 import { VERSION } from './versions';
 import { FLOOR } from './tank';
+import { ASK_BELOW, WAIT } from './questions';
+import { BACKLOG_ACCESS, MIX, ORDER, TAKES, TOOLS } from './tracker';
 import { TEMPLATE } from './trigger';
 
 export type Role = 'source' | 'worker' | 'gate' | 'sensor' | 'controller';
@@ -94,6 +97,12 @@ export interface CollectsRow {
 export interface ScreensRow {
   /** The chance that it catches an injected request, from 0 to 1. */
   readonly catches: number;
+}
+
+/** What a part that answers support does; see `support.ts`. */
+export interface AnswersRow {
+  /** The share of answers, at medium effort, that file a bug that is none or let a real one go, from 0 to 1. */
+  readonly misfile: number;
 }
 
 export interface PartRow {
@@ -203,12 +212,71 @@ export interface PartRow {
   /** While users are served, files requests at the output port that carries them, at the rate and with the shares its row names; see `systems/requests.ts`. */
   readonly collects: CollectsRow | null;
   /**
+   * Turns each request it takes into a ticket that keeps the request's id and the clarity named for
+   * the part's `depth` setting, by index (never lower than the request's own), instead of rolling a
+   * change; see `systems/flow.ts`.
+   */
+  readonly refines: { readonly clarity: readonly number[] } | null;
+  /**
    * Runs the fixed set of tickets on every model tier each `every` days and bills `tokens` for each
    * version measured; its `models` group reports what that measures; see `versions.ts`.
    */
   readonly measures: { readonly tokens: number; readonly every: number } | null;
+  /**
+   * Splits each large ticket it takes into `PLAN.pieces` child tickets, one size smaller, that share
+   * a plan, and rolls no change; a ticket that is not large passes on as it was; see `plan.ts`.
+   */
+  readonly plans: boolean;
+  /** Holds the changes of a plan until every piece has arrived, then passes them on together; a change with no plan passes at once; see `plan.ts`. */
+  readonly joins: boolean;
   /** Looks at each request it finishes with its lens and bounces out of `failed` an injected one it catches, and a good one at its false positive rate; see `lens.ts`. */
   readonly screens: ScreensRow | null;
+  /**
+   * Lets the workers whose `tools` input it is wired to take work out of the backlog themselves, with
+   * the access its `access` setting names; see `tracker.ts`.
+   */
+  readonly connects: boolean;
+  /**
+   * Lets the workers whose `tools` input it is wired to ask a collected request's sender, rather than
+   * the player, the questions they post; see `questions.ts`.
+   */
+  readonly chats: boolean;
+  /** Is sure to catch a conflict between changes, as a correctness defect, in every change it looks at; see `conflict.ts`. */
+  readonly seesConflicts: boolean;
+  /**
+   * Answers the support requests waiting for an answer, for tokens drawn from the root tank and time,
+   * and files the real bugs among them at its `done` output as bug requests; see `support.ts`.
+   */
+  readonly answers: AnswersRow | null;
+  /**
+   * Takes no work in. Each `every` minutes, when it has a free place, it writes itself one small debt
+   * ticket marked as its own and runs it like any worker; the change goes out of `done`, and once
+   * merged pays debt down; see `debt.ts`, `systems/debt.ts` and `systems/flow.ts`.
+   */
+  readonly gardens: boolean;
+  /**
+   * While placed, every run on a part with a model starts with more context and rolls its fit around
+   * a better mean while the knowledge is fresher than `stale`, and a worse one below it: `lift` is
+   * what a fresh knowledge adds to the mean, `harm` what an empty one takes off; see `knowledge.ts`.
+   */
+  readonly knows: { readonly stale: number; readonly lift: number; readonly harm: number } | null;
+  /**
+   * While placed, a medium or large ticket runs as several sessions that hand off: each carries
+   * only its share of the codebase and the ticket, and `context` more for the notes, and each
+   * handoff adds `minutes` of the run's time; see `ceiling.ts`.
+   */
+  readonly notes: { readonly context: number; readonly minutes: number } | null;
+  /**
+   * While placed, a run whose context passes its model's ceiling goes on instead of falling short:
+   * it is compacted down to the ceiling as many times as it needs, each billing `tokens` and
+   * dropping a seeded share, up to `loss`, of the change's correctness; see `ceiling.ts`.
+   */
+  readonly compacts: { readonly tokens: number; readonly loss: number } | null;
+}
+
+/** True when a part's runs are dice rolls that make a change for a model tier of the market: it has a model and neither refines, plans nor gardens. */
+export function rolls(row: PartRow): row is PartRow & { readonly model: ModelRow } {
+  return row.model !== null && !row.refines && !row.plans && !row.gardens && !row.answers;
 }
 
 /** The most characters a row's `says` line may hold. */
@@ -265,8 +333,19 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     estimates: null,
     advises: false,
     collects: null,
+    refines: null,
     measures: null,
     screens: null,
+    plans: false,
+    joins: false,
+    connects: false,
+    chats: false,
+    answers: null,
+    seesConflicts: false,
+    gardens: false,
+    knows: null,
+    notes: null,
+    compacts: null,
     ...spec,
   };
 }
@@ -357,7 +436,7 @@ export function checkRow(row: PartRow): void {
     if (!(row.perCheck.time >= 0 && row.perCheck.cost >= 0)) bad('a permanent check adds time and cost of at least 0');
   }
   if (row.scripted) {
-    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'need', 'merged']) {
+    for (const name of ['item', 'every', 'count', ...QUALITY, 'difficulty', 'kind', 'modules', 'need', 'merged']) {
       if (!settings.has(name)) bad(`a scripted part has a ${name} setting`);
     }
     for (const type of SCRIPTED_TYPES) {
@@ -397,6 +476,7 @@ export function checkRow(row: PartRow): void {
   if (!(row.perUser >= 0) || !Number.isFinite(row.perUser)) bad('perUser is a number of dollars of at least 0');
   if (!(row.perGate >= 0) || !Number.isFinite(row.perGate)) bad('perGate is a number of dollars of at least 0');
   if (row.seesPlanted && row.lens === null) bad('a part that sees planted defects has a lens');
+  if (row.seesConflicts && (row.role !== 'gate' || row.lens === null)) bad('a part that sees conflicts is a gate with a lens');
   const hold = row.ports.find(p => p.name === HOLD.name);
   if (hold && (hold.dir !== 'in' || hold.carries !== 'signal')) bad(`${HOLD.name} is a signal input`);
   if (hold && !row.ports.some(p => p.dir === 'in' && p.carries !== 'signal')) bad(`only a part that takes work has a ${HOLD.name} input`);
@@ -532,6 +612,35 @@ export function checkRow(row: PartRow): void {
       if (!(share >= 0 && share <= 1)) bad(`the share of ${name} is between 0 and 1`);
     }
   }
+  if (row.refines) {
+    const { clarity } = row.refines;
+    if (row.role !== 'worker' || row.model === null) bad('a part that refines is a worker with a model');
+    if (row.ports.some(p => p.dir === 'in' && p.carries !== 'request' && p.carries !== 'signal')) bad('a part that refines takes only requests, and signals');
+    if (outs.get('gave up')?.carries !== 'request') bad('a part that refines gives requests up out of gave up');
+    if (clarity.length !== DEPTH.options!.length || clarity.some((c, i) => !(c > 0 && c < 1) || (i > 0 && c < clarity[i - 1]!))) {
+      bad(`a part that refines names a clarity above 0 and below 1 for each ${DEPTH.name}, none lower than the one before`);
+    }
+  }
+  if (row.plans) {
+    if (row.role !== 'worker' || row.model === null || row.refines) bad('a part that plans is a worker with a model that does not refine');
+    if (row.ports.some(p => p.dir === 'in' && p.carries !== 'ticket' && p.carries !== 'signal')) bad('a part that plans takes only tickets, and signals');
+    if (outs.get('gave up')?.carries !== 'ticket') bad('a part that plans gives tickets up out of gave up');
+  }
+  if (row.joins) {
+    const into = row.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
+    if (row.role !== 'controller' || row.model !== null || into.length !== 1 || into[0]!.carries !== 'change' || into[0]!.name !== 'in' || outs.get('done')?.carries !== 'change') {
+      bad('a part that joins is a controller with no model, one work input in that carries change, and a done output that carries change');
+    }
+    if (row.capacity !== 0) bad('a part that joins works nothing: it holds');
+  }
+  if (row.answers) {
+    if (row.role !== 'worker' || row.model === null || row.refines || row.plans || row.gardens) bad('a part that answers support is a worker with a model that neither refines, plans nor gardens');
+    if (row.ports.length !== 1 || outs.get('done')?.carries !== 'request') bad('a part that answers support has no input and one output, done, that carries request');
+    if (!(row.answers.misfile >= 0 && row.answers.misfile <= 1)) bad('the share of answers that misfile is between 0 and 1');
+    if (!(row.capacity >= 1)) bad('a part that answers support works at least one request at a time');
+    if (!(row.cost > 0) || row.account !== 'tokens') bad('a part that answers support bills tokens for each answer');
+  }
+  if (settings.has(DEPTH.name) && !row.refines) bad(`only a part that refines has a ${DEPTH.name} setting`);
   if (row.measures) {
     const { tokens, every } = row.measures;
     if (row.role !== 'sensor' || !row.reports.includes('models')) bad('a part that measures is a sensor that reports models');
@@ -551,6 +660,56 @@ export function checkRow(row: PartRow): void {
       bad('a part that screens is a gate with a lens, no model, one input in that carries request and done, failed and gave up outputs that carry request');
     }
     if (!(row.screens.catches >= 0 && row.screens.catches <= 1)) bad('the chance of catching an injected request is between 0 and 1');
+  }
+  const tools = row.ports.find(p => p.dir === 'in' && p.name === TOOLS.name);
+  if (tools && (tools.carries !== 'signal' || row.role !== 'worker' || row.model === null || row.refines)) {
+    bad(`only a worker that rolls changes has a ${TOOLS.name} input, and it is a signal input`);
+  }
+  if (tools && !['ticket', 'request'].every(type => row.ports.some(p => p.dir === 'in' && p.carries === type))) {
+    bad(`a part with a ${TOOLS.name} input takes tickets and requests`);
+  }
+  for (const wanted of [TAKES, ORDER, MIX, ASK_BELOW, WAIT]) {
+    const own = settings.get(wanted.name);
+    if (!tools && own) bad(`only a part with a ${TOOLS.name} input has a ${wanted.name} setting`);
+    if (tools && (!own || own.min !== wanted.min || own.max !== wanted.max || own.step !== wanted.step || own.options?.join() !== wanted.options?.join())) {
+      bad(`a part with a ${TOOLS.name} input has a ${wanted.name} setting from ${wanted.min} to ${wanted.max} in steps of ${wanted.step}${wanted.options ? `, picking one of ${wanted.options.join(', ')}` : ''}`);
+    }
+  }
+  const backlogAccess = settings.get(BACKLOG_ACCESS.name);
+  if (backlogAccess && !row.connects) bad(`only a part that connects has an ${BACKLOG_ACCESS.name} setting`);
+  if (row.connects) {
+    if (row.role !== 'controller' || row.ports.length !== 1 || outs.get(TOOLS.name)?.carries !== 'signal') {
+      bad(`a part that connects is a controller with one signal output, ${TOOLS.name}`);
+    }
+    if (!backlogAccess || backlogAccess.min !== BACKLOG_ACCESS.min || backlogAccess.max !== BACKLOG_ACCESS.max || backlogAccess.step !== BACKLOG_ACCESS.step || backlogAccess.options?.join() !== BACKLOG_ACCESS.options!.join()) {
+      bad(`a part that connects has an ${BACKLOG_ACCESS.name} setting from ${BACKLOG_ACCESS.min} to ${BACKLOG_ACCESS.max} in steps of ${BACKLOG_ACCESS.step}, picking one of ${BACKLOG_ACCESS.options!.join(', ')}`);
+    }
+  }
+  if (row.chats && (row.connects || row.role !== 'controller' || row.ports.length !== 1 || outs.get(TOOLS.name)?.carries !== 'signal')) {
+    bad(`a part that chats is a controller with one signal output, ${TOOLS.name}, and does not connect`);
+  }
+  if (row.gardens) {
+    const every = settings.get(GARDEN_EVERY.name);
+    if (row.role !== 'worker' || row.model === null || row.refines || row.plans) bad('a part that gardens is a worker with a model that neither refines nor plans');
+    if (row.ports.length !== 1 || outs.get('done')?.carries !== 'change') bad('a part that gardens takes nothing in and has one output, done, that carries change');
+    if (!every || every.min !== GARDEN_EVERY.min || every.max !== GARDEN_EVERY.max || every.step !== GARDEN_EVERY.step) {
+      bad(`a part that gardens has an ${GARDEN_EVERY.name} setting from ${GARDEN_EVERY.min} to ${GARDEN_EVERY.max} in steps of ${GARDEN_EVERY.step}`);
+    }
+  }
+  if (row.knows) {
+    const { stale, lift, harm } = row.knows;
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that knows is a controller with no ports');
+    if (!(stale > 0 && stale < 1)) bad('the level under which knowledge is stale is above 0 and below 1');
+    if (!(lift > 0 && harm > 0)) bad('knowledge lifts and harms by more than 0');
+  }
+  if (row.notes) {
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that keeps notes is a controller with no ports');
+    if (!(row.notes.context >= 0 && row.notes.minutes >= 0)) bad('notes add no less than 0 context and 0 minutes');
+  }
+  if (row.compacts) {
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that compacts is a controller with no ports');
+    if (!(row.compacts.tokens > 0)) bad('a compaction bills more than 0 tokens');
+    if (!(row.compacts.loss > 0 && row.compacts.loss < 1)) bad('a compaction drops more than 0 and less than all of the correctness');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {
@@ -576,13 +735,15 @@ export function checkRow(row: PartRow): void {
     if (!provider) bad('a model has a provider');
     if (!(reach >= 0 && reach <= 1)) bad('a model reaches between 0 and 1');
     if (!(row.model.context > 0)) bad('a model has a context ceiling above 0');
-    const effort = settings.get(EFFORT.name);
-    if (!effort || effort.min !== EFFORT.min || effort.max !== EFFORT.max || effort.step !== EFFORT.step) {
-      bad(`a part with a model has an ${EFFORT.name} setting from ${EFFORT.min} to ${EFFORT.max} in steps of ${EFFORT.step}`);
+    const level = row.refines ? DEPTH : EFFORT;
+    const effort = settings.get(level.name);
+    if (!effort || effort.min !== level.min || effort.max !== level.max || effort.step !== level.step) {
+      bad(`a part with a model has ${level === DEPTH ? 'a' : 'an'} ${level.name} setting from ${level.min} to ${level.max} in steps of ${level.step}`);
     }
     if (row.ports.some(p => p.dir === 'in' && p.carries === 'release')) {
       bad('a part with a model takes tickets and changes');
     }
-    if (outs.get('done')?.carries !== 'change') bad('a part with a model sends changes out of done');
+    const made = row.answers ? 'request' : row.refines || row.plans ? 'ticket' : 'change';
+    if (outs.get('done')?.carries !== made) bad(`a part with a model sends ${made}s out of done`);
   }
 }

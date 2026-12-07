@@ -3,13 +3,14 @@
  * reading and the state reading of the part, and nothing else, so a part added to the catalog is drawn with no change here.
  */
 import type { PartRow } from '../engine/part';
-import type { StateReading, TankReading } from '../engine/readings';
-import { GAUGE, drawGauge } from './gauge';
+import type { ContextReading, StateReading, TankReading } from '../engine/readings';
+import { GAUGE, drawContextGauge, drawGauge } from './gauge';
 import { PART, portPoints, type Point } from './geometry';
 import { drawIcon } from './icon-draw';
 import { iconFor } from './icons';
 import { LIGHT, drawLight, stateColor } from './light';
 import { STRIPE, drawStripe } from './stripe';
+import { contextPast } from './stocks';
 import { share } from './tank';
 
 export interface Theme {
@@ -62,16 +63,29 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number): string
   return `${text.slice(0, cut)}…`;
 }
 
+/** What a tile shows of the stocks: how full a worker's context is, or null; and whether a conflict was just caught here. */
+export interface Marks {
+  readonly context: ContextReading | null;
+  readonly conflict: boolean;
+}
+
+/** A tile with no stock to show. */
+export const NO_MARKS: Marks = { context: null, conflict: false };
+
+/** The word a tile says while a conflict flashes on it. */
+export const CONFLICT_WORD = 'conflict';
+
 /**
  * Draws a machine tile with its top-left corner at (x, y); `k` is the view's scale, so lines stay one screen pixel.
  * Left edge: the role's stripe. Then the icon, the kind and, under it, one word of state. Top right: the part's
  * number and the light of its state. Bottom edge: a meter that fills as the item furthest along nears done.
  * A selected body has a thick border and an outline around it. A part that holds a tank shows its gauge
  * at the right of the bottom strip, where its work sits. A part not placed yet has no number and no state: pass null.
+ * `marks` are the stocks on the tile: a worker's context against its ceiling, and a conflict a gate caught a moment ago.
  * `note` is one short line under the state word, for what holds the part, which output a router has open or
  * where a controller's input stands against its level; it stops short of the gauge.
  */
-export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, state: StateReading | null, note: string | null, theme: Theme, k: number): void {
+export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id: number | null, row: PartRow, selected: boolean, tank: TankReading | null, state: StateReading | null, note: string | null, marks: Marks, theme: Theme, k: number): void {
   ctx.fillStyle = theme.fill;
   ctx.fillRect(x, y, PART.w, PART.h);
   ctx.strokeStyle = selected ? theme.focus : theme.border;
@@ -106,6 +120,24 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
       ctx.fillStyle = theme.green;
       ctx.fillRect(x + STRIPE.w, y + PART.h - METER.h - 1, (PART.w - STRIPE.w - 1) * state.progress, METER.h);
     }
+  }
+  if (marks.context) {
+    const past = contextPast(marks.context);
+    ctx.fillStyle = past ? theme.red : theme.muted;
+    ctx.font = `10px ${theme.mono}`;
+    ctx.fillText('context', x + TEXT_X, y + 18);
+    drawContextGauge(ctx, x + TEXT_X + 46, y + 13, marks.context, theme, k);
+  }
+  if (marks.conflict) {
+    const gap = 7;
+    ctx.strokeStyle = theme.red;
+    ctx.lineWidth = 2 / k;
+    ctx.strokeRect(x - gap, y - gap, PART.w + 2 * gap, PART.h + 2 * gap);
+    ctx.fillStyle = theme.red;
+    ctx.font = `11px ${theme.mono}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(CONFLICT_WORD, x + PART.w - PAD, y + 50);
+    ctx.textAlign = 'left';
   }
   ctx.fillStyle = theme.muted;
   ctx.font = `11px ${theme.mono}`;

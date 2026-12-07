@@ -145,6 +145,8 @@ describe('looks', () => {
     quality: { correctness: 0.2, fit: 0.2, operability: 0.2, maintainability: 0.9, ...quality },
     difficulty: 0.5,
     size: 'small',
+    clarity: 1,
+    kind: 'feature',
     attempt,
     report: null,
     merged: false,
@@ -219,7 +221,7 @@ describe('rows', () => {
 
   test('every catalog gate has a lens, merge and drop have none, and each lens is one the catalog names', () => {
     const gates = [...RULES.parts.values()].filter(r => r.role === 'gate' && !r.merges && !r.drops);
-    expect(gates.map(r => r.lens).sort()).toEqual(['evaluator', 'guardrail', 'holdout', 'integration suite', 'lint', 'model', 'staging', 'twin', 'unit tests']);
+    expect(gates.map(r => r.lens).sort()).toEqual(['evaluator', 'guardrail', 'holdout', 'integration suite', 'lint', 'model', 'queue', 'staging', 'twin', 'unit tests']);
     expect(RULES.parts.get('merge')).toMatchObject({ merges: true, lens: null });
   });
 });

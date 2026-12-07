@@ -29,7 +29,7 @@ export const suite: System<SuiteState> = {
     const lenses = new Map<string, { nominal: number; real: number }>();
     for (const station of world.stations.values()) {
       const { row } = station;
-      if (row.role !== 'gate' || row.lens === null || row.screens !== null) continue;
+      if (row.role !== 'gate' || row.lens === null || row.screens !== null || row.seesConflicts) continue;
       const rates = ratesOf(row, station.settings);
       const best = lenses.get(row.lens) ?? { nominal: 0, real: 0 };
       best.nominal = Math.max(best.nominal, average(rates));

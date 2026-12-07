@@ -9,6 +9,7 @@ import { liveResponder } from './live-responder';
  */
 export const liveResponderWrite: Layout = {
   name: 'live-responder-write',
+  compared: true,
   inputs: [
     ...liveResponder.inputs,
     { type: 'set', id: 8, setting: 'production access', value: 2 },

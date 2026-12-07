@@ -3,6 +3,7 @@ import { describeOutside, keepOutside, lineOf, NEWS_KEPT, OUTSIDE_WORDS, type Ou
 import { RULES } from '../../src/engine/catalog';
 import { CLOCK } from '../../src/engine/clock';
 import { DECK } from '../../src/engine/deck';
+import { opensIncident } from '../../src/engine/outside';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { newsReadings, readings, type NewsReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
@@ -11,7 +12,7 @@ const news = (over: Partial<NewsReading>): NewsReading => ({ what: 'landed', inc
 
 describe('the words of the news line', () => {
   test('every outside event of the deck has its own plain line, and none asks the player for anything', () => {
-    expect(Object.keys(OUTSIDE_WORDS).sort()).toEqual(DECK.filter(row => !row.market).map(row => row.kind));
+    expect(Object.keys(OUTSIDE_WORDS).sort()).toEqual(DECK.filter(opensIncident).map(row => row.kind));
     for (const words of Object.values(OUTSIDE_WORDS)) expect(words).toMatch(/^[A-Z][^!?:]*\.$/);
   });
 
@@ -26,7 +27,7 @@ describe('the words of the news line', () => {
 });
 
 describe('what the news keeps', () => {
-  const landed = (n: number) => news({ incident: n, day: n, event: DECK[n % DECK.length]!.kind });
+  const landed = (n: number) => news({ incident: n, day: n, event: DECK.filter(opensIncident)[n % 6]!.kind });
 
   test('the newest event comes first, and one that is not a landing is left out', () => {
     const kept = keepOutside([], [landed(1), news({ what: 'found', incident: 1 }), landed(2)]);

@@ -12,7 +12,7 @@ import { dayOf } from './clock';
 import { draw, drawKey } from './draw';
 import { held } from './held';
 import type { Datum } from './log';
-import type { Kind, Request } from './item';
+import { BUG, FULL_CLARITY, type Kind, type Request, type Size, type Ticket } from './item';
 import { NEEDS } from './market';
 import type { World } from './world';
 import { emit } from './world';
@@ -26,12 +26,17 @@ export const REQUEST = {
   loudValue: 0.3,
   /** The least a request is worth. */
   valueFloor: 0.05,
+  /** The least clear a collected request is. */
+  collectedClarity: 0.35,
+  /** How much clearer than that a collected request may be, at the most. */
+  collectedSpan: 0.35,
 };
 
 const VALUE = drawKey('request.value');
 const WANTED = drawKey('request.wanted');
 const NEED = drawKey('request.need');
 const LOUD_WANTED = drawKey('request.loud wanted');
+const CLARITY = drawKey('request.clarity');
 const DIFFICULTY = drawKey('ticket.difficulty');
 
 /** The two decimals a request's numbers keep. */
@@ -59,6 +64,25 @@ export function difficultyOf(seed: number, id: number): number {
   return hundredths(draw(seed, DIFFICULTY, id));
 }
 
+/** How clear a collected request is: drawn from the seed and the request, from `collectedClarity` up by at most `collectedSpan`. */
+export function collectedClarityOf(seed: number, id: number): number {
+  return hundredths(REQUEST.collectedClarity + REQUEST.collectedSpan * draw(seed, CLARITY, id));
+}
+
+/** The ticket a request becomes, of the request's kind, small unless said otherwise, as clear as `clarity`, answering the request's need and carrying its hidden injected flag. It keeps the request's id. */
+export function ticketFrom(seed: number, request: Request, clarity: number = request.clarity, size: Size = 'small'): Ticket {
+  return {
+    id: request.id,
+    type: 'ticket',
+    difficulty: difficultyOf(seed, request.id),
+    size,
+    clarity,
+    kind: request.kind,
+    ...(request.need === undefined ? {} : { need: request.need }),
+    ...(request.injected ? { injected: true } : {}),
+  };
+}
+
 /** The need a request answers, drawn from the seed and the request. */
 export function needOf(seed: number, id: number): number {
   return Math.floor(draw(seed, NEED, id) * NEEDS);
@@ -67,9 +91,6 @@ export function needOf(seed: number, id: number): number {
 export function isNeed(need: unknown): need is number {
   return typeof need === 'number' && Number.isInteger(need) && need >= 0 && need < NEEDS;
 }
-
-/** The kind a request that is really a bug is filed as when the player says so. */
-const BUG: Kind = 'bug';
 
 export type RequestSpec = Omit<Request, 'id' | 'type'>;
 
@@ -95,6 +116,7 @@ export function fileRequest(world: World, make: (id: number) => Filing, line: nu
     kind: spec.kind,
     wanted: spec.wanted,
     value: spec.value,
+    clarity: spec.clarity,
     repeats: spec.repeats ?? 0,
     bug: spec.bug,
     loud,
@@ -106,7 +128,7 @@ export function fileRequest(world: World, make: (id: number) => Filing, line: nu
   return id;
 }
 
-/** The player's own idea: wanted by nobody yet, worth what the seed says, answering `need` when it names one. */
+/** The player's own idea: wanted by nobody yet, worth what the seed says, clear to the one who had it, answering `need` when it names one. */
 export function ownRequest(world: World, id: number, kind: Kind, need: number | undefined): Filing {
   const spec = {
     kind,
@@ -114,9 +136,48 @@ export function ownRequest(world: World, id: number, kind: Kind, need: number | 
     wanted: 0,
     arrived: dayOf(world.t),
     value: valueOf(world.seed, id),
+    clarity: FULL_CLARITY,
     bug: kind === BUG,
     injected: false,
     ...(need === undefined ? {} : { need }),
+  };
+  return { spec, loud: false };
+}
+
+/** What a request that a closed incident filed names as its source: not a part, not the player. */
+export const INCIDENT_SOURCE = 'incident';
+
+/** The bug request a closed incident files: wanted as much as it is worth, clear (the fault is known), never injected, answering no need. */
+export function incidentBug(world: World, id: number): Filing {
+  const value = valueOf(world.seed, id);
+  const spec = {
+    kind: BUG,
+    source: INCIDENT_SOURCE,
+    wanted: wantedOf(world.seed, id, value),
+    arrived: dayOf(world.t),
+    value,
+    clarity: FULL_CLARITY,
+    bug: true,
+    injected: false,
+  };
+  return { spec, loud: false };
+}
+
+/** What a request that support filed names as its source: not a part, not the player. */
+export const SUPPORT_SOURCE = 'support';
+
+/** The bug request that answering a support request files: as clear as a collected one, wanted as much as it is worth, never injected, answering no need. `real` is whether it really is a bug. */
+export function supportBug(world: World, id: number, real: boolean): Filing {
+  const value = valueOf(world.seed, id);
+  const spec = {
+    kind: BUG,
+    source: SUPPORT_SOURCE,
+    wanted: wantedOf(world.seed, id, value),
+    arrived: dayOf(world.t),
+    value,
+    clarity: collectedClarityOf(world.seed, id),
+    bug: real,
+    injected: false,
   };
   return { spec, loud: false };
 }

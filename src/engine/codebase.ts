@@ -5,6 +5,7 @@
  * the context passes the ceiling of the model's row (see `roll.ts`). The stock is state of the
  * `codebase` system, changed only by the events it sees and read only through its readings.
  */
+import { knowledgeContext } from './knowledge';
 import type { PartRow } from './part';
 import type { World } from './world';
 
@@ -21,7 +22,7 @@ export const CODEBASE = {
   /** A run's price steps up in this many parts of the price on an empty codebase, so sums of tokens stay exact. */
   steps: 16,
   /** What a run's mean quality loses for each whole ceiling of context it carries past the model's ceiling. */
-  fall: 0.5,
+  fall: 1.5,
 } as const;
 
 /** The state of the `codebase` system. */
@@ -53,7 +54,7 @@ export function codebaseOf(world: World): Codebase | undefined {
   return index < 0 ? undefined : (world.state[index] as Codebase);
 }
 
-/** The context a run on this row would start with now. A row without a model carries none. */
+/** The context a run on this row would start with now, with what a knowledge base adds (see `knowledge.ts`). A row without a model carries none. */
 export function contextFor(world: World, row: PartRow): number {
-  return row.model ? contextOf(codebaseOf(world)?.size ?? 0) : 0;
+  return row.model ? contextOf(codebaseOf(world)?.size ?? 0) + knowledgeContext(world, row) : 0;
 }

@@ -45,6 +45,9 @@ const HIDDEN = [
   'bounced while flaky',
   'bugs filed as requests',
   'checks removed',
+  'closed wrongly',
+  'conflicts merged',
+  'cost per good merge',
   'defects past a permanent check',
   'duplicates',
   'escaped by month',
@@ -60,10 +63,14 @@ const HIDDEN = [
   'marketing missteps',
   'misrouted',
   'model events',
+  'plan errors',
   'planted defects',
   'removals blocked',
   'rotted while waiting',
+  'support misfiled',
   'tokens burned by false positives',
+  'value lost to competitors',
+  'value lost waiting',
   'value of requests built',
 ];
 
@@ -89,6 +96,8 @@ const ALWAYS = [
   'month',
   'parts unlocked',
   'price',
+  'support waiting',
+  'tickets waiting in the backlog',
 ];
 
 /** Runs that between them make every system return every reading it ever returns. */
@@ -224,11 +233,11 @@ describe('the scores a sensor reveals', () => {
   const names = (run: Run) => scores(run.world).map(s => s.key);
   const seen = (run: Run) => seenScores(run.world).map(s => s.key);
 
-  test('the longest run of dark days is always seen; runway needs spend; margin and token spend need market and spend', () => {
+  test('the longest run of dark days is always seen; runway needs spend; the tier needs the market; margin and token spend need market and spend', () => {
     const none = runOf('ship-fit', 'idle', 120);
     expect(seen(none)).toEqual(['longest run of dark days']);
     expect(seen(runOf('ship-fit', 'idle', 120, ['cost meter']))).toEqual(['longest run of dark days', 'months of runway']);
-    expect(seen(runOf('ship-fit', 'idle', 120, ['analytics']))).toEqual(['longest run of dark days']);
+    expect(seen(runOf('ship-fit', 'idle', 120, ['analytics']))).toEqual(['longest run of dark days', 'scale tier reached']);
     expect(seen(runOf('ship-fit', 'idle', 120, ['analytics', 'cost meter']))).toEqual(names(none));
   });
 });

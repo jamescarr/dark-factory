@@ -73,6 +73,8 @@ export interface Production {
   readonly subscribers: Map<string, number>;
   /** Changes shipped so far. */
   features: number;
+  /** Reliability changes shipped so far: each lowers the chance that a latent defect fires (see `fireChance`). */
+  reliability: number;
   /** Defects that have not fired, by `defectKey`, oldest first. */
   readonly latent: Map<number, Defect>;
   /** Incidents that have not closed, by id. */
@@ -89,6 +91,7 @@ export function newProduction(): Production {
     launch: null,
     subscribers: new Map(),
     features: 0,
+    reliability: 0,
     latent: new Map(),
     incidents: new Map(),
     nextIncident: 1,

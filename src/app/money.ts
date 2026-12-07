@@ -70,6 +70,7 @@ export function written({ key, value }: Reading): string {
     case 'deploy frequency':
       return `${text(value)} a day`;
     case 'reputation':
+    case 'knowledge freshness':
       return `${Math.round(value * 100)}%`;
     case 'runway':
     case 'months of runway':

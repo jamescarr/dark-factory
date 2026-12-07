@@ -27,9 +27,11 @@
 - The page is one viewport and never scrolls. The board takes most of it; panels sit in narrow rails beside it and scroll inside themselves.
 - An empty board is a finished screen: one line of hint, nothing else.
 - Motion only shows flow (an item moving, a light changing) and stops under reduced motion.
-- The board is a factory floor: a faint grid, work wires drawn as belts with items riding them, parts as machine tiles.
+- The board is a factory floor: a faint grid, parts as machine tiles, and work wires as thin lines with an arrow at the input and items riding them.
 - Every part has a line icon: 1.5 px strokes on a 24 px grid, square caps, no fill, in the text color. Two icons never differ by color alone.
 - A machine tile says its state twice: a light with its own shape, and a word.
+- A port's name shows while the pointer is over its part, while the part is selected and while a wire is being drawn. A queue count shows only while work waits there.
+- No text on the board is smaller than 11 px at any zoom.
 
 ## Never
 
@@ -55,3 +57,4 @@
 - 2026-12-06 — Factory floor: grid, belts, machine tiles and line icons, chosen by the owner over polish alone. Colors, type and square corners are unchanged.
 - 2026-12-06 — Parts unlock as the company grows. A new run waits at Day 0 until the first move.
 - 2026-12-06 — A dark day is a day with no act on which a release went live. Idle days no longer count.
+- 2026-12-06 — Belts replaced by thin arrowed wires, port names shown on demand, board text at least 11 px. The belts' double lines and chevrons drew the eye more than the parts did, and labels always on collided.

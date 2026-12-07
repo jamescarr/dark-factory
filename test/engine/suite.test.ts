@@ -29,8 +29,8 @@ const truth = (run: Run, key: string) => read(readings(run.world), key) as numbe
 const seen = (run: Run, key: string) => read(seenReadings(run.world), key) as number | undefined;
 const months = (run: Run) => String(read(readings(run.world), 'escaped by month')).split(', ').map(Number);
 
-// The line's start tokens run dry on day 62; a second fund keeps it merging for all 90 days.
-const FUND: Command = { type: 'fund', tank: 'root', amount: 5000 };
+// The line's start tokens run dry before day 60, sooner as debt makes each run dearer; a second fund keeps it merging for all 90 days.
+const FUND: Command = { type: 'fund', tank: 'root', amount: 8000 };
 const UNIT = 'real catch rate, unit tests';
 
 describe('coverage and the real catch rate', () => {
@@ -118,7 +118,7 @@ describe('what the player sees of the suite', () => {
   });
 
   test('every lens a gate looks with has a place in the sight table, in the suite group', () => {
-    const lenses = new Set(PARTS.flatMap(p => (p.role === 'gate' && p.lens !== null && p.screens === null ? [p.lens] : [])));
+    const lenses = new Set(PARTS.flatMap(p => (p.role === 'gate' && p.lens !== null && p.screens === null && !p.seesConflicts ? [p.lens] : [])));
     for (const lens of lenses) expect(SIGHT[`real catch rate, ${lens}`]).toBe('suite');
     expect(Object.keys(SIGHT).filter(key => key.startsWith('real catch rate, ')).length).toBe(lenses.size);
   });

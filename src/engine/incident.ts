@@ -4,7 +4,8 @@
  * carried it. A release can also crash the moment it goes live, with a chance that grows with the
  * features already live, the size of the release and the hidden defects it carries, and with no
  * users in it. A fired defect or a crash opens an incident, and the release's deploy strategy says how
- * many users it harms until it is mitigated and how long mitigating takes. A release that goes live
+ * many users it harms until it is mitigated and how long mitigating takes. Each reliability change
+ * shipped lowers the chance that a defect fires; each bug change shipped removes a latent defect. A release that goes live
  * puts right the detected incidents of the releases before it (see `redeployed`). Each stage lasts a number of minutes that the
  * parts placed on the board can cut; the first stage ends by itself, the rest wait for a hand or for a part that responds.
  *
@@ -25,6 +26,8 @@ export const INCIDENT = {
   perFeature: 0.1,
   /** Added to the rate for each change beyond the first in the release that carried the defect. */
   batchHazard: 0.05,
+  /** The share each reliability change shipped takes off the chance that a defect fires: the rate keeps `1 - perReliability` of itself for each. */
+  perReliability: 0.05,
   /** Added to the diagnose stage for each change beyond the first in the release. */
   batchDiagnose: 0.1,
   /** The chance a release of one change with no defect crashes going live onto an empty product, as a rate per deploy. */
@@ -90,12 +93,13 @@ export function trafficNow(world: World): number {
   return Math.round(trafficOf(world) * HOURLY[hourOf(world.t)]!);
 }
 
-/** The chance, in [0, 1), that a latent defect fires on one day. */
-export function fireChance(users: number, features: number, defect: Pick<Defect, 'field' | 'size'>): number {
+/** The chance, in [0, 1), that a latent defect fires on one day, with `reliable` reliability changes shipped. */
+export function fireChance(users: number, features: number, defect: Pick<Defect, 'field' | 'size'>, reliable = 0): number {
   const rate =
     INCIDENT.perUserDay *
     users *
     WEIGHT[defect.field] *
+    (1 - INCIDENT.perReliability) ** reliable *
     (1 + INCIDENT.perFeature * Math.max(0, features - 1)) *
     (1 + INCIDENT.batchHazard * (defect.size - 1));
   return 1 - Math.exp(-rate);

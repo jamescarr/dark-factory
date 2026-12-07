@@ -10,6 +10,7 @@ import { liveResponder } from './live-responder';
  */
 export const liveChaos: Layout = {
   name: 'live-chaos',
+  compared: true,
   inputs: [
     ...liveResponder.inputs,
     { type: 'place', kind: 'chaos', x: 1200, y: 400 },

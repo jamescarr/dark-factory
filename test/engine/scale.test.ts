@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
+import { ALONE } from '../../src/engine/ceiling';
 import { CLOCK } from '../../src/engine/clock';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { digitalTwin } from '../../src/engine/parts/digital-twin';
@@ -132,7 +133,7 @@ describe('costs that arrive with scale', () => {
     const startCi = (run: Run, part: number, minutes: number) => {
       const item = run.world.nextItemId++;
       const { world } = run;
-      world.stations.get(part)!.work.push({ item, start: world.t, until: world.t + minutes, effort: 1, clarity: 1, round: 1, reach: 1, advice: 0, context: 0 });
+      world.stations.get(part)!.work.push({ item, start: world.t, until: world.t + minutes, effort: 1, clarity: 1, round: 1, reach: 1, advice: 0, context: 0, burden: 1, aid: 0, session: ALONE });
       emit(world, 'item', { op: 'started', id: item, part, tokens: 0 });
     };
     const place = (run: Run, kind: string) => run.submit({ type: 'place', kind, x: 0, y: 0 });

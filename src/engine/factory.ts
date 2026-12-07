@@ -6,14 +6,17 @@
 import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
 import { contextFor } from './codebase';
+import { saved, sessionFor, type Session } from './ceiling';
+import { burdenFor } from './debt';
+import { aidFor } from './knowledge';
 import { STRATEGY, strategyOf } from './deploy';
 import { gatewayOf, priceOf } from './gateway';
 import type { Carries, Change, NewItem } from './item';
-import { newChange, QUALITY } from './item';
+import { KINDS, newChange, QUALITY, sizeOf } from './item';
 import { cost } from './money';
 import { fits, stepUp, type PartRow, type SettingRow } from './part';
 import { REASONS, type Reason } from './reasons';
-import { EFFORT, terms } from './roll';
+import { effortOf, terms } from './roll';
 import { isFact, isRule, sameCondition, type Condition, type RouteRule } from './route';
 import { holding } from './signal';
 import { VERSION, versionRefusal } from './versions';
@@ -78,8 +81,11 @@ export interface Station {
    * `reach` is the share of its model's reach the run keeps: 1 at its own provider, less once a gateway has moved it.
    * `advice` is the reach the advisor wired to the worker sent when the run started: 0 with none.
    * `context` is what the run carries of the codebase when it began; 0 for a part without a model.
+   * `burden` is what debt adds to the price of the run, as a multiple of the price with none; 1 for a part without a model.
+   * `aid` is what the knowledge the run began with adds to the mean of its fit, or takes off it; 0 with no knowledge base placed.
+   * `session` is what the context ceiling makes of the run: the context it rolls against its model's ceiling, its sessions and compactions (see `ceiling.ts`).
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number; readonly burden: number; readonly aid: number; readonly session: Session }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -90,8 +96,14 @@ export interface Station {
   readonly signals: Map<string, number>;
   /** The round a gate that reworks starts next for an item it failed and has rounds left for, by item id. */
   readonly rounds: Map<number, number>;
+  /** Items it has taken out of the backlog itself, by kind in `KINDS` order: what a `mix` setting measures its shares against. */
+  readonly pulled: number[];
   /** The clarity of the last run it started on its own while a gateway was placed, for the gateway's cache; -1 before one. */
   template: number;
+  /** The context of the last run it started, which the next run's context cache is checked against; -1 before one. */
+  lastContext: number;
+  /** The changes a part that joins holds for plans still waiting for a piece, by plan id, in the order they came. */
+  readonly pieces: Map<number, number[]>;
 }
 
 export function newStation(row: PartRow, t: number): Station {
@@ -112,7 +124,10 @@ export function newStation(row: PartRow, t: number): Station {
     received: 0,
     signals: new Map(),
     rounds: new Map(),
+    pulled: KINDS.map(() => 0),
     template: -1,
+    lastContext: -1,
+    pieces: new Map(),
   };
 }
 
@@ -256,6 +271,7 @@ export function removeStation(world: World, id: number): void {
   const gone = [
     ...[...station.queues.values()].flatMap(q => q.items),
     ...station.work.map(w => w.item),
+    ...[...station.pieces.values()].flat(),
     ...[...station.outlets.values()].flatMap(o => o.items),
   ];
   for (const item of gone) discard(world, id, item);
@@ -339,32 +355,41 @@ export function removeTap(world: World, id: number): void {
 /** The items a part holds: queued, in work and waiting at its outputs. */
 export function load(station: Station): number {
   let held = station.work.length;
+  for (const group of station.pieces.values()) held += group.length;
   for (const queue of station.queues.values()) held += queue.items.length;
   for (const outlet of station.outlets.values()) held += outlet.items.length;
   return held;
 }
 
 /**
- * A new item, at the end of an output port's line. A change carries its four hidden quality fields.
+ * A new item, at the end of an output port's line, or in no line yet when `queued` is false: the part
+ * that made it is about to start work on it. A change carries its four hidden quality fields.
  * A ticket or a change may carry the need it answers, a hidden number like the quality fields.
  */
-export function makeItem(world: World, part: number, port: string, spec: NewItem): number {
+export function makeItem(world: World, part: number, port: string, spec: NewItem, queued = true): number {
   const id = world.nextItemId++;
-  const data: Record<string, number | string> = { op: 'made', id, type: spec.type, part, port };
+  const data: Record<string, number | string | boolean> = { op: 'made', id, type: spec.type, part, port };
   if (spec.type !== 'release') {
     data.difficulty = spec.difficulty;
     data.size = spec.size;
+    data.clarity = spec.clarity;
+    data.kind = spec.kind;
+    if (spec.modules !== undefined) data.modules = spec.modules;
     if (spec.need !== undefined) data.need = spec.need;
+    if (spec.type === 'ticket' && spec.plan) data.plan = spec.plan.id;
+    if (spec.type === 'ticket' && spec.gardened) data.gardened = true;
   }
   if (spec.type === 'change') {
-    world.items.set(id, newChange(id, spec.quality, spec.difficulty, spec.size, 1, spec.need));
+    const change = newChange(id, spec.quality, spec.difficulty, spec.size, spec.clarity, spec.kind, 1, spec.need);
+    if (spec.modules !== undefined) change.modules = spec.modules;
+    world.items.set(id, change);
     for (const field of QUALITY) data[field] = spec.quality[field];
   } else if (spec.type === 'release') {
     world.items.set(id, { id, type: 'release', changes: [] });
   } else {
     world.items.set(id, { id, ...spec });
   }
-  world.stations.get(part)!.outlets.get(port)!.items.push(id);
+  if (queued) world.stations.get(part)!.outlets.get(port)!.items.push(id);
   emit(world, 'item', data);
   return id;
 }
@@ -372,22 +397,35 @@ export function makeItem(world: World, part: number, port: string, spec: NewItem
 /**
  * An item enters work. It takes the row's time and bills the row's tokens, both at the part's
  * effort now and, for a part with a model, at the context the codebase gives the run (see
- * `codebase.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
+ * `codebase.ts`) and the burden debt gives it (see `debt.ts`). `clarity` is how much of the work was written down for the run: a hand prompt
  * passes 1, a part's own trigger passes its template's clarity and `own`. A gateway may change
  * the price and the reach of the run (see `gateway.ts`), and an advisor wired to the part bills its
- * own tokens and lifts the run (see `advice.ts`). Returns the tokens the part billed, the advisor's not among them.
+ * own tokens and lifts the run (see `advice.ts`). A part whose context has not changed since its last run
+ * saves what `saved` says, and a compactor bills for the compactions (see `ceiling.ts`); the cache is keyed on
+ * the context of the codebase and the knowledge, not on the ticket. Returns the tokens the part billed, the advisor's and the compactor's not among them.
  */
 export function startWork(world: World, id: number, station: Station, item: number, clarity: number, own = false): number {
   const { row } = station;
-  const effort = station.settings[EFFORT.name] ?? EFFORT.value;
+  const effort = effortOf(station.settings);
   const context = contextFor(world, row);
-  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context);
+  const burden = burdenFor(world, row);
+  const size = sizeOf(world.items.get(item));
+  const { minutes: plain, tokens: base } = terms(row, effort, world.permanent.size, context, size, burden);
+  const session = sessionFor(world, row, size, context);
+  const minutes = session.minutes === 1 ? plain : Math.max(1, Math.round(plain * session.minutes));
   const price = priceOf(world, station, own ? clarity : null);
-  const tokens = base * price.rate;
+  const tokens = (base - saved(world, station, context, size, burden)) * price.rate;
+  station.lastContext = context;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context });
-  emit(world, 'item', { op: 'started', id: item, part: id, tokens });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context, burden, aid: aidFor(world), session });
+  const started: Record<string, number | string | boolean> = { op: 'started', id: item, part: id, tokens };
+  if (session.past) {
+    started.past = true;
+    started.compactions = session.compactions;
+  }
+  emit(world, 'item', started);
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
+  if (session.tokens > 0 && row.account === 'tokens') cost(world, 'tokens', session.tokens, session.by);
   for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);
   return tokens;
 }
