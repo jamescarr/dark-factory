@@ -1,6 +1,6 @@
 # Latest playtest
 
-Recorded 2026-12-07 after 37 of 37 plan bullets merged, at commit `8ebd6c13` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
+Recorded 2026-12-07 after 5 of 10 plan bullets merged, at commit `d28248a0` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
 
 ## 1440 px wide
 
@@ -8,14 +8,18 @@ Recorded 2026-12-07 after 37 of 37 plan bullets merged, at commit `8ebd6c13` of 
 
 ![opening](all/01-opening-1440.png)
 
-### first release live
+### first part
 
-![first release live](all/02-first-release-live-1440.png)
+![first part](all/02-first-part-1440.png)
 
-### plan loop wired news
+### first deploy
 
-![plan loop wired news](all/03-plan-loop-wired-news-1440.png)
+![first deploy](all/03-first-deploy-1440.png)
 
-### requests shipped backlog
+### incidents day31
 
-![requests shipped backlog](all/04-requests-shipped-backlog-1440.png)
+![incidents day31](all/04-incidents-day31-1440.png)
+
+### money runway
+
+![money runway](all/05-money-runway-1440.png)
