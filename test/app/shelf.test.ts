@@ -3,10 +3,11 @@ import { BOTS } from '../../src/engine/bots';
 import { RULES } from '../../src/engine/catalog';
 import { CLOCK } from '../../src/engine/clock';
 import { unlocked } from '../../src/engine/milestone';
-import { newsReadings } from '../../src/engine/readings';
+import { partRow, type PartRow } from '../../src/engine/part';
+import { newsReadings, shelfReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { describeNews } from '../../src/app/incidents';
-import { cardLines, entryName, gripOf, lockedLine, matches, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
+import { cardLines, entryName, gripOf, listed, lockedLine, matches, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
 import { reveals } from '../../src/app/sensors';
 import { openRun } from '../open';
 
@@ -93,27 +94,89 @@ describe('where a part stands on the shelf', () => {
 });
 
 describe('the card of a selected part', () => {
-  test('a sensor says what it does, what it shows, its role in one word and its rent with its unit', () => {
-    const sensor = rows.find(row => row.reports.length > 0 && row.rent > 0)!;
-    expect(cardLines(sensor, false)).toEqual({ role: 'Sensor', says: sensor.says, reveals: reveals(sensor), rent: `$${sensor.rent} a month`, unlock: '' });
-    expect(cardLines(sensor, false).reveals).toMatch(/^Shows .+\.$/);
+  const world = new Run(RULES, 1).world;
+  const card = (row: PartRow, locked = false) => cardLines(row, shelfReading(world, row), locked);
+  const part = (kind: string) => RULES.parts.get(kind)!;
+
+  test('a sensor with no ports and no bill for users says what it does, what it shows, its role in one word, its rent with its unit and how many are placed', () => {
+    const sensor = rows.find(row => row.reports.length > 0 && row.rent > 0 && row.perUser === 0 && row.ports.length === 0 && row.cost === 0)!;
+    expect(card(sensor)).toEqual({
+      role: 'Sensor',
+      says: sensor.says,
+      reveals: reveals(sensor),
+      takes: '',
+      gives: '',
+      signalsIn: '',
+      signalsOut: '',
+      bills: '',
+      rent: `$${sensor.rent} a month`,
+      placed: 'On the board: 0.',
+      unlock: '',
+    });
+    expect(card(sensor).reveals).toMatch(/^Shows .+\.$/);
   });
 
   test('a part that reports nothing shows no reveals line, and one with no rent says so', () => {
-    const free = rows.find(row => row.reports.length === 0 && row.rent === 0)!;
-    const card = cardLines(free, false);
-    expect(card.reveals).toBe('');
-    expect(card.rent).toBe('No rent');
+    const free = rows.find(row => row.reports.length === 0 && row.rent === 0 && row.perUser === 0)!;
+    expect(card(free).reveals).toBe('');
+    expect(card(free).rent).toBe('No rent');
   });
 
   test('a locked part shows what unlocks it, and the line goes once it may be placed', () => {
-    const reward = RULES.parts.get('support desk')!;
-    expect(cardLines(reward, true).unlock).toBe('After 100 subscribers.');
-    expect(cardLines(reward, false).unlock).toBe('');
+    const reward = part('support desk');
+    expect(card(reward, true).unlock).toBe('After 100 subscribers.');
+    expect(card(reward, false).unlock).toBe('');
   });
 
   test('every role is one word on a card', () => {
-    for (const row of rows) expect(cardLines(row, false).role).toMatch(/^[A-Z][a-z]+$/);
+    for (const row of rows) expect(card(row).role).toMatch(/^[A-Z][a-z]+$/);
+  });
+
+  test('the cheap worker, deploy and production say between them that tickets become changes, changes become releases and production takes releases', () => {
+    expect(card(part('worker cheap'))).toMatchObject({ takes: 'Takes tickets, requests and changes.', gives: 'Gives changes.', signalsIn: 'Signals in: hold, advice, tools.', signalsOut: '', bills: 'Bills tokens for each item.' });
+    expect(card(part('deploy'))).toMatchObject({ takes: 'Takes changes.', gives: 'Gives releases.', signalsIn: 'Signals in: hold.', bills: 'Bills CI for each item.' });
+    expect(card(part('production'))).toMatchObject({ takes: 'Takes releases.', gives: '', signalsIn: 'Signals in: scale.', bills: '' });
+  });
+
+  test('a sensor with a bill for users names its signal outputs and shows the bill in place of the rent line', () => {
+    const sensor = rows.find(row => row.perUser > 0 && row.ports.some(port => port.dir === 'out' && port.carries === 'signal'))!;
+    const lines = card(sensor);
+    expect(lines.rent).toBe(`$${sensor.rent} a month + $${sensor.perUser} per 1,000 users`);
+    expect(lines.signalsOut).toBe(`Signals out: ${sensor.ports.filter(port => port.carries === 'signal').map(port => port.name).join(', ')}.`);
+    expect(lines.takes).toBe('');
+  });
+
+  test('the count on the board rises in the step its part is placed', () => {
+    const run = new Run(RULES, 1);
+    const row = part('deploy');
+    expect(cardLines(row, shelfReading(run.world, row), false).placed).toBe('On the board: 0.');
+    expect(run.submit({ type: 'place', kind: row.kind, x: 0, y: 0 })).toBe(true);
+    expect(run.submit({ type: 'place', kind: row.kind, x: 240, y: 0 })).toBe(true);
+    expect(cardLines(row, shelfReading(run.world, row), false).placed).toBe('On the board: 2.');
+  });
+
+  test('a row the catalog lacks gets its lines from the row alone', () => {
+    const row = partRow({
+      kind: 'some part',
+      role: 'gate',
+      ports: [
+        { name: 'in', dir: 'in', carries: 'release', queue: 1 },
+        { name: 'go', dir: 'in', carries: 'signal', queue: 1 },
+        { name: 'done', dir: 'out', carries: 'release' },
+        { name: 'failed', dir: 'out', carries: 'change' },
+      ],
+      cost: 2,
+      account: 'cloud',
+      rent: 70,
+    });
+    expect(card(row)).toMatchObject({ takes: 'Takes releases.', gives: 'Gives changes and releases.', signalsIn: 'Signals in: go.', signalsOut: '', bills: 'Bills cloud for each item.', rent: '$70 a month', placed: 'On the board: 0.' });
+  });
+
+  test('words are listed as a sentence lists them', () => {
+    expect(listed([])).toBe('');
+    expect(listed(['a'])).toBe('a');
+    expect(listed(['a', 'b'])).toBe('a and b');
+    expect(listed(['a', 'b', 'c'])).toBe('a, b and c');
   });
 });
 

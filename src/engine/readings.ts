@@ -22,6 +22,7 @@ import { backlog } from './request';
 import { BACKLOG_ACCESS, pullsOf, TOOLS } from './tracker';
 import type { ActArgs } from './input';
 import type { Item, ItemType, QualityField } from './item';
+import type { PartRow } from './part';
 import { plansOf } from './plan';
 import { STAGES, type Incident } from './production';
 import { REASONS, type Reason } from './reasons';
@@ -1203,4 +1204,60 @@ export function launchReading(world: World): LaunchReading {
 /** The starts a new run may name, smallest cash first: each one's name, its cash in dollars, and whether it is in force. Always visible, like the balance; none when the rules have no ledger. */
 export function startReadings(world: World): StartRow[] {
   return startRows(world);
+}
+
+/** The order work types are named in on a part's card: the way work runs through the factory. Typed by item type, so a new type cannot ship without a place. */
+const WORK_ORDER: Readonly<Record<ItemType, number>> = { ticket: 0, request: 1, change: 2, release: 3 };
+
+/** What a player may know of a part row before placing it: all from the row, but for how many of the kind are on the board. */
+export interface ShelfReading {
+  readonly kind: string;
+  /** The work types its work inputs take, each once, in `WORK_ORDER`. */
+  readonly takes: readonly ItemType[];
+  /** The work types its work outputs give, each once, in `WORK_ORDER`. */
+  readonly gives: readonly ItemType[];
+  /** The names of its signal inputs, in port order. */
+  readonly signalsIn: readonly string[];
+  /** The names of its signal outputs, in port order. */
+  readonly signalsOut: readonly string[];
+  /** Dollars a month while it is placed. */
+  readonly rent: number;
+  /** The account each item it works bills, when its row bills one for each item; empty when it bills none. */
+  readonly bills: string;
+  /** Dollars a month it bills for each 1,000 users the factory serves; 0 for none. */
+  readonly perUser: number;
+  /** How many of the kind are on the board now. */
+  readonly placed: number;
+}
+
+function workOf(row: PartRow, dir: 'in' | 'out'): ItemType[] {
+  const types = new Set<ItemType>();
+  for (const port of row.ports) if (port.dir === dir && port.carries !== 'signal') types.add(port.carries);
+  return [...types].sort((a, b) => WORK_ORDER[a] - WORK_ORDER[b]);
+}
+
+/**
+ * What the shelf's card says of a part row before it is placed: what it takes and gives, its signal
+ * ports, its rent, the account each item it works bills, its bill for users, and how many of the kind
+ * are on the board. Always visible: it reads the row and the board, never the run's hidden state.
+ * A part that responds bills for each stage of an incident, not for an item, so it names no account.
+ */
+export function shelfReading(world: World, row: PartRow): ShelfReading {
+  const signalsIn: string[] = [];
+  const signalsOut: string[] = [];
+  for (const port of row.ports) if (port.carries === 'signal') (port.dir === 'in' ? signalsIn : signalsOut).push(port.name);
+  const perItem = row.cost > 0 || (row.perCheck?.cost ?? 0) > 0;
+  let placed = 0;
+  for (const station of world.stations.values()) if (station.row.kind === row.kind) placed += 1;
+  return {
+    kind: row.kind,
+    takes: workOf(row, 'in'),
+    gives: workOf(row, 'out'),
+    signalsIn,
+    signalsOut,
+    rent: row.rent,
+    bills: perItem && !row.responds ? row.account : '',
+    perUser: row.perUser,
+    placed,
+  };
 }
