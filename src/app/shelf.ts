@@ -1,8 +1,8 @@
 /**
  * The words and the rules of the parts shelf, apart from the page: what stops a part being picked
- * up, the line that says what unlocks it, its rent, what describes an entry, and which parts a
- * filter keeps. Pure: rows and a few facts in, strings and flags out. It names no part kind;
- * everything about a part comes from its row.
+ * up, the line that says what unlocks it, its rent, what names an entry, what its card says, what
+ * a press on an entry does, and which parts a filter keeps. Pure: rows and a few facts in, strings
+ * and flags out. It names no part kind; everything about a part comes from its row.
  */
 import { MILESTONES } from '../engine/milestones';
 import type { PartRow } from '../engine/part';
@@ -43,12 +43,49 @@ export function rentCell(rent: number, now: Standing): string {
 }
 
 /**
- * What describes an entry, off the list: what the part says, what a sensor reveals, and its rent
- * with its unit, or what unlocks it when it is locked. A screen reader hears the unit on every entry.
+ * What a screen reader hears as an entry's name: the kind, `new` while it is new, and its rent with
+ * its unit, or `locked`. The column's head is for the eye, so the unit is heard on every entry.
  */
-export function described(row: Pick<PartRow, 'says' | 'rent' | 'unlock' | 'reports'>, locked: boolean): string {
-  const lines = [row.says, reveals(row), locked ? lockedLine(row.unlock) : `${sentence(rentLine(row.rent))}.`];
-  return lines.filter(Boolean).join(' ');
+export function entryName(row: Pick<PartRow, 'kind' | 'rent'>, now: Standing): string {
+  const kind = sentence(row.kind);
+  if (now === 'locked') return `${kind}, locked`;
+  return `${kind}, ${now === 'new' ? 'new, ' : ''}${rentLine(row.rent)}`;
+}
+
+/** What a part's card says, line by line; an empty line is not shown. */
+export interface CardLines {
+  /** The part's role, in one word. */
+  readonly role: string;
+  readonly says: string;
+  /** What a sensor lets the player see; empty for a part that reports nothing. */
+  readonly reveals: string;
+  /** The rent with its unit: `$60 a month`, or `No rent`. */
+  readonly rent: string;
+  /** What unlocks a locked part, as one line; empty once it may be placed. */
+  readonly unlock: string;
+}
+
+export function cardLines(row: Pick<PartRow, 'role' | 'says' | 'rent' | 'unlock' | 'reports'>, locked: boolean): CardLines {
+  return {
+    role: sentence(row.role),
+    says: row.says,
+    reveals: reveals(row),
+    rent: sentence(rentLine(row.rent)),
+    unlock: locked ? lockedLine(row.unlock) : '',
+  };
+}
+
+/** What pressed an entry: a key (Enter or Space), a mouse or pen, or a finger. */
+export type Press = 'key' | 'mouse' | 'touch';
+
+/**
+ * How a press on an unlocked entry picks its part up, besides selecting it: a key holds it at the
+ * middle of the view, and a mouse beside the board holds it under the pointer. A tap, and a click
+ * where the rails are drawers, only select it, so its card is read in the open drawer: null.
+ */
+export function gripOf(press: Press, drawers: boolean): 'key' | 'click' | null {
+  if (press === 'key') return 'key';
+  return press === 'mouse' && !drawers ? 'click' : null;
 }
 
 /** True when a part matches what was typed in the filter: every word of it is in the kind or in what the part says, in any case. An empty filter matches every part. */
