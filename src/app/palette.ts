@@ -21,7 +21,7 @@
  * off the entry carries the part to the board in one gesture. Enter on an entry holds it at the middle
  * of the view. Escape with no part held closes the card before it closes a drawer. With the keyboard
  * the entries are one stop in the Tab order (Up from the first goes back to the filter), and Enter in
- * the filter picks up the first part it keeps that is unlocked.
+ * the filter picks up the unlocked part it keeps whose kind is nearest what was typed (see `pickOf`).
  */
 import type { PartRow, Role } from '../engine/part';
 import type { ShelfReading } from '../engine/readings';
@@ -29,7 +29,7 @@ import type { Grip } from './board';
 import { sentence } from './format';
 import { iconSvg } from './icon-draw';
 import { iconFor } from './icons';
-import { cardLines, entryName, gripOf, matches, rentCell, standing, unlockClause, type CardLines, type Press, type Standing } from './shelf';
+import { cardLines, entryName, gripOf, matches, pickOf, rentCell, standing, unlockClause, type CardLines, type Press, type Standing } from './shelf';
 import { stripeSvg } from './stripe';
 
 /** Screen pixels a pressed mouse may move and still be a click on the button. */
@@ -204,8 +204,10 @@ export class Palette {
     this.filter.addEventListener('keydown', e => {
       if (e.key === 'Enter' && this.query() !== '') {
         e.preventDefault();
-        const first = this.groups.flatMap(group => group.entries).find(entry => !entry.item.hidden && entry.standing !== 'locked');
-        if (first) this.press(first, 'key');
+        const kept = this.groups.flatMap(group => group.entries).filter(entry => !entry.item.hidden && entry.standing !== 'locked');
+        const first = pickOf(kept.map(entry => entry.row), this.query());
+        const entry = first && this.kinds.get(first.kind);
+        if (entry) this.press(entry, 'key');
         else this.host.say('No part that matches can be picked up.');
         return;
       }

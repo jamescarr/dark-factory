@@ -2,7 +2,7 @@
 import type { Carries } from '../engine/item';
 import type { PartRow, PortRow } from '../engine/part';
 import type { LineReading } from '../engine/readings';
-import { CELL, PART, bodyGap, bodyGaps, type Point } from './geometry';
+import { CELL, MARGIN, PART, bodyGap, bodyGaps, type Point } from './geometry';
 
 export interface PortRef {
   readonly part: number;
@@ -67,9 +67,10 @@ export function reachable(
 
 /**
  * The room a part that wires itself keeps from the part it wires to, in world pixels between the two bodies, side by
- * side or one above the other: enough for both tiles' port names, the counts beside their lines and the wire between them.
+ * side or one above the other. Port names show on demand, so side by side it is the room of a line of items and its
+ * count (`MARGIN.line`); stacked, the room of a wire that runs between the two rows.
  */
-export const ROOM = { side: 160, stacked: 72 } as const;
+export const ROOM = { side: MARGIN.line, stacked: 72 } as const;
 
 /** How far a part being placed reaches to wire itself, between the two bodies along each axis: the room, rounded up to the grid. */
 export const REACH = { side: Math.ceil(ROOM.side / CELL) * CELL, stacked: Math.ceil(ROOM.stacked / CELL) * CELL } as const;
@@ -181,4 +182,36 @@ export function settle(
     }
   }
   return best ?? at;
+}
+
+/** How many cells either way of the middle of the view a part picked up with the keyboard looks for a spot to start at. */
+const START_CELLS = 24;
+
+/**
+ * Where a part picked up with the keyboard starts, near `at` (the last part placed, or the middle of the view): the nearest spot
+ * on the grid that keeps `ROOM` from every placed part, side by side or stacked, so the ghost never starts over a tile or crowding
+ * one, and starts where it wires itself to the part placed before it when the two have one pair of ports to join. `pan` says how
+ * far the view would have to move to show a spot, 0 where it shows already: a spot that shows comes first, then the nearest, then
+ * the least pan. Of spots as near, one below comes first, then one to the right. Null when no spot within `START_CELLS` keeps its room.
+ */
+export function startSpot(at: Point, parts: readonly { readonly x: number; readonly y: number }[], pan: (spot: Point) => number): Point | null {
+  let best: Point | null = null;
+  let rank: number[] = [];
+  for (let i = -START_CELLS; i <= START_CELLS; i++) {
+    for (let j = -START_CELLS; j <= START_CELLS; j++) {
+      const spot = { x: at.x + i * CELL, y: at.y + j * CELL };
+      const roomy = parts.every(part => {
+        const gap = bodyGaps(spot, part);
+        return gap.x >= ROOM.side || gap.y >= ROOM.stacked;
+      });
+      if (!roomy) continue;
+      const moved = pan(spot);
+      const order = [moved > 0 ? 1 : 0, Math.hypot(i, j), moved, j > 0 ? 0 : 1, i > 0 ? 0 : 1];
+      const differs = order.findIndex((v, n) => v !== rank[n]);
+      if (best && (differs < 0 || order[differs]! > rank[differs]!)) continue;
+      best = spot;
+      rank = order;
+    }
+  }
+  return best;
 }

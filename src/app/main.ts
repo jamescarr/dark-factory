@@ -32,16 +32,18 @@
  * the card's Place, a click with a mouse beside the board or Enter on the entry picks the part up, a
  * ghost follows the pointer over the board on the grid, a click places it and Escape puts it back,
  * and a drag from the rail does the same in one gesture. A tap only selects, so the card is read in
- * the open drawer. Picked up with the keyboard, the part starts at the
- * centre of the view, the arrow keys move it a cell and Enter places it; Shift held as it is placed
- * keeps one in hand. A part put back returns the focus to its entry, and Escape with none held closes
+ * the open drawer. Picked up with the keyboard, the part starts beside the last part placed, or near the
+ * middle of the view, on a spot that keeps its room from every tile; the arrow keys move it a cell and Enter places it; Shift held as it is placed
+ * keeps one in hand. While a part is held, Enter with the focus anywhere off the shelf places it, and
+ * neither Enter nor Space presses another control, so no act runs by mistake. A part put back returns the focus to its entry, and Escape with none held closes
  * the card. A ghost near a part it has exactly one pair of free work ports with shows that
  * wire, settled with room from that part, and placing it draws the wire too. Placing never moves the
- * view, and never puts a tile over another: over a taken place the ghost is
- * an outline with the word taken, and a click there places nothing and keeps the part held. A part
- * the run refuses goes back, and the board says why. Selecting a part never moves the view either:
- * its panel moves to the other side of the board when it would cover the part, and C brings the part
- * into view. Every refused act or edit says the engine's
+ * view, and never puts a tile over another or touching one: there the ghost is
+ * an outline with the word taken or too close, and a click there places nothing and keeps the part held. A part
+ * the run refuses goes back, and the board says why. A click on a tile selects it and a drag moves it without
+ * selecting it. Selecting a part never moves the view either: beside the board its panel opens at the head of
+ * the right rail, and on a narrow screen it moves between the foot and the top of the board when it would
+ * cover the part; C brings the part into view. Every refused act or edit says the engine's
  * reason beside its control. The first verb of the queue names the part it goes to, and the player
  * chooses which while more than one could take it. The clock's speed is kept for this tab only.
  * A new run waits at Day 0 until a part is placed, an act is issued or
@@ -295,34 +297,34 @@ function placeAt(kind: string, x: number, y: number, link: Hookup | null, held: 
   return true;
 }
 
-/** The panel for a selection covers the whole width of a narrow board, and only its side of a wide one. */
-function across(over: DOMRect, under: DOMRect): boolean {
-  return over.width >= under.width * 0.9;
+/** The inspector and the canvas while the inspector lies over the canvas; null while it covers none of it: beside the board on a wide screen, or hidden under an open drawer on a narrow one. */
+function overBoard(): { over: DOMRect; under: DOMRect } | null {
+  const over = inspectorRoot.getBoundingClientRect();
+  const under = canvas.getBoundingClientRect();
+  return over.width === 0 || over.left >= under.right || over.right <= under.left ? null : { over, under };
 }
 
-/** How much of the canvas the inspector covers, as screen pixels at the edge it is docked to. */
+/** How much of the canvas the inspector covers, as screen pixels at the edge it is docked to: the foot or the top of a narrow board. */
 function cover(): Inset {
   const none = { left: 0, top: 0, right: 0, bottom: 0 };
-  const over = inspectorRoot.getBoundingClientRect();
-  // A narrow screen hides the inspector under an open drawer: it covers nothing then.
-  if (over.width === 0) return none;
-  const under = canvas.getBoundingClientRect();
-  if (across(over, under)) return over.top - under.top < under.bottom - over.bottom ? { ...none, top: Math.max(0, over.bottom - under.top) } : { ...none, bottom: Math.max(0, under.bottom - over.top) };
-  return over.left - under.left < under.right - over.right ? { ...none, left: Math.max(0, over.right - under.left) } : { ...none, right: Math.max(0, under.right - over.left) };
+  const lying = overBoard();
+  if (!lying) return none;
+  const { over, under } = lying;
+  return over.top - under.top < under.bottom - over.bottom ? { ...none, top: Math.max(0, over.bottom - under.top) } : { ...none, bottom: Math.max(0, under.bottom - over.top) };
 }
 
 /**
- * Keeps the panel for a selected part off the part, since selecting never moves the view: the panel moves to the
- * other side of the board (left or right beside it, top or foot on a narrow screen) when that covers less of the part.
+ * Keeps the panel for a selected part off the part, since selecting never moves the view. Beside the board it covers
+ * nothing; over the foot of a narrow board it moves to the top when that covers less of the part.
  */
 function dock(): void {
   const chosen = board.selected;
   const rect = chosen && 'part' in chosen ? board.screenRect(chosen.part) : null;
-  const over = inspectorRoot.getBoundingClientRect();
-  if (!rect || over.width === 0) return;
-  const under = canvas.getBoundingClientRect();
+  const lying = overBoard();
+  if (!rect || !lying) return;
+  const { over, under } = lying;
   const now = { x: over.left - under.left, y: over.top - under.top, w: over.width, h: over.height };
-  const flipped = across(over, under) ? { ...now, y: under.height - now.y - now.h } : { ...now, x: under.width - now.x - now.w };
+  const flipped = { ...now, y: under.height - now.y - now.h };
   const covered = (box: typeof now) => Math.max(0, Math.min(box.x + box.w, rect.x + rect.w) - Math.max(box.x, rect.x)) * Math.max(0, Math.min(box.y + box.h, rect.y + rect.h) - Math.max(box.y, rect.y));
   if (covered(flipped) < covered(now)) inspectorRoot.classList.toggle('away');
 }
@@ -369,7 +371,7 @@ const inspector = new Inspector(inspectorRoot, {
   },
 });
 
-// A panel over the board that grows or shrinks may come to cover the part it is about: it moves to the other side of the board.
+// On a narrow screen a panel over the board that grows or shrinks may come to cover the part it is about: it moves to the other end of the board.
 new ResizeObserver(dock).observe(inspectorRoot);
 // Escape inside the panel closes it and takes the focus back to the board.
 inspectorRoot.addEventListener('keydown', e => {
@@ -674,6 +676,44 @@ function setSpeed(speed: Speed): void {
 
 pauseButton.addEventListener('click', () => setPaused(!ticker.paused));
 speedButtons.forEach((b, i) => b.addEventListener('click', () => setSpeed(SPEEDS[i]!)));
+
+/** Controls that Space presses: while a part is held, Space on one of them does nothing. */
+const PRESSED_BY_SPACE = 'button, select, summary, [role="tab"], input[type="radio"], input[type="checkbox"]';
+
+/** A key taken for a part in hand while it is still down: its repeats and its release are taken too, after the part is placed. */
+let heldDown: string | null = null;
+
+/**
+ * While a part is held, Enter and Space never reach a control off the board, so neither runs an act from the queue: Enter
+ * places the part where its ghost is, as on the board, and Space on a control does nothing. An Enter held down stays taken
+ * until it is let go, so its repeats never press the control either. The shelf keeps its own keys (Enter there picks up
+ * another part), and the board takes its own.
+ */
+function heldKey(e: KeyboardEvent): void {
+  if (heldDown === e.key) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'keyup') heldDown = null;
+    return;
+  }
+  const target = e.target;
+  if (board.carrying === null || e.metaKey || e.ctrlKey || e.altKey || !(target instanceof Element)) return;
+  if (target === canvas || $('palette').contains(target)) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type !== 'keydown') return;
+    heldDown = e.key;
+    if (!e.repeat) board.place(e.shiftKey);
+  } else if (e.key === ' ' && target.matches(PRESSED_BY_SPACE)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+// A key let go outside the window never sends its release here.
+window.addEventListener('blur', () => (heldDown = null));
+document.addEventListener('keydown', heldKey, true);
+document.addEventListener('keyup', heldKey, true);
 
 document.addEventListener('keydown', e => {
   const target = e.target;

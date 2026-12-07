@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { PART, type Rect } from '../../src/app/geometry';
-import { ITEM, describeItem, layItems, leadOf, type PlacedPort, type Spot } from '../../src/app/items';
+import { ITEM, describeItem, layItems, type PlacedPort, type Spot } from '../../src/app/items';
 import { barWords, piecesOf, planBars, planOf } from '../../src/app/plans';
 import { RULES } from '../../src/engine/catalog';
 import type { Command } from '../../src/engine/input';
@@ -158,7 +158,7 @@ describe('a join on the board', () => {
   test('pieces in a queue carry their plan on their spots', () => {
     const { spots } = layItems([line('queued', 'in', 2, 4, [piece(1, mark(9)), piece(2)])], bodies, ports);
     expect(spots.map(s => s.plan?.id)).toEqual([9, undefined]);
-    expect(spots[0]!.x).toBe(100 - leadOf('in'));
+    expect(spots[0]!.x).toBe(100 - ITEM.lead);
   });
 });
 

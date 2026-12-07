@@ -7,7 +7,7 @@ import { partRow, type PartRow } from '../../src/engine/part';
 import { newsReadings, shelfReading } from '../../src/engine/readings';
 import { Run } from '../../src/engine/run';
 import { describeNews } from '../../src/app/incidents';
-import { cardLines, entryName, gripOf, listed, lockedLine, matches, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
+import { cardLines, entryName, gripOf, listed, lockedLine, matches, pickOf, rentCell, rentLine, standing, unlockClause } from '../../src/app/shelf';
 import { reveals } from '../../src/app/sensors';
 import { openRun } from '../open';
 
@@ -219,5 +219,18 @@ describe('the filter', () => {
   test('every word typed must match', () => {
     expect(keep('unit tests')).toEqual(['unit tests']);
     expect(keep('unit zzz')).toEqual([]);
+  });
+
+  test('Enter picks up the part whose kind is nearest what was typed, before one matched only by what it says', () => {
+    for (const typed of ['deploy', 'production', 'unit tests', 'Worker cheap']) {
+      const kept = rows.filter(row => matches(row, typed));
+      // The part named comes last among the parts kept, so a match by its line alone would come first.
+      const named = [...kept].sort((a, b) => Number(a.kind === typed.toLowerCase()) - Number(b.kind === typed.toLowerCase()));
+      expect(named.length).toBeGreaterThan(0);
+      expect(pickOf(named, typed)?.kind).toBe(typed.toLowerCase());
+    }
+    const work = rows.filter(row => matches(row, 'work'));
+    expect(pickOf(work, 'work')?.kind.startsWith('work')).toBe(true);
+    expect(pickOf([], 'deploy')).toBeUndefined();
   });
 });

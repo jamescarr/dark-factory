@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Flights, FLIGHT } from '../../src/app/flights';
-import { MIN_ZOOM, PART, PORT_NAME, TEXT, fitView, pointAlong, zoomAt, type Rect } from '../../src/app/geometry';
-import { ITEM, describeItem, itemAt, layItems, leadOf, type PlacedPort } from '../../src/app/items';
+import { MARGIN, MIN_ZOOM, PART, PORT_NAME, TEXT, WIRE, fitView, pointAlong, zoomAt, type Rect } from '../../src/app/geometry';
+import { ITEM, describeItem, itemAt, layItems, type PlacedPort } from '../../src/app/items';
 import type { LineReading } from '../../src/engine/readings';
 
 const body: Rect = { x: 100, y: 50, w: PART.w, h: PART.h };
@@ -25,7 +25,7 @@ describe('where items are drawn', () => {
     const { spots, labels } = layItems([line('queued', 'in', 3, 4)], bodies, ports);
     expect(spots.map(s => s.id)).toEqual([1, 2, 3]);
     expect(spots.every(s => s.y === 86)).toBe(true);
-    expect(spots[0]!.x).toBe(100 - leadOf('in'));
+    expect(spots[0]!.x).toBe(100 - ITEM.lead);
     expect(spots[1]!.x).toBeLessThan(spots[0]!.x);
     expect(labels.map(l => [l.text, l.tone, l.bar])).toEqual([['3/4', 'muted', null]]);
   });
@@ -57,7 +57,7 @@ describe('where items are drawn', () => {
     expect(layItems([line('queued', 'nowhere', 2, 4), { ...line('in work', '', 1, 1), part: 9 }], bodies, ports).spots).toEqual([]);
   });
 
-  test('a count beside a port is written on the baseline of the port name, past the end of its row and clear of the wire and its items', () => {
+  test('a count beside a port is written on the baseline of the port name, over the end of its row nearest the port and clear of the wire and its items', () => {
     const { spots, labels } = layItems([line('queued', 'in', 3, 4), line('held', 'done', 2, 0)], bodies, ports);
     for (const label of labels) {
       const row = spots.filter(s => s.port === (label.align === 'right' ? 'in' : 'done'));
@@ -65,11 +65,25 @@ describe('where items are drawn', () => {
       expect(label.y).toBe(86 - PORT_NAME.lift);
       // The plate under the count stops above the items riding the wire.
       expect(label.y + PORT_NAME.descent).toBeLessThanOrEqual(86 - ITEM.size / 2);
-      if (label.align === 'right') expect(label.x).toBeLessThan(Math.min(...row.map(s => s.x)) - ITEM.size / 2);
-      else expect(label.x).toBeGreaterThan(Math.max(...row.map(s => s.x)) + ITEM.size / 2);
+      if (label.align === 'right') expect(label.x).toBe(Math.max(...row.map(s => s.x)) + ITEM.size / 2);
+      else expect(label.x).toBe(Math.min(...row.map(s => s.x)) - ITEM.size / 2);
     }
     const named = layItems([line('queued', 'in', 1, 4)], bodies, [{ ...ports[0]!, label: 70 }]).labels[0]!;
     expect(named.y).toBe(70);
+  });
+
+  test('a full line and its count fit the room a tile keeps beside its port, past the turn of a wire, and the count moves past the port name while that shows', () => {
+    expect(ITEM.lead + ITEM.max * (ITEM.size + ITEM.gap)).toBeLessThanOrEqual(MARGIN.line);
+    // A wire turns `WIRE.stub` out from a port: the items and the plate of a count start past it.
+    expect(ITEM.lead - ITEM.size / 2 - PORT_NAME.pad / 2).toBeGreaterThan(WIRE.stub);
+    const out = ports[1]!;
+    const { spots, labels } = layItems([line('held', 'done', 120, 0)], bodies, ports);
+    for (const s of spots) expect(s.x + ITEM.size / 2 - out.x).toBeLessThanOrEqual(MARGIN.line);
+    const count = labels[0]!;
+    expect(count.text).toBe('120 for you');
+    expect(count.x + ITEM.char * count.text.length - out.x).toBeLessThanOrEqual(MARGIN.line);
+    const shown = layItems([line('held', 'done', 2, 0)], bodies, ports, (part, port) => part === 1 && port === 'done').labels[0]!;
+    expect(shown.x).toBeGreaterThanOrEqual(out.x + PORT_NAME.gap + PORT_NAME.char * 'done'.length + PORT_NAME.pad);
   });
 });
 

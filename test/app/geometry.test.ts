@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, PART, bodyGap, covering, inward, nameRoom, nameSpots, partAt, PORT_NAME, reveal, snap, type Inset } from '../../src/app/geometry';
-import { passPorts } from '../../src/engine/part';
+import { CELL, KIND, MARGIN, PART, TEXT, TILE_GAP, bodyGap, covering, crowding, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, snap, type Inset } from '../../src/app/geometry';
+import { passPorts, type PortRow } from '../../src/engine/part';
 import { onGrid } from '../../src/app/setting';
+import { RULES } from '../../src/engine/catalog';
 
 const NO_COVER: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
 
@@ -90,6 +91,61 @@ describe('a place another tile covers', () => {
     expect(covering(two, { x: CELL, y: 0 }, 1)).toBeNull();
     expect(covering(two, { x: 400 - CELL, y: 0 }, 1)).toBe(2);
     expect(covering([], { x: 0, y: 0 })).toBeNull();
+  });
+});
+
+describe('the gap a tile keeps', () => {
+  const placed = [{ id: 1, x: 0, y: 0 }];
+
+  test('a body that overlaps another, touches it along an edge or at a corner, or comes nearer than the gap, crowds it', () => {
+    for (const at of [{ x: 0, y: 0 }, { x: PART.w, y: 0 }, { x: 0, y: PART.h }, { x: -PART.w, y: -PART.h }, { x: PART.w + TILE_GAP - 1, y: 0 }, { x: 0, y: -PART.h - TILE_GAP + 1 }]) {
+      expect(crowding(placed, at)).toBe(1);
+    }
+  });
+
+  test('a body a whole gap away along either axis keeps it, and a part being moved never crowds itself', () => {
+    expect(crowding(placed, { x: PART.w + TILE_GAP, y: 0 })).toBeNull();
+    expect(crowding(placed, { x: 0, y: PART.h + TILE_GAP })).toBeNull();
+    expect(crowding(placed, { x: -PART.w - TILE_GAP, y: -PART.h })).toBeNull();
+    expect(crowding(placed, { x: CELL, y: 0 }, 1)).toBeNull();
+  });
+});
+
+describe('the room a part keeps inside the canvas', () => {
+  test('a side with a work port keeps room for its line of items, a side with only signal ports for a stub, and a part with ports room above and below for a wire', () => {
+    const ports: PortRow[] = [
+      { name: 'in', dir: 'in', carries: 'change', queue: 2 },
+      { name: 'hold', dir: 'in', carries: 'signal', queue: 1 },
+      { name: 'alert', dir: 'out', carries: 'signal' },
+    ];
+    const room = partRoom(ports);
+    expect(room.left).toBe(MARGIN.line);
+    expect(room.right).toBe(Math.max(MARGIN.signal, nameRoom(ports).right));
+    expect(room.top).toBeGreaterThanOrEqual(MARGIN.lane);
+    expect(room.bottom).toBeGreaterThanOrEqual(MARGIN.lane);
+  });
+
+  test('a port name longer than that room still shows, and a part with no ports keeps no room', () => {
+    const ports: PortRow[] = [{ name: 'outage minutes today', dir: 'out', carries: 'signal' }];
+    expect(partRoom(ports).right).toBe(nameRoom(ports).right);
+    expect(nameRoom(ports).right).toBeGreaterThan(MARGIN.signal);
+    expect(partRoom([])).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
+  });
+});
+
+describe('the name on a tile', () => {
+  test('every part on offer is named in full on its tile, at no less than the least board text', () => {
+    for (const row of RULES.parts.values()) {
+      if (row.scripted) continue;
+      const size = kindSize(row.kind);
+      expect([row.kind, size >= TEXT.world]).toEqual([row.kind, true]);
+      expect([row.kind, row.kind.length * size * KIND.char <= PART.w - KIND.left - KIND.pad]).toEqual([row.kind, true]);
+    }
+  });
+
+  test('a short name keeps the largest size, and a longer one steps down only as far as it must', () => {
+    expect(kindSize('deploy')).toBe(KIND.sizes[0]);
+    expect(kindSize('feedback collector')).toBeLessThan(KIND.sizes[0]);
   });
 });
 

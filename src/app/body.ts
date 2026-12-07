@@ -5,7 +5,7 @@
 import type { PartRow } from '../engine/part';
 import type { ContextReading, StateReading, TankReading } from '../engine/readings';
 import { GAUGE, drawContextGauge, drawGauge } from './gauge';
-import { PART, PORT_NAME, TEXT, nameSpots, portPoints, type Point } from './geometry';
+import { KIND, PART, PORT_NAME, TEXT, kindSize, nameSpots, portPoints, type Point } from './geometry';
 import { drawIcon } from './icon-draw';
 import { iconFor } from './icons';
 import { LIGHT, drawLight, stateColor } from './light';
@@ -51,10 +51,11 @@ export function readTheme(el: Element): Theme {
   };
 }
 
-const PAD = 12;
-/** The icon at the left of a body, past the role's stripe, in pixels across, and where the text starts to its right. */
+/** Room past the right edge of the text, and where the text starts: past the role's stripe and the icon (see `KIND`). */
+const PAD = KIND.pad;
+/** The icon at the left of a body, past the role's stripe, in pixels across. */
 const ICON = { size: 24, left: STRIPE.w + 8, top: 24 } as const;
-const TEXT_X = ICON.left + ICON.size + 8;
+const TEXT_X = KIND.left;
 /** The meter along the bottom edge, in pixels tall. */
 const METER = { h: 3 } as const;
 
@@ -110,7 +111,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, x: number, y: number, id
   drawIcon(ctx, iconFor(row), x + ICON.left, y + ICON.top, ICON.size, theme.text);
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = theme.bright;
-  ctx.font = `13px ${theme.mono}`;
+  ctx.font = `${kindSize(row.kind)}px ${theme.mono}`;
   ctx.fillText(fit(ctx, row.kind, PART.w - TEXT_X - PAD), x + TEXT_X, y + 34);
   if (state) {
     ctx.fillStyle = stateColor(state.state, theme);

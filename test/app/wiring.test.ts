@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { REACH, ROOM, hookup, partName, reachable, settle, type PortEnd, type WireInfo } from '../../src/app/wiring';
-import { CELL, PART } from '../../src/app/geometry';
+import { REACH, ROOM, hookup, partName, reachable, settle, startSpot, type PortEnd, type WireInfo } from '../../src/app/wiring';
+import { CELL, PART, bodyGaps } from '../../src/app/geometry';
 import { partRow, passPorts } from '../../src/engine/part';
 
 const gate = partRow({ kind: 'gate', role: 'gate', ports: passPorts('change', 4, true) });
@@ -160,5 +160,32 @@ describe('where a part that wires itself settles', () => {
     expect(settle('ship', { x: PART.w + CELL, y: 0 }, placed, rows, [], blocked)).toEqual({ x: PART.w + REACH.side, y: CELL });
     const noRow = (spot: { x: number; y: number }) => spot.x - PART.w < ROOM.side;
     expect(settle('ship', { x: PART.w + CELL, y: 0 }, placed, rows, [], noRow)).toEqual({ x: PART.w + CELL, y: PART.h + REACH.stacked });
+  });
+});
+
+describe('where a part picked up with the keyboard starts', () => {
+  const anywhere = () => 0;
+
+  test('on an empty board it starts at the middle of the view', () => {
+    expect(startSpot({ x: 0, y: 0 }, [], anywhere)).toEqual({ x: 0, y: 0 });
+  });
+
+  test('over a tile it starts at the nearest spot that keeps its room from every tile, below before above', () => {
+    const placed = [{ x: 0, y: 0 }];
+    const at = startSpot({ x: 0, y: 0 }, placed, anywhere)!;
+    expect(at).toEqual({ x: 0, y: PART.h + REACH.stacked });
+    const crowded = [...placed, at];
+    const next = startSpot({ x: 0, y: 0 }, crowded, anywhere)!;
+    for (const part of crowded) {
+      const gap = bodyGaps(next, part);
+      expect(gap.x >= ROOM.side || gap.y >= ROOM.stacked).toBe(true);
+    }
+  });
+
+  test('a spot the view need not move for comes before a nearer one, and of spots it must move for, the nearest', () => {
+    const pan = (spot: { x: number; y: number }) => Math.max(0, spot.y) + Math.max(0, -spot.x);
+    expect(startSpot({ x: 0, y: 0 }, [{ x: 0, y: 0 }], pan)).toEqual({ x: 0, y: -PART.h - REACH.stacked });
+    const always = (spot: { x: number; y: number }) => (spot.y > 0 ? 500 : 50);
+    expect(startSpot({ x: 0, y: 0 }, [{ x: 0, y: 0 }, { x: 0, y: -PART.h - REACH.stacked }], always)).toEqual({ x: 0, y: PART.h + REACH.stacked });
   });
 });

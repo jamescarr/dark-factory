@@ -119,6 +119,18 @@ export function gripOf(press: Press, drawers: boolean): 'key' | 'click' | null {
   return press === 'mouse' && !drawers ? 'click' : null;
 }
 
+/**
+ * The part Enter in the filter picks up, of `rows` (the parts the filter keeps that may be picked up, in the order shown): the one
+ * whose kind is what was typed, else the first whose kind starts with it, else the first whose kind holds every word of it, else
+ * the first. A part matched only by what it says comes after one matched by its kind, so `deploy` picks deploy and not a sensor
+ * that watches deploys.
+ */
+export function pickOf<T extends Pick<PartRow, 'kind'>>(rows: readonly T[], query: string): T | undefined {
+  const typed = query.trim().toLowerCase().replace(/\s+/g, ' ');
+  const words = typed.split(' ').filter(Boolean);
+  return rows.find(row => typed === row.kind) ?? rows.find(row => row.kind.startsWith(typed)) ?? rows.find(row => words.every(word => row.kind.includes(word))) ?? rows[0];
+}
+
 /** True when a part matches what was typed in the filter: every word of it is in the kind or in what the part says, in any case. An empty filter matches every part. */
 export function matches(row: Pick<PartRow, 'kind' | 'says'>, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

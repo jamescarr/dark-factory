@@ -3,11 +3,13 @@
  * their ports. A part is picked up from the rail and placed here, where the pointer or the keyboard
  * puts its ghost, and is selected, dragged, moved and removed here, and a wire is drawn from one
  * port to another, selected and removed, by pointer or keyboard; every change goes out through the
- * host, which owns the run. A part is never placed or moved over another: the ghost over a place
- * another tile covers shows an outline and the word taken. A part that wires itself settles with room
- * from the part it wires to, and one placed at the edge of what the canvas shows lands far enough in
- * that its port names show. Placing lets go of the part; with Shift held it stays in hand for another.
- * Selecting never moves the view. Wires never cross a tile, and port names and counts are written
+ * host, which owns the run. A part is never placed or moved over another, nor so near one that the two
+ * touch: the ghost there shows an outline and the word taken or too close. A part that wires itself settles
+ * with room from the part it wires to, and one placed at the edge of what the canvas shows lands far enough
+ * in that its port names, its lines of items and the wires round it show. One picked up with the keyboard
+ * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
+ * the part; with Shift held it stays in hand for another. A click on a tile selects it; a drag moves it and
+ * selects nothing. Selecting never moves the view. Wires never cross a tile, and port names and counts are written
  * last, on plates, so no wire or item covers one. Bodies come from one routine and know no part's
  * kind. It redraws only when something it shows changes.
  */
@@ -21,17 +23,19 @@ import {
   CELL,
   PART,
   covering,
+  crowding,
   distanceToPath,
   fitView,
   homeView,
   inward,
-  nameRoom,
   nearestPort,
   panBy,
   partAt,
+  partRoom,
   pointAlong,
   portPoints,
   reveal,
+  roomRect,
   route,
   snap,
   toWorld,
@@ -40,15 +44,16 @@ import {
   type Point,
   type PortPoint,
   type Rect,
+  type Room,
   type View,
 } from './geometry';
 import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Label, type Spot } from './items';
 import { piecesOf, planBars, planOf } from './plans';
-import { SAME_WAY, TAKEN, ZOOM } from './refusal';
+import { CLOSE, SAME_WAY, TAKEN, ZOOM } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
-import { fullWires, hookup, reachable, settle, type Hookup, type PortRef, type WireInfo } from './wiring';
+import { fullWires, hookup, reachable, settle, startSpot, type Hookup, type PortRef, type WireInfo } from './wiring';
 
 export interface BoardPart {
   readonly id: number;
@@ -143,19 +148,19 @@ const REVEAL_MARGIN = 24;
 const PORT_REACH = { world: 12, screen: 16 };
 /** A press this close to a wire, in screen pixels, selects it. */
 const WIRE_REACH = 6;
-/** World pixels kept around the parts when the board frames them: items queue to the left of a part and pile to the right of it. */
-const FRAME = { left: 120, right: 200 };
 /** Screen pixels kept between the framed parts and the edge of the canvas. */
 const FRAME_MARGIN = 16;
 /** How solid the ghost of a part in hand is drawn. */
 const GHOST_ALPHA = 0.55;
 
-/** The word a ghost over a taken place carries. */
-const TAKEN_WORD = 'taken';
+/** The word a ghost carries where it may not be placed, by the reason: over a place another tile covers, or too near one. */
+const BLOCKED_WORDS: Readonly<Record<string, string>> = { [TAKEN]: 'taken', [CLOSE]: 'too close' };
 /** How long a conflict flashes on a tile, in milliseconds of the wall clock. */
 const FLASH_MS = 1200;
 const NO_STATES: ReadonlyMap<string, PortState> = new Map();
 const NO_LIT: ReadonlySet<string> = new Set();
+/** No room round a body: a part whose row is gone. */
+const NO_ROOM: Room = { left: 0, right: 0, top: 0, bottom: 0 };
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -165,6 +170,10 @@ interface Drag {
   /** Where inside the body the pointer took hold. */
   readonly dx: number;
   readonly dy: number;
+  /** Where the press began, in screen pixels. */
+  readonly began: Point;
+  /** The pointer has gone far enough to mean a move, not a click on the tile. */
+  moved: boolean;
   x: number;
   y: number;
 }
@@ -189,15 +198,16 @@ interface Carry {
   pointed: boolean;
 }
 
-/** Where the part in hand would be placed: its top-left corner, whether another tile covers that place, and the wire it would draw there. */
+/** Where the part in hand would be placed: its top-left corner, why it may not stand there (null when it may), and the wire it would draw there. */
 interface Landing {
   readonly at: Point;
-  readonly taken: boolean;
+  readonly blocked: string | null;
   readonly link: Hookup | null;
 }
 
 /** A drawn part whose port names may be written once everything else is drawn: every one while `named`, else those `state` marks. */
 interface Named {
+  readonly id: number;
   readonly at: Point;
   readonly row: PartRow;
   readonly state: ReadonlyMap<string, PortState>;
@@ -326,9 +336,12 @@ export class Board {
     this.schedule();
   }
 
-  /** The view that shows every part with room for the items beside it. */
+  /** The view that shows every part with its port names, its lines of items and the wires round it. */
   private framing(): View {
-    const rects = [...this.host.parts()].map(p => ({ x: p.x - FRAME.left, y: p.y, w: PART.w + FRAME.left + FRAME.right, h: PART.h }));
+    const rects = [...this.host.parts()].map(p => {
+      const row = this.host.row(p.kind);
+      return roomRect(p, row ? partRoom(row.ports) : NO_ROOM);
+    });
     return fitView(rects, this.width, this.height, FRAME_MARGIN);
   }
 
@@ -405,17 +418,19 @@ export class Board {
 
   /**
    * Pick a part up from the rail. A ghost of it shows where it would go; a click on the board, or
-   * Enter, places it there, and Escape puts it back. Picked up with the keyboard it starts at the
-   * middle of the view and the arrow keys move it a cell; dragged off the rail it follows the
-   * pointer until the pointer lets go, and is placed if that is over the board.
+   * Enter, places it there, and Escape puts it back. Picked up with the keyboard it starts beside the last part
+   * placed, or near the middle of the view, on a spot that keeps its room from every tile (see `startAt`), and the arrow
+   * keys move it a cell; dragged off the rail it follows the pointer until the pointer lets go, and is
+   * placed if that is over the board.
    */
   pickUp(kind: string, grip: Grip): void {
-    if (!this.host.row(kind)) return;
+    const row = this.host.row(kind);
+    if (!row) return;
     this.endCarry();
     if (this.selection) this.select(null);
     this.hoverOn(null);
     const drag = typeof grip === 'object' ? grip.drag : null;
-    this.carry = { kind, at: grip === 'key' ? this.ghostAt(this.centre()) : null, drag, press: null, pointed: false };
+    this.carry = { kind, at: grip === 'key' ? this.startAt(row) : null, drag, press: null, pointed: false };
     this.canvas.classList.add('placing');
     if (drag !== null) {
       window.addEventListener('pointermove', this.dragged);
@@ -445,17 +460,43 @@ export class Board {
   }
 
   /**
-   * Place the part in hand where it would land (see `landing`). The part is let go, also when the run refuses it (the host
-   * says why), unless `keep` asks for it to stay in hand for another and the run took it. Over a place another tile covers
-   * nothing is placed, the board says why, and the part stays in hand.
+   * Where a part picked up with the keyboard starts (see `startSpot`): near the last part placed while that is in view, else near
+   * the middle of the view, with the view moved the least that shows it, its names and its lines.
    */
-  private drop(keep: boolean): 'nowhere' | 'taken' | 'kept' | 'placed' {
+  private startAt(row: PartRow): Point {
+    const room = partRoom(row.ports);
+    const cover = this.host.cover();
+    const parts = [...this.host.parts()];
+    const last = parts[parts.length - 1];
+    const seen = last && this.screenRect(last.id);
+    const near = last && seen && seen.x >= 0 && seen.y >= 0 && seen.x + seen.w <= this.width && seen.y + seen.h <= this.height ? { x: last.x, y: last.y } : this.ghostAt(this.centre());
+    const pan = (spot: Point) => {
+      if (this.shows(spot, room, cover)) return 0;
+      const view = reveal(this.view, roomRect(spot, room), this.width, this.height, cover, 0);
+      return Math.abs(view.x - this.view.x) + Math.abs(view.y - this.view.y);
+    };
+    const at = startSpot(near, parts, pan) ?? near;
+    if (!this.shows(at, room, cover)) this.keepInView(at, room);
+    return at;
+  }
+
+  /** Place the part in hand where its ghost is, as Enter on the board does; `keep` keeps one in hand. Nothing while the ghost is nowhere. */
+  place(keep: boolean): void {
+    if (this.carry?.at) this.drop(keep);
+  }
+
+  /**
+   * Place the part in hand where it would land (see `landing`). The part is let go, also when the run refuses it (the host
+   * says why), unless `keep` asks for it to stay in hand for another and the run took it. Over a place another tile covers,
+   * or too near one, nothing is placed, the board says why, and the part stays in hand.
+   */
+  private drop(keep: boolean): 'nowhere' | 'blocked' | 'kept' | 'placed' {
     const carry = this.carry;
     const land = this.landing();
     if (!carry || !land) return 'nowhere';
-    if (land.taken) {
-      this.host.refuse('place', TAKEN);
-      return 'taken';
+    if (land.blocked !== null) {
+      this.host.refuse('place', land.blocked);
+      return 'blocked';
     }
     if (this.host.place(carry.kind, land.at.x, land.at.y, land.link, keep) && keep) {
       this.schedule();
@@ -465,33 +506,56 @@ export class Board {
     return 'placed';
   }
 
-  /** True when a tile at `at` would sit over a placed one. */
-  private taken(at: Point, except?: number): boolean {
-    return covering(this.host.parts(), at, except) !== null;
+  /** Why a tile may not stand at `at`: another tile covers the place, or is nearer it than the gap a tile keeps; null when it may. `except` is a part being moved. */
+  private blocked(at: Point, except?: number): string | null {
+    if (covering(this.host.parts(), at, except) !== null) return TAKEN;
+    return crowding(this.host.parts(), at, except) !== null ? CLOSE : null;
+  }
+
+  /** Why a placed part may not move from `from` to `to`, as `blocked` says; a part already too near another may still move anywhere no tile covers. */
+  private moveBlocked(id: number, from: Point, to: Point): string | null {
+    const why = this.blocked(to, id);
+    return why === CLOSE && crowding(this.host.parts(), from, id) !== null ? null : why;
+  }
+
+  /** True when a body at `spot`, with `room` round it, lies inside what the canvas shows, clear of `cover`. */
+  private shows(spot: Point, room: Room, cover: Inset): boolean {
+    const kept = inward(spot, room, this.view, this.width, this.height, cover);
+    return kept.x === spot.x && kept.y === spot.y;
+  }
+
+  /**
+   * Pan the least that shows a body at `at` with `room` round it, clear of the panels over the canvas: `REVEAL_MARGIN` from each
+   * edge where that fits, and flush with the edges where it does not, so the part is never pulled in again where it lands.
+   */
+  private keepInView(at: Point, room: Room): void {
+    const rect = roomRect(at, room);
+    const cover = this.host.cover();
+    const k = this.view.k;
+    const roomy = rect.w * k + 2 * REVEAL_MARGIN <= this.width - cover.left - cover.right && rect.h * k + 2 * REVEAL_MARGIN <= this.height - cover.top - cover.bottom;
+    const view = reveal(this.view, rect, this.width, this.height, cover, roomy ? REVEAL_MARGIN : 0);
+    if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
   }
 
   /**
    * Where the part in hand would land now, and the wire it would draw there, or null while it is nowhere. It is pulled in
-   * from the edge of what the canvas shows until its port names show, and then settles with room from the part it wires to
-   * (see `settle`) on a spot that is free and shows its names too. Over a place that is taken it draws no wire.
+   * from the edge of what the canvas shows until its port names, its lines of items and the wires round it show, and then
+   * settles with room from the part it wires to (see `settle`) on a spot that shows the same and keeps its gap from every
+   * tile. Where it may not stand it draws no wire.
    */
   private landing(): Landing | null {
     const carry = this.carry;
     const row = carry && this.host.row(carry.kind);
     if (!carry?.at || !row) return null;
-    const room = nameRoom(row.ports);
+    const room = partRoom(row.ports);
     const cover = this.host.cover();
-    const shows = (spot: Point) => {
-      const kept = inward(spot, room, this.view, this.width, this.height, cover);
-      return kept.x === spot.x && kept.y === spot.y;
-    };
     const parts = [...this.host.parts()];
     const wires = [...this.host.wires()];
     const rowOf = (kind: string) => this.host.row(kind);
     const pointed = inward(carry.at, room, this.view, this.width, this.height, cover);
-    const at = settle(carry.kind, pointed, parts, rowOf, wires, spot => shows(spot) && !this.taken(spot));
-    const taken = this.taken(at);
-    return { at, taken, link: taken ? null : hookup(carry.kind, at, parts, rowOf, wires) };
+    const at = settle(carry.kind, pointed, parts, rowOf, wires, spot => this.shows(spot, room, cover) && crowding(parts, spot) === null);
+    const blocked = this.blocked(at);
+    return { at, blocked, link: blocked === null ? hookup(carry.kind, at, parts, rowOf, wires) : null };
   }
 
   /** Put the ghost under a pointer. */
@@ -520,8 +584,8 @@ export class Board {
     if (e.type === 'pointerup' && this.within(e)) {
       this.carryTo(e);
       const done = this.drop(e.shiftKey);
-      // Let go over a taken place: nothing is placed, the board has said why, and the gesture is over.
-      if (done === 'taken') {
+      // Let go where it may not stand: nothing is placed, the board has said why, and the gesture is over.
+      if (done === 'blocked') {
         this.endCarry();
         return;
       }
@@ -545,12 +609,9 @@ export class Board {
       const at = { x: from.x + arrow[0] * CELL, y: from.y + arrow[1] * CELL };
       carry.at = at;
       carry.pointed = false;
-      // The ghost is kept in sight with its port names, so the keys steer it and the edge of the canvas never pulls it in.
+      // The ghost is kept in sight with its names and lines, so the keys steer it and the edge of the canvas never pulls it in.
       const row = this.host.row(carry.kind);
-      const room = row ? nameRoom(row.ports) : { left: 0, right: 0, top: 0, bottom: 0 };
-      const rect = { x: at.x - room.left, y: at.y - room.top, w: PART.w + room.left + room.right, h: PART.h + room.top + room.bottom };
-      const view = reveal(this.view, rect, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
-      if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
+      this.keepInView(at, row ? partRoom(row.ports) : NO_ROOM);
       this.schedule();
       return true;
     }
@@ -558,7 +619,7 @@ export class Board {
       // Held down, Enter repeats: only the first press places.
       if (!e.repeat) {
         carry.at ??= this.ghostAt(this.centre());
-        this.drop(e.shiftKey);
+        this.place(e.shiftKey);
       }
       return true;
     }
@@ -719,15 +780,11 @@ export class Board {
     this.schedule();
   }
 
-  /** Pan the least that shows a part, with its port names, clear of the panels over the canvas. */
+  /** Pan the least that shows a part, with its port names and its lines, clear of the panels over the canvas. */
   private bring(id: number): void {
     const part = this.host.part(id);
     const row = part && this.host.row(part.kind);
-    if (!part || !row) return;
-    const room = nameRoom(row.ports);
-    const rect = { x: part.x - room.left, y: part.y - room.top, w: PART.w + room.left + room.right, h: PART.h + room.top + room.bottom };
-    const view = reveal(this.view, rect, this.width, this.height, this.host.cover(), REVEAL_MARGIN);
-    if (view.x !== this.view.x || view.y !== this.view.y) this.setView(view);
+    if (part && row) this.keepInView(part, partRoom(row.ports));
   }
 
   private down(e: PointerEvent): void {
@@ -773,8 +830,8 @@ export class Board {
     const hit = partAt(this.host.parts(), world);
     const part = hit === null ? undefined : this.host.part(hit);
     if (part) {
-      this.drag = { id: part.id, pointer: e.pointerId, dx: world.x - part.x, dy: world.y - part.y, x: part.x, y: part.y };
-      this.select(part.id);
+      // A press on a tile selects it once it lifts without moving; a drag moves it and selects nothing.
+      this.drag = { id: part.id, pointer: e.pointerId, dx: world.x - part.x, dy: world.y - part.y, began: at, moved: false, x: part.x, y: part.y };
     } else {
       this.tap = { pointer: e.pointerId, at, wire: this.wireAt(world, bodies, ports) };
     }
@@ -817,6 +874,8 @@ export class Board {
     }
     const drag = this.drag;
     if (drag && drag.pointer === e.pointerId) {
+      if (!drag.moved && Math.hypot(now.x - drag.began.x, now.y - drag.began.y) <= TAP_SLOP) return;
+      drag.moved = true;
       const world = toWorld(this.view, now);
       drag.x = snap(world.x - drag.dx);
       drag.y = snap(world.y - drag.dy);
@@ -889,8 +948,11 @@ export class Board {
     if (drag && drag.pointer === e.pointerId) {
       this.drag = null;
       const part = this.host.part(drag.id);
-      if (part && (part.x !== drag.x || part.y !== drag.y)) {
-        if (this.taken(drag, drag.id)) this.host.refuse('move', TAKEN);
+      // A press that did not move is a click, which selects the tile; a drag moves it and opens no panel.
+      if (!drag.moved) this.select(drag.id);
+      else if (part && (part.x !== drag.x || part.y !== drag.y)) {
+        const why = this.moveBlocked(part.id, part, drag);
+        if (why !== null) this.host.refuse('move', why);
         else this.host.move(drag.id, drag.x, drag.y);
       }
       this.schedule();
@@ -930,7 +992,8 @@ export class Board {
     const part = selectedPart === null ? undefined : this.host.part(selectedPart);
     if (arrow && part && !e.shiftKey) {
       const to = { x: part.x + arrow[0] * CELL, y: part.y + arrow[1] * CELL };
-      if (this.taken(to, part.id)) this.host.refuse('move', TAKEN);
+      const why = this.moveBlocked(part.id, part, to);
+      if (why !== null) this.host.refuse('move', why);
       else {
         this.host.move(part.id, to.x, to.y);
         this.bring(part.id);
@@ -990,7 +1053,12 @@ export class Board {
     const names = this.drawParts(far, this.portStates(bodies, ports, land?.link ?? null));
     // A signal wire's number is drawn over the tiles, so a short wire still shows it.
     for (const plate of this.plates) drawSignalValue(this.ctx, plate.at, plate.shown, this.theme, this.view.k);
-    const { flying, labels } = this.drawItems(bodies, ports, lines);
+    // A count beside a line moves past its port's name while the name is written there.
+    const drawn = new Map(names.map(name => [name.id, name]));
+    const { flying, labels } = this.drawItems(bodies, ports, lines, (part, port) => {
+      const name = drawn.get(part);
+      return name !== undefined && (name.named || (name.state.get(port) ?? 'idle') !== 'idle');
+    });
     // Port names and the counts beside lines go on last, each on a plate, so no wire or item is ever drawn over one.
     for (const name of names) drawPortNames(this.ctx, name.at, name.row, name.state, name.named, this.theme);
     for (const label of labels) drawLabel(this.ctx, label, this.theme, this.view.k);
@@ -1060,9 +1128,9 @@ export class Board {
   }
 
   /** Every item where it is, and the items still travelling down their wires: whether some are still travelling, and the counts to write beside the lines. */
-  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): { flying: boolean; labels: readonly Label[] } {
+  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[], named: (part: number, port: string) => boolean): { flying: boolean; labels: readonly Label[] } {
     const { k } = this.view;
-    const laid = layItems(lines, bodies, ports);
+    const laid = layItems(lines, bodies, ports, named);
     const flying = this.flights.active(this.flow);
     const wires = new Map([...this.host.wires()].map(w => [w.id, w]));
     const where = new Map(laid.spots.map(s => [s.id, s]));
@@ -1114,8 +1182,8 @@ export class Board {
     const { ctx, theme } = this;
     const k = this.view.k;
     const { at, link } = land;
-    if (land.taken) {
-      this.drawTaken(at);
+    if (land.blocked !== null) {
+      this.drawBlocked(at, BLOCKED_WORDS[land.blocked] ?? '');
       return;
     }
     const mine = portPoints(at, row.ports);
@@ -1133,8 +1201,8 @@ export class Board {
     ctx.globalAlpha = 1;
   }
 
-  /** A ghost over a place another tile covers: an outline and the word taken, with no body and no wire. */
-  private drawTaken(at: Point): void {
+  /** A ghost where it may not stand: an outline and the word that says why, with no body and no wire. */
+  private drawBlocked(at: Point, said: string): void {
     const { ctx, theme } = this;
     const k = this.view.k;
     ctx.strokeStyle = theme.red;
@@ -1146,11 +1214,11 @@ export class Board {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // The word sits on a plate, so it reads over the tile it covers.
-    const word = ctx.measureText(TAKEN_WORD).width;
+    const word = ctx.measureText(said).width;
     ctx.fillStyle = theme.fill;
     ctx.fillRect(at.x + (PART.w - word) / 2 - 6, at.y + PART.h / 2 - 10, word + 12, 20);
     ctx.fillStyle = theme.red;
-    ctx.fillText(TAKEN_WORD, at.x + PART.w / 2, at.y + PART.h / 2);
+    ctx.fillText(said, at.x + PART.w / 2, at.y + PART.h / 2);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
   }
@@ -1175,7 +1243,8 @@ export class Board {
       const state = states.get(id) ?? NO_STATES;
       drawBody(this.ctx, px, py, id, row, selected, this.host.tank(id), this.host.state(id), tileLine(control, this.host.name), marks, this.theme, k);
       drawPorts(this.ctx, at, row, state, control && control.on.length > 0 ? new Set(control.on) : NO_LIT, this.theme, k);
-      names.push({ at, row, state, named: selected || id === this.hover });
+      // A tile being dragged shows its port names, as one pointed at does.
+      names.push({ id, at, row, state, named: selected || id === this.hover || (drag?.moved === true && drag.id === id) });
     };
     for (const part of this.host.parts()) if (!drag || drag.id !== part.id) body(part.kind, part.x, part.y, part.id);
     const dragged = drag && this.host.part(drag.id);

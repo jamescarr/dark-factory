@@ -9,11 +9,12 @@ import { silentUpdate } from '../../src/engine/deck/silent-update';
 import type { Command } from '../../src/engine/input';
 import { LAYOUTS } from '../../src/engine/layouts';
 import { PARTS } from '../../src/engine/parts';
-import { awarenessTrend, controlReading, launchReading, LAUNCH_ACT, newsReadings, partStateReading, readings, seenReadings, trendOf, TREND, type LaunchReading, type Reading } from '../../src/engine/readings';
+import { awarenessTrend, controlReading, launchReading, LAUNCH_ACT, newsReadings, partStateReading, readings, seenReadings, trendOf, TREND, type LaunchReading, type Reading, type TrendReading } from '../../src/engine/readings';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
 import { SYSTEMS } from '../../src/engine/systems';
 import { SENSORS } from '../../src/engine/systems/sensors';
+import { awareOn } from '../../src/engine/systems/market';
 import { competitorsOf } from '../../src/engine/systems/competitors';
 import { deckOf } from '../../src/engine/systems/deck';
 import { marketOf } from '../../src/engine/systems/models';
@@ -62,11 +63,13 @@ describe('the words of the Market tab', () => {
     expect(noSegments([{ key: 'subscribers by segment', value: 'enterprise 0, hobbyists 0, teams 0' }])).toBe('No segment has people in it yet.');
   });
 
-  test('awareness is a number with its direction and its age, and nothing without a number', () => {
+  test('awareness is a number with its direction over the span it names and its age, and nothing without a number', () => {
     const seen: Reading[] = [{ key: 'aware', value: 1200, age: 180, noise: 0.1 }];
-    expect(describeAwareness(seen, 'rising')).toEqual({ line: '1,200 aware, rising', age: 'as of 3 h ago' });
+    const rising: TrendReading = { way: 'rising', days: 7, day: 20 };
+    expect(describeAwareness(seen, rising)).toEqual({ line: '1,200 aware, rising over 7 days', age: 'as of 3 h ago' });
+    expect(describeAwareness(seen, { ...rising, way: 'falling', days: 30 }).line).toBe('1,200 aware, falling over 30 days');
     expect(describeAwareness(seen, null).line).toBe('1,200 aware');
-    expect(describeAwareness([], 'rising')).toEqual({ line: '', age: '' });
+    expect(describeAwareness([], rising)).toEqual({ line: '', age: '' });
   });
 
   test('the launch says how much is new since the last launch', () => {
@@ -117,11 +120,12 @@ describe('what the tab shows on a run', () => {
     days(spent, 2);
     const peak = aware(spent);
     expect(peak).toBeGreaterThan(before);
-    expect(awarenessTrend(spent.world)).toBe('rising');
-    expect(describeAwareness(seenReadings(spent.world), 'rising').line).toEndWith(', rising');
+    const lifted = awarenessTrend(spent.world);
+    expect(lifted?.way).toBe('rising');
+    expect(describeAwareness(seenReadings(spent.world), lifted).line).toEndWith(`, rising over ${TREND.days} days`);
 
     days(spent, 14);
-    expect(awarenessTrend(spent.world)).toBe('falling');
+    expect(awarenessTrend(spent.world)?.way).toBe('falling');
     days(spent, 14);
     expect(aware(spent)).toBeLessThan(peak);
   });
@@ -155,6 +159,27 @@ describe('what the tab shows on a run', () => {
     expect(awarenessTrend(run.world)).toBeNull();
     days(run, 2);
     expect(awarenessTrend(run.world)).not.toBeNull();
+  });
+
+  test('the direction agrees with awareness over the span it names, day by day through a launch and its fall', () => {
+    const run = market(100);
+    // Past the sensor's lag into each day, so the newest sample it shows is of that day.
+    for (let i = 0; i < 6 * 60; i++) run.step();
+    days(run, 10);
+    expect(run.submit({ type: 'act', act: LAUNCH_ACT, args: {} })).toBe(true);
+    const seen = new Set<string>();
+    for (let n = 0; n < 40; n++) {
+      days(run, 1);
+      const trend = awarenessTrend(run.world)!;
+      expect(trend.day).toBe(Math.floor(run.world.t / DAY));
+      const now = awareOn(run.world, trend.day);
+      const before = awareOn(run.world, trend.day - trend.days);
+      if (trend.way === 'rising') expect(now).toBeGreaterThan(before);
+      if (trend.way === 'falling') expect(now).toBeLessThan(before);
+      seen.add(trend.way);
+    }
+    expect(seen).toContain('rising');
+    expect(seen).toContain('falling');
   });
 
   test('a direction is a move past a share of the count and past what a rough sensor cannot tell, and at least one person', () => {

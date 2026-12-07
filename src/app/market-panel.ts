@@ -7,7 +7,7 @@
  * built once and kept, and every text node is written only when it changes.
  */
 import { MARKETING, WRITERS } from '../engine/marketing';
-import type { LaunchReading, Reading, Trend } from '../engine/readings';
+import type { LaunchReading, Reading, TrendReading } from '../engine/readings';
 import { describeAwareness, describeLaunch, describeNew, describeSegment, foundSegments, noSegments, underWay } from './market';
 import { describeWhy, writeNote } from './note';
 import { PriceControl } from './price';
@@ -17,8 +17,8 @@ import { refusedSentence } from './refusal';
 export interface MarketHost {
   /** What the player may see of the readings. */
   seen(): readonly Reading[];
-  /** Which way awareness is going, or null while no sensor says. */
-  trend(): Trend | null;
+  /** Which way awareness is going and over what span, or null while no sensor says. */
+  trend(): TrendReading | null;
   launch(): LaunchReading;
   /** The marketing budget the run holds, in dollars a month. */
   budget(): number;

@@ -3,7 +3,9 @@
  * positions and words out. A queue grows left from its input port along the wire's line, the work
  * of a part sits in the bottom strip of its body, and the items at an output grow right from its
  * port. The changes a join holds sit in that strip too, a group for each plan, with how many of its
- * pieces have come. A line draws at most `ITEM.max` items and writes its count beside them. An item that gave up
+ * pieces have come. A line draws at most `ITEM.max` items, which fit the room a tile keeps beside it (`MARGIN.line`), and
+ * writes its count over the end of the line nearest the port, so the count stays clear of the next tile; while the port's
+ * name shows there, the count moves past it. An item that gave up
  * waits at its part's `gave up` output and is marked there. It names no part kind and reads nothing
  * of an item but what the readings interface gives.
  */
@@ -14,16 +16,12 @@ import { PART, PORT_NAME, type Point, type Rect } from './geometry';
 
 /**
  * Placeholders until the balance bullet, in world pixels except `max`, a count of glyphs per line.
- * `lead` is the room between a port and its line of items, past the port's name at `char` pixels a letter.
+ * `lead` is the room between a port and its line of items, past the turn a wire makes there (`WIRE.stub`); `group` is the room
+ * between two groups of pieces in a join's strip; a letter of a count is at most `char` wide.
  */
-export const ITEM = { size: 7, gap: 3, lead: 14, char: 7, max: 8, reach: 8, inset: 12, strip: 12 } as const;
+export const ITEM = { size: 7, gap: 3, lead: 22, group: 14, char: 7, max: 7, reach: 8, inset: 12, strip: 12 } as const;
 
 const STEP = ITEM.size + ITEM.gap;
-
-/** How far from a port its line of items starts: past the port's name, which is written beside it. */
-export function leadOf(port: string): number {
-  return ITEM.lead + ITEM.char * port.length;
-}
 
 export interface Spot {
   readonly id: number;
@@ -41,7 +39,8 @@ export interface Spot {
 /**
  * A count written beside a line. `waiting` is amber and `failed` red; a full queue also gets a bar across its line at `bar`.
  * A count beside a port's line is `lifted`: its baseline is `y`, the baseline of the port's name, so it sits clear of the wire
- * and the items on it, past the far end of the row. The count of a line inside a body is centred on `y`.
+ * and the items on it, over the end of the row nearest the port, or past the port's name while that shows. The count of a
+ * line inside a body is centred on `y`, past the end of its row.
  */
 export interface Label {
   readonly text: string;
@@ -68,8 +67,11 @@ export interface PlacedPort {
   readonly label?: number;
 }
 
-/** Positions for every item in `lines`. A line whose part or port is not on the board is skipped. */
-export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<number, Rect>, ports: readonly PlacedPort[]): Laid {
+/**
+ * Positions for every item in `lines`. A line whose part or port is not on the board is skipped. `named` says whether a
+ * port's name is written now, so the count beside its line moves past it.
+ */
+export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<number, Rect>, ports: readonly PlacedPort[], named: (part: number, port: string) => boolean = () => false): Laid {
   const spots: Spot[] = [];
   const labels: Label[] = [];
   /** How far along its strip each join's next group of pieces starts. */
@@ -81,17 +83,16 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
     if (shown === 0) continue;
     let origin: Point;
     let way: 1 | -1 = 1;
-    let baseline: number | null = null;
+    let pin: PlacedPort | undefined;
     if (place === 'in work' || place === 'joining') {
       const body = bodies.get(part);
       if (!body) continue;
       origin = { x: body.x + ITEM.inset + ITEM.size / 2 + (place === 'joining' ? (strip.get(part) ?? 0) : 0), y: body.y + PART.h - ITEM.strip };
     } else {
-      const at = portOf(part, place === 'queued' ? 'in' : 'out', port);
-      if (!at) continue;
+      pin = portOf(part, place === 'queued' ? 'in' : 'out', port);
+      if (!pin) continue;
       way = place === 'queued' ? -1 : 1;
-      origin = { x: at.x + way * leadOf(port), y: at.y };
-      baseline = at.label ?? at.y - PORT_NAME.lift;
+      origin = { x: pin.x + way * ITEM.lead, y: pin.y };
     }
     line.items.forEach((item, i) => spots.push({ id: item.id, type: item.type, place, part, port, x: origin.x + way * i * STEP, y: origin.y, ...(item.plan ? { plan: item.plan } : {}) }));
     const end = origin.x + way * ((shown - 1) * STEP + ITEM.size / 2);
@@ -99,7 +100,7 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
     const gave = gaveUp(line);
     const stale = place === 'joining' && line.items[0]!.plan?.stale === true;
     const text = gave
-      ? `${line.count} gave up${place === 'held' ? ', for you' : ''}`
+      ? `${line.count} gave up`
       : place === 'joining'
         ? `${line.count} of ${line.size}${stale ? ', stale' : ''}`
         : place === 'queued'
@@ -110,11 +111,17 @@ export function layItems(lines: readonly LineReading[], bodies: ReadonlyMap<numb
               ? String(line.count)
               : '';
     if (text === '') continue;
-    if (place === 'joining') strip.set(part, (strip.get(part) ?? 0) + (shown - 1) * STEP + ITEM.size + ITEM.gap + ITEM.char * text.length + ITEM.lead);
+    if (place === 'joining') strip.set(part, (strip.get(part) ?? 0) + (shown - 1) * STEP + ITEM.size + ITEM.gap + ITEM.char * text.length + ITEM.group);
     const tone = gave ? 'failed' : full || place === 'held' || stale ? 'waiting' : 'muted';
     const bar = full ? { x: end + way * 3, y: origin.y } : null;
-    // A join's count keeps clear of the ring an item is lit with.
-    labels.push({ text, tone, align: way === 1 ? 'left' : 'right', x: end + way * (full ? 7 : place === 'joining' ? 10 : 4), y: baseline ?? origin.y, lifted: baseline !== null, bar });
+    const align = way === 1 ? 'left' : 'right';
+    if (!pin) {
+      // A join's count keeps clear of the ring an item is lit with.
+      labels.push({ text, tone, align, x: end + way * (place === 'joining' ? 10 : 4), y: origin.y, lifted: false, bar });
+      continue;
+    }
+    const past = named(part, port) ? PORT_NAME.gap + PORT_NAME.char * port.length + PORT_NAME.pad + 2 : ITEM.lead - ITEM.size / 2;
+    labels.push({ text, tone, align, x: pin.x + way * past, y: pin.label ?? pin.y - PORT_NAME.lift, lifted: true, bar });
   }
   return { spots, labels };
 }
