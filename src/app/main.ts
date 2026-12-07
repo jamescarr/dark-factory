@@ -680,24 +680,38 @@ speedButtons.forEach((b, i) => b.addEventListener('click', () => setSpeed(SPEEDS
 /** Controls that Space presses: while a part is held, Space on one of them does nothing. */
 const PRESSED_BY_SPACE = 'button, select, summary, [role="tab"], input[type="radio"], input[type="checkbox"]';
 
+/** A key taken for a part in hand while it is still down: its repeats and its release are taken too, after the part is placed. */
+let heldDown: string | null = null;
+
 /**
  * While a part is held, Enter and Space never reach a control off the board, so neither runs an act from the queue: Enter
- * places the part where its ghost is, as on the board, and Space on a control does nothing. The shelf keeps its own keys
- * (Enter there picks up another part), and the board takes its own.
+ * places the part where its ghost is, as on the board, and Space on a control does nothing. An Enter held down stays taken
+ * until it is let go, so its repeats never press the control either. The shelf keeps its own keys (Enter there picks up
+ * another part), and the board takes its own.
  */
 function heldKey(e: KeyboardEvent): void {
+  if (heldDown === e.key) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'keyup') heldDown = null;
+    return;
+  }
   const target = e.target;
   if (board.carrying === null || e.metaKey || e.ctrlKey || e.altKey || !(target instanceof Element)) return;
   if (target === canvas || $('palette').contains(target)) return;
   if (e.key === 'Enter') {
     e.preventDefault();
     e.stopPropagation();
-    if (e.type === 'keydown' && !e.repeat) board.place(e.shiftKey);
+    if (e.type !== 'keydown') return;
+    heldDown = e.key;
+    if (!e.repeat) board.place(e.shiftKey);
   } else if (e.key === ' ' && target.matches(PRESSED_BY_SPACE)) {
     e.preventDefault();
     e.stopPropagation();
   }
 }
+// A key let go outside the window never sends its release here.
+window.addEventListener('blur', () => (heldDown = null));
 document.addEventListener('keydown', heldKey, true);
 document.addEventListener('keyup', heldKey, true);
 
