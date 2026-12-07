@@ -27,6 +27,20 @@ export interface PlayOptions {
   readonly start?: string;
 }
 
+/** Parts the `opening:` line names: the first this many placed. */
+const OPENING = 6;
+
+/** The first parts placed in a run, the layout's included, each with the day it was placed; `none` before any. */
+function opening(run: Run): string {
+  const placed: string[] = [];
+  for (const { t, command } of run.inputs) {
+    if (command.type !== 'place') continue;
+    placed.push(`${command.kind} day ${dayOf(t)}`);
+    if (placed.length === OPENING) break;
+  }
+  return placed.length === 0 ? 'none' : placed.join(', ');
+}
+
 /** One run to its end or its last day, and whether its save replays to the same digest. */
 export function runOne(rules: Rules, { layout, bot, days, seed, users, deck, start }: PlayOptions): { run: Run; replayMatches: boolean } {
   const run = new Run(rules, seed);
@@ -56,7 +70,7 @@ export function runOne(rules: Rules, { layout, bot, days, seed, users, deck, sta
 
 export function play(rules: Rules, options: PlayOptions): { lines: string[]; replayMatches: boolean } {
   const { run, replayMatches } = runOne(rules, options);
-  const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seed: ${options.seed}`];
+  const lines = [`layout: ${options.layout.name}`, `bot: ${options.bot.name}`, `seed: ${options.seed}`, `opening: ${opening(run)}`];
   const seen = options.seen === true;
   for (const { key, value } of seen ? seenReadings(run.world) : readings(run.world)) lines.push(`${key}: ${value}`);
   lines.push(scoreLine(run.world, seen));
