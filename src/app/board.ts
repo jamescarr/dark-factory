@@ -7,7 +7,7 @@
  * needs between them (`ROOM`), wired to it or not: the ghost there shows an outline and the word taken or too close. A
  * part that wires itself settles with room from the part it wires to, on a spot that keeps its room from every tile,
  * and one placed at the edge of what the canvas shows lands far enough in that its port names, its lines of items and the
- * wires round it show. One picked up with the keyboard
+ * wires round it show; one dragged toward that edge stops where they still show. One picked up with the keyboard
  * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
  * the part; with Shift held it stays in hand for another. While a part is held a second finger makes the press a pinch, which pans
  * and zooms the board and places nothing. A click on a tile selects it; a drag moves it and
@@ -27,6 +27,7 @@ import {
   covering,
   crowding,
   distanceToPath,
+  dragStop,
   fitView,
   homeView,
   inward,
@@ -520,6 +521,12 @@ export class Board {
     return why === CLOSE && crowding(this.host.parts(), from, id) !== null ? null : why;
   }
 
+  /** Where a part dragged toward `to` stops: where its port names, its lines of items and the wires round it still show (see `dragStop`). */
+  private dragTo(part: BoardPart, to: Point): Point {
+    const row = this.host.row(part.kind);
+    return dragStop(part, to, row ? partRoom(row.ports) : NO_ROOM, this.view, this.width, this.height, this.host.cover());
+  }
+
   /** True when a body at `spot`, with `room` round it, lies inside what the canvas shows, clear of `cover`. */
   private shows(spot: Point, room: Room, cover: Inset): boolean {
     const kept = inward(spot, room, this.view, this.width, this.height, cover);
@@ -890,8 +897,11 @@ export class Board {
       if (!drag.moved && Math.hypot(now.x - drag.began.x, now.y - drag.began.y) <= TAP_SLOP) return;
       drag.moved = true;
       const world = toWorld(this.view, now);
-      drag.x = snap(world.x - drag.dx);
-      drag.y = snap(world.y - drag.dy);
+      const to = { x: snap(world.x - drag.dx), y: snap(world.y - drag.dy) };
+      const part = this.host.part(drag.id);
+      const at = part ? this.dragTo(part, to) : to;
+      drag.x = at.x;
+      drag.y = at.y;
       this.schedule();
       return;
     }
@@ -967,10 +977,14 @@ export class Board {
       const part = this.host.part(drag.id);
       // A press that did not move is a click, which selects the tile; a drag moves it and opens no panel.
       if (!drag.moved) this.select(drag.id);
-      else if (part && (part.x !== drag.x || part.y !== drag.y)) {
-        const why = this.moveBlocked(part.id, part, drag);
-        if (why !== null) this.host.refuse('move', why);
-        else this.host.move(drag.id, drag.x, drag.y);
+      else if (part) {
+        // The view may have moved since the pointer last did: the part stops where its room shows now.
+        const to = this.dragTo(part, drag);
+        if (part.x !== to.x || part.y !== to.y) {
+          const why = this.moveBlocked(part.id, part, to);
+          if (why !== null) this.host.refuse('move', why);
+          else this.host.move(drag.id, to.x, to.y);
+        }
       }
       this.schedule();
     }
