@@ -164,6 +164,8 @@ export interface Market {
   readonly awareness: number[];
   /** The day the product first shipped, or -1 before it did. */
   since: number;
+  /** The most subscribers the run has had at the end of any day, all segments together. */
+  peak: number;
 }
 
 const DAYS = CLOCK.daysPerMonth;
@@ -264,6 +266,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       penalties: 0,
       awareness: [],
       since: -1,
+      peak: 0,
     }),
     on(world, state, event) {
       switch (event.kind) {
@@ -453,6 +456,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       const upkeep = monthlyUpkeep(state) / DAYS;
       if (upkeep > 0) cost(world, 'upkeep', upkeep, 'product');
 
+      state.peak = Math.max(state.peak, subscribers(state));
       state.unused = state.features
         .filter(f => day - state.liveSince.get(f.id)! >= tuning.unusedAfterDays && !rows.some((row, i) => used(row, f, state.stocks[i]!)))
         .map(f => f.id);
@@ -471,6 +475,7 @@ export function marketOf(rows: readonly SegmentRow[], tuning: MarketTuning = MAR
       { key: 'signed up', value: total(state, 'signedUp') },
       { key: 'active', value: total(state, 'active') },
       { key: 'subscribers', value: subscribers(state) },
+      { key: 'most subscribers', value: state.peak },
       { key: 'churned', value: whole(state.churned) },
       { key: 'subscribers by segment', value: rows.map((row, i) => `${row.name} ${whole(state.stocks[i]!.paying)}`).join(', ') },
       { key: 'penalties', value: Math.round(state.penalties) },

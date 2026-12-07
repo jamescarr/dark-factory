@@ -10,7 +10,8 @@ import { readings } from '../../src/engine/readings';
 import { REASONS } from '../../src/engine/reasons';
 import { makeRules } from '../../src/engine/rules';
 import { Run } from '../../src/engine/run';
-import { scores } from '../../src/engine/scores';
+import { SCALE_TIERS, tierReached } from '../../src/engine/scale-tier';
+import { scaleTierOf, scores } from '../../src/engine/scores';
 import { ledgerSystem, LEDGER, type LedgerTuning } from '../../src/engine/systems/ledger';
 import { sell, shipper } from './fixture';
 
@@ -116,14 +117,50 @@ describe("the run's scores", () => {
     expect(score(run)['months of runway']).toBe('none');
   });
 
-  test('every play summary ends with the four scores, directly before the digest', () => {
+  test('every play summary ends with the five scores, directly before the digest', () => {
     const bot = BOTS.find(b => b.name === 'idle')!;
     for (const layout of LAYOUTS) {
       const { lines } = play(RULES, { layout, bot, days: 2, seed: 1 });
       const digest = lines.findIndex(line => line.startsWith('digest: '));
       expect(lines[digest - 1]!).toMatch(
-        /^score: longest run of dark days \d+, months of runway \S+, margin \S+, token spend per revenue dollar \S+$/,
+        /^score: longest run of dark days \d+, months of runway \S+, margin \S+, token spend per revenue dollar \S+, scale tier reached (none|tier \d of \d)$/,
       );
     }
+  });
+});
+
+describe('scale tier reached', () => {
+  test('the table reaches each tier at its own subscriber count and no earlier', () => {
+    expect(tierReached(0)).toBe(0);
+    for (const { tier, from } of SCALE_TIERS) {
+      expect(tierReached(from)).toBe(tier);
+      expect(tierReached(from - 1)).toBe(tier - 1);
+    }
+    expect(tierReached(10 * SCALE_TIERS[SCALE_TIERS.length - 1]!.from)).toBe(SCALE_TIERS.length);
+  });
+
+  test('the table rises: each tier needs more subscribers than the one before', () => {
+    SCALE_TIERS.forEach(({ tier, from }, i) => {
+      expect(tier).toBe(i + 1);
+      if (i > 0) expect(from).toBeGreaterThan(SCALE_TIERS[i - 1]!.from);
+    });
+  });
+
+  test('it reads none before the first subscriber and without a market', () => {
+    expect(score(new Run(withoutLedger(), 1))['scale tier reached']).toBe('none');
+    expect(score(new Run(RULES, 1))['scale tier reached']).toBe('none');
+    expect(scaleTierOf(new Run(RULES, 1).world)).toBe(0);
+  });
+
+  test('a tier is kept for good: it follows the most subscribers the run had, not the subscribers it has', () => {
+    const run = new Run(RULES, 1);
+    for (const command of LAYOUTS.find(l => l.name === 'live-outage')!.inputs) expect(run.submit(command)).toBe(true);
+    runTo(run, 180 * DAY);
+    const all = read(run);
+    const most = all['most subscribers'] as number;
+    expect(most).toBeGreaterThan(all.subscribers as number);
+    expect(scaleTierOf(run.world)).toBe(tierReached(most));
+    expect(scaleTierOf(run.world)).toBeGreaterThan(0);
+    expect(score(run)['scale tier reached']).toBe(`tier ${tierReached(most)} of ${SCALE_TIERS.length}`);
   });
 });

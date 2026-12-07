@@ -17,6 +17,7 @@ const feed = (id: number, need: number): Command[] => [
  */
 export const live: Layout = {
   name: 'live',
+  compared: true,
   inputs: [
     { type: 'open' },
     { type: 'place', kind: 'fixture', x: 0, y: 0 },

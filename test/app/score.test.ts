@@ -8,7 +8,7 @@ import { foldStrip, STRIP_FIRST, stripReadings, written } from '../../src/app/mo
 const keys = (list: readonly { key: string }[]) => list.map(r => r.key);
 
 describe('the score panel', () => {
-  test('it reads the four scores the engine returns, each written with its unit', () => {
+  test('it reads the five scores the engine returns, each written with its unit', () => {
     const run = new Run(RULES, 1);
     for (let i = 0; i < 1500; i++) run.step();
     const shown = scores(run.world).map(s => [s.key, written(s)]);
@@ -17,6 +17,7 @@ describe('the score panel', () => {
       ['months of runway', '10 months'],
       ['margin', 'none'],
       ['token spend per revenue dollar', 'none'],
+      ['scale tier reached', 'none'],
     ]);
   });
 

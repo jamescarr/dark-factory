@@ -47,6 +47,7 @@ bun run build    # the static site in dist/, the game at its root
 bun run check    # tsc for the engine and the CLI (no DOM) and for the app
 bun test
 bun run play --bot ships-fit --layout empty --days 360 --seed 1
+bun run sweep --days 180 --seed 1
 ```
 
 Merges to `main` deploy `dist/` to GitHub Pages at https://james-carr.org/dark-factory/.
@@ -82,8 +83,17 @@ The summary is `key: value` lines. It ends with `score:`, `digest:` and `replay:
 * `balance`, `burn`, `runway`, `rent`, `burn by month`, `first month in profit`, `price`: the company's money.
 * `users`, `subscribers`, `subscribers by month`, `revenue`, `features`: the market.
 * `root tank`, `reserve tank`, `tank spend`, `gave up`: token tanks, and items that ran out of tokens.
-* `score`: longest run of dark days, months of runway, margin, and token spend per revenue dollar.
+* `score`: longest run of dark days, months of runway, margin, token spend per revenue dollar, and scale tier reached (from the most subscribers the run ever had; it needs a sensor that reports the market).
+
 * `digest`: a hash of the whole event log. `replay: match` means that replaying the saved run gave the same digest; the command exits 1 otherwise.
+
+## Compare factories: `sweep`
+
+```bash
+bun run sweep [--days <n>] [--seed <n>]
+```
+
+Runs every layout marked `compared` (a `compared: true` field on the layout) with the idle bot at three pinned sizes, 100, 2,000 and 20,000 users. Each size prints a `tier:` line and the three layouts with the best margin, each with its net dollars and the scale tier it reached; a layout that earned nothing has no margin and ranks below every layout that did. The front changes with the size: a factory with more parts earns its rent back only once enough users are watching, and the widest factory loses money at the smallest size. The sweep ends with `digest:` and `replay:` like `play`.
 
 ## Layout
 
@@ -92,7 +102,7 @@ The summary is `key: value` lines. It ends with `score:`, `digest:` and `replay:
 | `src/engine/` | the simulator: no DOM, deterministic |
 | `src/engine/parts/`, `systems/`, `acts/`, `bots/`, `layouts/`, `deck/` | one file per part, system, act, bot, layout and outside event, each listed in a registry |
 | `src/app/` | the game in the browser |
-| `src/cli/play.ts` | `bun run play` |
+| `src/cli/play.ts`, `src/cli/sweep.ts` | `bun run play`, `bun run sweep` |
 | `test/engine/`, `test/app/` | engine and app tests |
 | `docs/` | the design, the taste file and the plans |
 

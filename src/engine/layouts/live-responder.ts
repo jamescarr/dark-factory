@@ -9,6 +9,7 @@ import { live } from './live';
  */
 export const liveResponder: Layout = {
   name: 'live-responder',
+  compared: true,
   inputs: [
     ...live.inputs,
     { type: 'place', kind: 'monitoring', x: 960, y: 240 },

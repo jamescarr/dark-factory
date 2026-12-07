@@ -177,7 +177,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* a deck row `competitor ships`: the request in the backlog that users seem to want most loses most of its true value. Summary line: `value lost to competitors:`.
   *Done when:* building that request after the event earns little.
   *Proof:* on the first seed from 1 up that deals the event within 360 days, `bun run play --layout collector --users 1000 --days 360 --seed <n>` → `value lost to competitors:` above 0.
-- [ ] **V5 — Scale tiers and the sweep** (after: 21, 23)
+- [x] **V5 — Scale tiers and the sweep** (after: 21, 23)
   *Change:* a fifth score, `scale tier reached`, from subscriber counts in one table. `bun run sweep [--days <n>] [--seed <n>]` (`src/cli/sweep.ts`): it runs every layout marked for comparison at three pinned sizes (100, 2,000 and 20,000 users) and prints, for each size, a `tier:` line and the three layouts with the best margin.
   *Done when:* the best layout differs between sizes, and the widest factory loses money at the smallest size.
   *Proof:* `bun run sweep --days 180 --seed 1` → three `tier:` blocks whose first layouts are not all the same, with `wide-loop` not first at `tier: 100`.
