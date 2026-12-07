@@ -6,6 +6,7 @@ import { autoscaler } from './autoscaler';
 import { changeRouter } from './change-router';
 import { chaos } from './chaos';
 import { chatConnector } from './chat-connector';
+import { contextCompactor } from './context-compactor';
 import { costMeter } from './cost-meter';
 import { deploy } from './deploy';
 import { digitalTwin } from './digital-twin';
@@ -31,6 +32,7 @@ import { metrics } from './metrics';
 import { modelRouter } from './model-router';
 import { monitoring } from './monitoring';
 import { mutationTesting } from './mutation-testing';
+import { notesFile } from './notes-file';
 import { planner } from './planner';
 import { postmortem } from './postmortem';
 import { production } from './production';
@@ -55,6 +57,7 @@ export const PARTS: readonly PartRow[] = [
   changeRouter,
   chaos,
   chatConnector,
+  contextCompactor,
   costMeter,
   deploy,
   digitalTwin,
@@ -80,6 +83,7 @@ export const PARTS: readonly PartRow[] = [
   modelRouter,
   monitoring,
   mutationTesting,
+  notesFile,
   planner,
   postmortem,
   production,

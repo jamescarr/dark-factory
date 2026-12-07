@@ -26,6 +26,8 @@ export const KNOWLEDGE = {
 export interface Knowledge {
   /** The changes that merged since the knowledge was last restored, while a part that knows was placed. */
   merges: number;
+  /** The minute the knowledge was last brought up to date, by the act or by a gardener's change; null before then. */
+  updated: number | null;
 }
 
 /** How fresh the knowledge is after this many merges: 1 when new, never below 0. */
@@ -47,6 +49,11 @@ export function aidOf(freshness: number, knows: NonNullable<PartRow['knows']>): 
 export function knowledgeOf(world: World): Knowledge | undefined {
   const index = world.rules.systems.findIndex(system => system.name === 'knowledge');
   return index < 0 ? undefined : (world.state[index] as Knowledge);
+}
+
+/** The minute the knowledge was last brought up to date; null when never, or when the rules keep none. */
+export function updatedAt(world: World): number | null {
+  return knowledgeOf(world)?.updated ?? null;
 }
 
 /** The row of the first placed part that knows, in the order they were placed; null when none is placed. */

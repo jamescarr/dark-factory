@@ -22,7 +22,7 @@ export const CODEBASE = {
   /** A run's price steps up in this many parts of the price on an empty codebase, so sums of tokens stay exact. */
   steps: 16,
   /** What a run's mean quality loses for each whole ceiling of context it carries past the model's ceiling. */
-  fall: 0.5,
+  fall: 1.5,
 } as const;
 
 /** The state of the `codebase` system. */

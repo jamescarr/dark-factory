@@ -6,6 +6,7 @@
 import { ADVICE, bills } from './advice';
 import { empty, forget, inherit, release } from './budget';
 import { contextFor } from './codebase';
+import { saved, sessionFor, type Session } from './ceiling';
 import { burdenFor } from './debt';
 import { aidFor } from './knowledge';
 import { STRATEGY, strategyOf } from './deploy';
@@ -82,8 +83,9 @@ export interface Station {
    * `context` is what the run carries of the codebase when it began; 0 for a part without a model.
    * `burden` is what debt adds to the price of the run, as a multiple of the price with none; 1 for a part without a model.
    * `aid` is what the knowledge the run began with adds to the mean of its fit, or takes off it; 0 with no knowledge base placed.
+   * `session` is what the context ceiling makes of the run: the context it rolls against its model's ceiling, its sessions and compactions (see `ceiling.ts`).
    */
-  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number; readonly burden: number; readonly aid: number }[];
+  readonly work: { readonly item: number; readonly start: number; until: number; readonly effort: number; readonly clarity: number; readonly round: number; reach: number; readonly advice: number; readonly context: number; readonly burden: number; readonly aid: number; readonly session: Session }[];
   readonly outlets: Map<string, Outlet>;
   /** Items a scripted part has made so far, and the minute it made the last one. */
   made: number;
@@ -98,6 +100,8 @@ export interface Station {
   readonly pulled: number[];
   /** The clarity of the last run it started on its own while a gateway was placed, for the gateway's cache; -1 before one. */
   template: number;
+  /** The context of the last run it started, which the next run's context cache is checked against; -1 before one. */
+  lastContext: number;
   /** The changes a part that joins holds for plans still waiting for a piece, by plan id, in the order they came. */
   readonly pieces: Map<number, number[]>;
 }
@@ -122,6 +126,7 @@ export function newStation(row: PartRow, t: number): Station {
     rounds: new Map(),
     pulled: KINDS.map(() => 0),
     template: -1,
+    lastContext: -1,
     pieces: new Map(),
   };
 }
@@ -402,13 +407,23 @@ export function startWork(world: World, id: number, station: Station, item: numb
   const effort = effortOf(station.settings);
   const context = contextFor(world, row);
   const burden = burdenFor(world, row);
-  const { minutes, tokens: base } = terms(row, effort, world.permanent.size, context, sizeOf(world.items.get(item)), burden);
+  const size = sizeOf(world.items.get(item));
+  const { minutes: plain, tokens: base } = terms(row, effort, world.permanent.size, context, size, burden);
+  const session = sessionFor(world, row, size, context);
+  const minutes = session.minutes === 1 ? plain : Math.max(1, Math.round(plain * session.minutes));
   const price = priceOf(world, station, own ? clarity : null);
-  const tokens = base * price.rate;
+  const tokens = (base - saved(world, station, context, size, burden)) * price.rate;
+  station.lastContext = context;
   if (own) station.template = gatewayOf(world) ? clarity : -1;
-  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context, burden, aid: aidFor(world) });
-  emit(world, 'item', { op: 'started', id: item, part: id, tokens });
+  station.work.push({ item, start: world.t, until: world.t + minutes, effort, clarity, round: station.rounds.get(item) ?? 1, reach: price.via?.reach ?? 1, advice: station.signals.get(ADVICE.name) ?? 0, context, burden, aid: aidFor(world), session });
+  const started: Record<string, number | string | boolean> = { op: 'started', id: item, part: id, tokens };
+  if (session.past) {
+    started.past = true;
+    started.compactions = session.compactions;
+  }
+  emit(world, 'item', started);
   if (tokens > 0) cost(world, row.account, tokens, row.kind);
+  if (session.tokens > 0) cost(world, 'tokens', session.tokens, session.by);
   for (const bill of bills(world, station)) if (bill.tokens > 0) cost(world, 'tokens', bill.tokens, bill.kind);
   return tokens;
 }

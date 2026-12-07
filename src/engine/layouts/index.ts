@@ -9,6 +9,9 @@ import { autoRollback } from './auto-rollback';
 import { backlogPull } from './backlog-pull';
 import { backlogWrite } from './backlog-write';
 import { backlogWriteGuarded } from './backlog-write-guarded';
+import { bigTickets } from './big-tickets';
+import { bigTicketsCompacted } from './big-tickets-compacted';
+import { bigTicketsNotes } from './big-tickets-notes';
 import { budgetFreeze } from './budget-freeze';
 import { collector } from './collector';
 import { collectorGuarded } from './collector-guarded';
@@ -80,6 +83,9 @@ export const LAYOUTS: readonly Layout[] = [
   backlogPull,
   backlogWrite,
   backlogWriteGuarded,
+  bigTickets,
+  bigTicketsCompacted,
+  bigTicketsNotes,
   budgetFreeze,
   collector,
   collectorGuarded,

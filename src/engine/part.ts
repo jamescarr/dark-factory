@@ -249,6 +249,18 @@ export interface PartRow {
    * what a fresh knowledge adds to the mean, `harm` what an empty one takes off; see `knowledge.ts`.
    */
   readonly knows: { readonly stale: number; readonly lift: number; readonly harm: number } | null;
+  /**
+   * While placed, a medium or large ticket runs as several sessions that hand off: each carries
+   * only its share of the codebase and the ticket, and `context` more for the notes, and each
+   * handoff adds `minutes` of the run's time; see `ceiling.ts`.
+   */
+  readonly notes: { readonly context: number; readonly minutes: number } | null;
+  /**
+   * While placed, a run whose context passes its model's ceiling goes on instead of falling short:
+   * it is compacted down to the ceiling as many times as it needs, each billing `tokens` and
+   * dropping a seeded share, up to `loss`, of the change's correctness; see `ceiling.ts`.
+   */
+  readonly compacts: { readonly tokens: number; readonly loss: number } | null;
 }
 
 /** True when a part's runs are dice rolls that make a change for a model tier of the market: it has a model and neither refines, plans nor gardens. */
@@ -320,6 +332,8 @@ export function partRow(spec: Pick<PartRow, 'kind' | 'role'> & Partial<PartRow>)
     seesConflicts: false,
     gardens: false,
     knows: null,
+    notes: null,
+    compacts: null,
     ...spec,
   };
 }
@@ -668,6 +682,15 @@ export function checkRow(row: PartRow): void {
     if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that knows is a controller with no ports');
     if (!(stale > 0 && stale < 1)) bad('the level under which knowledge is stale is above 0 and below 1');
     if (!(lift > 0 && harm > 0)) bad('knowledge lifts and harms by more than 0');
+  }
+  if (row.notes) {
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that keeps notes is a controller with no ports');
+    if (!(row.notes.context >= 0 && row.notes.minutes >= 0)) bad('notes add no less than 0 context and 0 minutes');
+  }
+  if (row.compacts) {
+    if (row.role !== 'controller' || row.ports.length !== 0) bad('a part that compacts is a controller with no ports');
+    if (!(row.compacts.tokens > 0)) bad('a compaction bills more than 0 tokens');
+    if (!(row.compacts.loss > 0 && row.compacts.loss < 1)) bad('a compaction drops more than 0 and less than all of the correctness');
   }
   if (row.alerts && !row.ports.some(p => p.dir === 'out' && p.carries === 'signal')) bad('a part that alerts has a signal output');
   if (row.reports.length > 0) {
