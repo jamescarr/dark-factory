@@ -33,7 +33,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
 
 ## Checklist
 
-- [ ] **K1 — Locked rewards take focus and say what unlocks them**
+- [x] **K1 — Locked rewards take focus and say what unlocks them**
   *Change:* `src/app/palette.ts` (and `src/app/style.css` if the focus ring needs it). The shelf's arrow-key order includes locked entries; today it keeps only unlocked ones (`kept` filters out `standing === 'locked'`). A focused locked entry shows its card, as a focused unlocked one does: its lines, the line that says what unlocks it ("After 100 subscribers.") and a Place that stays disabled. Enter on a locked entry picks nothing up and leaves focus where it is. A locked entry's accessible name reads its kind, `locked` and the unlock line, for example `chaos, locked, after 100 subscribers`. The filter's Enter still picks only an unlocked part.
   *Done when:* on a fresh run at 1440 px, with the keyboard alone, a player presses `P`, arrows to `support desk`, `chaos` and `error budget` in turn and reads "After 100 subscribers." on each card; Enter on each leaves nothing in hand; the accessible names of the three entries each end with `after 100 subscribers`.
   *Proof:* PR body shows the card of each of the three locked entries reached by keyboard at 1440 px, one more at 390 px with the drawer open, and pastes the three entries' accessible names as the page reports them.

@@ -85,11 +85,22 @@ describe('where a part stands on the shelf', () => {
     expect(rentCell(60, 'locked')).toBe('locked');
   });
 
-  test('an entry is named by its kind and its rent with its unit, new or locked, so the unit is heard on every entry', () => {
-    expect(entryName({ kind: 'some part', rent: 60 }, 'ready')).toBe('Some part, $60 a month');
-    expect(entryName({ kind: 'some part', rent: 0 }, 'ready')).toBe('Some part, no rent');
-    expect(entryName({ kind: 'some part', rent: 1200 }, 'new')).toBe('Some part, new, $1,200 a month');
-    expect(entryName({ kind: 'some part', rent: 60 }, 'locked')).toBe('Some part, locked');
+  test('an entry is named by its kind and its rent with its unit, or new, or locked and what unlocks it, so the unit is heard on every entry', () => {
+    expect(entryName({ kind: 'some part', rent: 60 }, 'ready', '')).toBe('Some part, $60 a month');
+    expect(entryName({ kind: 'some part', rent: 0 }, 'ready', '')).toBe('Some part, no rent');
+    expect(entryName({ kind: 'some part', rent: 1200 }, 'new', 'first incident')).toBe('Some part, new, $1,200 a month');
+    expect(entryName({ kind: 'some part', rent: 60 }, 'locked', 'first incident')).toBe('Some part, locked, after the first incident');
+  });
+
+  test('on a new run each reward for scale is named locked and after 100 subscribers, and once reached by its rent', () => {
+    const named = (run: Run) =>
+      REWARDS.map(kind => {
+        const row = RULES.parts.get(kind)!;
+        return entryName(shelfReading(run.world, row), standing(row, unlocked(run.world, kind), run.world.unlocks.open, true), row.unlock);
+      });
+    const run = new Run(RULES, 1);
+    expect(named(run)).toEqual(['Chaos, locked, after 100 subscribers', 'Error budget, locked, after 100 subscribers', 'Support desk, locked, after 100 subscribers']);
+    for (const name of named(grown(run))) expect(name).toMatch(/^[A-Z][a-z ]+, (\$[\d,]+ a month|no rent)$/);
   });
 });
 
