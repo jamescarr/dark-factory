@@ -55,7 +55,7 @@ import { unlocked } from '../engine/milestone';
 import { PRICE } from '../engine/market';
 import { LAYOUTS } from '../engine/layouts';
 import type { Condition, RouteRule } from '../engine/route';
-import { actReadings, actRefusal, actTargets, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, signalValueReading, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
+import { actReadings, actRefusal, actTargets, arrivalReadings, awarenessTrend, backlogReadings, builtRequests, conditionReadings, conflictReadings, contextReading, controlReading, incidentReadings, itemReadings, instrumentReadings, itemTankReading, LAUNCH_ACT, launchReading, lineReadings, newsReadings, offerReadings, offerRefusal, partReadings, partStateReading, partTankReading, productionReadings, ruleReadings, questionReadings, seenReadings, shelfReading, signalValueReading, statusReadings, toolsReading, waitingReadings } from '../engine/readings';
 import { restore, Run } from '../engine/run';
 import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
@@ -558,6 +558,7 @@ const palette = new Palette(
   $('palette'),
   RULES.parts.values(),
   {
+    reading: row => shelfReading(run.world, row),
     unlocked: kind => unlocked(run.world, kind),
     open: () => run.world.unlocks.open,
     drawers: () => drawers.active,

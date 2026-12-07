@@ -11,8 +11,12 @@
  * focus to it. The selected entry is marked in the focus color and by a bar at its left edge, and
  * its card shows at the foot of the rail, under the list, which scrolls in what is left and keeps
  * the entry in view. The card says what the part is: its icon, its kind, its role, what it says, what
- * a sensor reveals, its rent with its unit, and for a locked part what unlocks it; its `Place` holds
- * the part for the board and its `Close` closes the card. A click with a mouse beside the board also
+ * a sensor reveals, what it takes and gives, its signal ports, the account each item it works bills,
+ * its rent with its unit (and its bill for users), how many are on the board, and for a locked part
+ * what unlocks it. Its lines scroll inside the card, between its heading and its buttons. Its `Place`
+ * holds the part for the board and its `Close` closes the card. An entry's rent and its card's lines
+ * come from one engine reading of the row, so the count changes in the frame a part is placed. A
+ * click with a mouse beside the board also
  * holds the part; a tap, or a click where the rails are drawers, only selects it, and a mouse drag
  * off the entry carries the part to the board in one gesture. Enter on an entry holds it at the middle
  * of the view. Escape with no part held closes the card before it closes a drawer. With the keyboard
@@ -20,11 +24,12 @@
  * the filter picks up the first part it keeps that is unlocked.
  */
 import type { PartRow, Role } from '../engine/part';
+import type { ShelfReading } from '../engine/readings';
 import type { Grip } from './board';
 import { sentence } from './format';
 import { iconSvg } from './icon-draw';
 import { iconFor } from './icons';
-import { cardLines, entryName, gripOf, matches, rentCell, standing, unlockClause, type Press, type Standing } from './shelf';
+import { cardLines, entryName, gripOf, matches, rentCell, standing, unlockClause, type CardLines, type Press, type Standing } from './shelf';
 import { stripeSvg } from './stripe';
 
 /** Screen pixels a pressed mouse may move and still be a click on the button. */
@@ -50,6 +55,8 @@ const ROLES: Record<Role, string> = {
 
 /** What the shelf asks of the page. */
 export interface ShelfHost {
+  /** What a player may know of the row before placing it: the engine's shelf reading. */
+  reading(row: PartRow): ShelfReading;
   /** True when a part of this kind may be placed now. */
   unlocked(kind: string): boolean;
   /** True when the run is open: every part is on the shelf from the start, so none is new. */
@@ -88,47 +95,63 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: stri
 class Card {
   readonly root = element('section', 'card');
   private readonly heading = element('h3');
-  /** Every line the card says, which is the selected entry's description. */
+  /** Every line the card says, which is the selected entry's description. It scrolls when the lines pass the card's height. */
   readonly text = element('div', 'text');
-  private readonly role = element('p', 'role');
-  private readonly says = element('p', 'says');
-  private readonly reveals = element('p', 'reveals');
-  private readonly rent = element('p', 'rent');
-  private readonly unlock = element('p', 'unlock');
+  /** Each line by its name in `CardLines`, in the order shown. */
+  private readonly lines: Record<keyof CardLines, HTMLParagraphElement> = {
+    role: element('p', 'role'),
+    says: element('p', 'says'),
+    reveals: element('p', 'reveals'),
+    takes: element('p', 'takes'),
+    gives: element('p', 'gives'),
+    signalsIn: element('p', 'signals-in'),
+    signalsOut: element('p', 'signals-out'),
+    bills: element('p', 'bills'),
+    rent: element('p', 'rent'),
+    placed: element('p', 'placed'),
+    unlock: element('p', 'unlock'),
+  };
   readonly place = element('button', undefined, 'Place');
   readonly close = element('button', undefined, 'Close');
 
   constructor(id: string) {
     this.heading.id = `${id}-heading`;
     this.text.id = `${id}-text`;
-    this.unlock.id = `${id}-unlock`;
+    this.lines.unlock.id = `${id}-unlock`;
     this.root.id = id;
     this.root.hidden = true;
     this.root.setAttribute('aria-labelledby', this.heading.id);
+    // A group named by the heading, so the lines have a name when they take the focus to scroll.
+    this.text.setAttribute('role', 'group');
+    this.text.setAttribute('aria-labelledby', this.heading.id);
     this.place.type = 'button';
     this.close.type = 'button';
-    this.text.append(this.role, this.says, this.reveals, this.rent, this.unlock);
+    this.text.append(...Object.values(this.lines));
     const verbs = element('div', 'verbs');
     verbs.append(this.place, this.close);
     this.root.append(this.heading, this.text, verbs);
   }
 
-  show(row: PartRow, locked: boolean): void {
-    const lines = cardLines(row, locked);
+  show(row: PartRow, offer: ShelfReading, locked: boolean): void {
+    const lines = cardLines(row, offer, locked);
     this.heading.replaceChildren(iconSvg(iconFor(row), CARD_ICON_SIZE), element('span', undefined, row.kind));
-    for (const [line, text] of [[this.role, lines.role], [this.says, lines.says], [this.reveals, lines.reveals], [this.rent, lines.rent], [this.unlock, lines.unlock]] as const) {
-      line.textContent = text;
-      line.hidden = text === '';
+    for (const key of Object.keys(this.lines) as (keyof CardLines)[]) {
+      const line = this.lines[key];
+      line.textContent = lines[key];
+      line.hidden = lines[key] === '';
     }
     // A locked part cannot be placed: its Place stays reachable and is described by what unlocks it.
     if (locked) {
       this.place.setAttribute('aria-disabled', 'true');
-      this.place.setAttribute('aria-describedby', this.unlock.id);
+      this.place.setAttribute('aria-describedby', this.lines.unlock.id);
     } else {
       this.place.removeAttribute('aria-disabled');
       this.place.removeAttribute('aria-describedby');
     }
     this.root.hidden = false;
+    // Lines that scroll are one stop in the Tab order, so a keyboard can scroll them; lines that fit are none.
+    if (this.text.scrollHeight > this.text.clientHeight) this.text.tabIndex = 0;
+    else this.text.removeAttribute('tabindex');
   }
 }
 
@@ -155,6 +178,8 @@ export class Palette {
   private active: HTMLButtonElement | null = null;
   /** The entry whose card shows, or null with none open. */
   private selected: Entry | null = null;
+  /** What the open card shows, so it is drawn again only when that changed: the kind, where it stands and how many are on the board. */
+  private carded = '';
   private shown = '';
 
   /** `rows` are the parts on offer; a scripted row is for headless layouts and is never listed. `taken` are the kinds already picked up. */
@@ -252,18 +277,21 @@ export class Palette {
     this.filter.select();
   }
 
-  /** Draws again when what is unlocked, what is new or what is typed changed. */
+  /** Draws again when what is unlocked, what is new or what is typed changed, and the open card when what it shows changed. */
   render(): void {
     const query = this.query();
     const open = this.host.open();
     const parts = this.groups.flatMap(group => group.entries);
     const states = parts.map(entry => standing(entry.row, this.host.unlocked(entry.row.kind), open, this.taken.has(entry.row.kind)));
     const stamp = `${query}|${states.join()}`;
-    if (stamp === this.shown) return;
+    if (stamp === this.shown) {
+      this.showCard();
+      return;
+    }
     this.shown = stamp;
     parts.forEach((entry, i) => this.paint(entry, states[i]!));
     // A part that unlocks while its card is open says so on the card.
-    if (this.selected) this.card.show(this.selected.row, this.selected.standing === 'locked');
+    this.showCard();
     let found = 0;
     for (const group of this.groups) {
       let here = 0;
@@ -289,6 +317,7 @@ export class Palette {
     if (!entry) return false;
     const inside = this.card.root.contains(document.activeElement);
     this.selected = null;
+    this.carded = '';
     this.mark(entry, false);
     this.card.root.hidden = true;
     if (inside) (this.buttons().includes(entry.button) ? entry.button : this.filter).focus();
@@ -303,6 +332,17 @@ export class Palette {
 
   private query(): string {
     return this.filter.value.trim();
+  }
+
+  /** Draws the selected entry's card again when what it shows changed: another part, one placed or removed, or one that unlocked. */
+  private showCard(): void {
+    const entry = this.selected;
+    if (!entry) return;
+    const offer = this.host.reading(entry.row);
+    const stamp = `${entry.row.kind}|${entry.standing}|${offer.placed}`;
+    if (stamp === this.carded) return;
+    this.carded = stamp;
+    this.card.show(entry.row, offer, entry.standing === 'locked');
   }
 
   /** The entry buttons a player can reach now: not filtered out and not in a folded group. */
@@ -339,7 +379,6 @@ export class Palette {
       this.mark(entry, true);
     }
     if (entry.standing !== 'locked') this.taken.add(entry.row.kind);
-    this.card.show(entry.row, entry.standing === 'locked');
     this.render();
     // The card takes room from the list: the entry stays in what is left, below the head of the rent column.
     entry.button.scrollIntoView({ block: 'nearest' });
@@ -358,14 +397,16 @@ export class Palette {
 
   private paint(entry: Entry, now: Standing): void {
     const { row, item, button, mark, rent } = entry;
+    // The entry's rent and the card's come from the same reading.
+    const offer = this.host.reading(row);
     entry.standing = now;
     const locked = now === 'locked';
     item.classList.toggle('locked', locked);
     mark.hidden = now !== 'new';
-    rent.textContent = rentCell(row.rent, now);
+    rent.textContent = rentCell(offer.rent, now);
     if (locked) button.setAttribute('aria-disabled', 'true');
     else button.removeAttribute('aria-disabled');
-    button.setAttribute('aria-label', entryName(row, now));
+    button.setAttribute('aria-label', entryName(offer, now));
   }
 
   private entry(row: PartRow): Entry {

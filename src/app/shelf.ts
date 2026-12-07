@@ -1,13 +1,18 @@
 /**
  * The words and the rules of the parts shelf, apart from the page: what stops a part being picked
- * up, the line that says what unlocks it, its rent, what names an entry, what its card says, what
- * a press on an entry does, and which parts a filter keeps. Pure: rows and a few facts in, strings
- * and flags out. It names no part kind; everything about a part comes from its row.
+ * up, the line that says what unlocks it, its rent, what names an entry, what its card says (what it
+ * takes, gives, signals and bills, and how many are on the board), what a press on an entry does, and
+ * which parts a filter keeps. Pure: rows, the shelf's reading of a row and a few facts in, strings and
+ * flags out. It names no part kind; everything about a part comes from its row and its reading.
  */
 import { MILESTONES } from '../engine/milestones';
 import type { PartRow } from '../engine/part';
+import type { ShelfReading } from '../engine/readings';
 import { dollars, sentence } from './format';
-import { reveals } from './sensors';
+import { bill, reveals } from './sensors';
+
+/** How an account is written where it is not written as it is named. */
+const ACCOUNTS: Readonly<Record<string, string>> = { ci: 'CI' };
 
 /**
  * Where a part stands on the shelf: `locked` until its milestone is reached, `new` from then until
@@ -52,25 +57,51 @@ export function entryName(row: Pick<PartRow, 'kind' | 'rent'>, now: Standing): s
   return `${kind}, ${now === 'new' ? 'new, ' : ''}${rentLine(row.rent)}`;
 }
 
-/** What a part's card says, line by line; an empty line is not shown. */
+/** What a part's card says, line by line, in the order shown; an empty line is not shown. */
 export interface CardLines {
   /** The part's role, in one word. */
   readonly role: string;
   readonly says: string;
   /** What a sensor lets the player see; empty for a part that reports nothing. */
   readonly reveals: string;
-  /** The rent with its unit: `$60 a month`, or `No rent`. */
+  /** What its work inputs take: `Takes tickets, requests and changes.`; empty for a part with none. */
+  readonly takes: string;
+  /** What its work outputs give: `Gives changes.`; empty for a part with none. */
+  readonly gives: string;
+  /** Its signal inputs by name: `Signals in: hold, advice, tools.`; empty for a part with none. */
+  readonly signalsIn: string;
+  /** Its signal outputs by name: `Signals out: alert.`; empty for a part with none. */
+  readonly signalsOut: string;
+  /** The account each item it works bills: `Bills tokens for each item.`; empty for a part that bills none. */
+  readonly bills: string;
+  /** The rent with its unit, and the bill for users when it has one: `$60 a month`, `No rent`, `$60 a month + $30 per 1,000 users`. */
   readonly rent: string;
+  /** How many of the kind are on the board: `On the board: 2.` */
+  readonly placed: string;
   /** What unlocks a locked part, as one line; empty once it may be placed. */
   readonly unlock: string;
 }
 
-export function cardLines(row: Pick<PartRow, 'role' | 'says' | 'rent' | 'unlock' | 'reports'>, locked: boolean): CardLines {
+/** Words joined as a sentence lists them: `a`, `a and b`, `a, b and c`. */
+export function listed(words: readonly string[]): string {
+  return words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+/** `offer` is the engine's shelf reading of the same row: the rent and every line below the role's come from it. */
+export function cardLines(row: Pick<PartRow, 'role' | 'says' | 'unlock' | 'reports'>, offer: ShelfReading, locked: boolean): CardLines {
+  const work = (verb: string, types: readonly string[]) => (types.length === 0 ? '' : `${verb} ${listed(types.map(type => `${type}s`))}.`);
+  const signals = (way: string, names: readonly string[]) => (names.length === 0 ? '' : `Signals ${way}: ${names.join(', ')}.`);
   return {
     role: sentence(row.role),
     says: row.says,
     reveals: reveals(row),
-    rent: sentence(rentLine(row.rent)),
+    takes: work('Takes', offer.takes),
+    gives: work('Gives', offer.gives),
+    signalsIn: signals('in', offer.signalsIn),
+    signalsOut: signals('out', offer.signalsOut),
+    bills: offer.bills === '' ? '' : `Bills ${ACCOUNTS[offer.bills] ?? offer.bills} for each item.`,
+    rent: offer.perUser > 0 ? bill(offer.rent, offer.perUser) : sentence(rentLine(offer.rent)),
+    placed: `On the board: ${offer.placed}.`,
     unlock: locked ? lockedLine(row.unlock) : '',
   };
 }

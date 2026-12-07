@@ -614,14 +614,14 @@ button[aria-pressed='true'] {
   outline-offset: -2px;
 }
 
-/* The card of the selected part, at the foot of the rail: at most 300 px, and it scrolls inside itself past that. */
+/* The card of the selected part, at the foot of the rail: at most 300 px. Its heading and its buttons stay put; the lines between them scroll past that. */
 .palette .card {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: 6px;
   max-height: 300px;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 8px;
   font-size: 12px;
   line-height: 16px;
@@ -630,6 +630,7 @@ button[aria-pressed='true'] {
 }
 
 .palette .card h3 {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -648,6 +649,8 @@ button[aria-pressed='true'] {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .palette .card p {
@@ -666,6 +669,7 @@ button[aria-pressed='true'] {
 }
 
 .palette .card .verbs {
+  flex: none;
   display: flex;
   gap: 6px;
 }
