@@ -142,3 +142,26 @@ export function defectsOf(row: SegmentRow, features: readonly Feature[]): number
   }
   return count === 0 ? 0 : sum / count;
 }
+
+/**
+ * How new what shipped since a launch is to the segment, in [0, 1]: the value-weighted share of its
+ * needs that `now` answers better than `before` did. Both give the best fit, in [0, 1], the product had for each
+ * need, `0` to `NEEDS - 1`, and `0` for a need nothing answers. Nothing is new when nothing answers
+ * a need better than it was answered; the first launch compares with nothing.
+ */
+export function noveltyOf(row: SegmentRow, before: readonly number[], now: readonly number[]): number {
+  let got = 0;
+  let all = 0;
+  for (const n of row.needs) {
+    got += n.value * Math.max(0, (now[n.need] ?? 0) - (before[n.need] ?? 0));
+    all += n.value;
+  }
+  return got / all;
+}
+
+/** The best fit, in [0, 1], the features have for each need, indexed `0` to `NEEDS - 1`; `0` for a need no feature answers. */
+export function bestFits(features: readonly Feature[]): number[] {
+  const best = new Array<number>(NEEDS).fill(0);
+  for (const f of features) if (f.need !== undefined) best[f.need] = Math.max(best[f.need]!, f.fit);
+  return best;
+}

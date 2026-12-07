@@ -106,6 +106,7 @@ export const REASONS = {
   noFeatureNamed: 'no feature was named',
   notAFeature: 'that feature is not in the product',
   noFeatures: 'no feature is in the product',
+  launchUnderWay: 'a launch is already under way',
   noKnowledgeBase: 'no knowledge base is placed',
   knowledgeFresh: 'the knowledge is already fresh',
   incidentsBusy: 'every open incident is unfound or worked by a part',

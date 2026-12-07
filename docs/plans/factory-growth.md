@@ -165,7 +165,7 @@ Read the first section of `AGENTS.md` before anything else. In short: you are a 
   *Change:* awareness decays each day. The player sets a marketing budget (an input, like the price) and the tier that writes it (cheap, mid, top): spend buys awareness with falling returns, and a cheaper tier has a seeded chance each month of work that lowers reputation. Bot `marketer`. Summary lines: `marketing spend:`, `awareness by month:`.
   *Done when:* with no spend awareness peaks and falls; spend holds it up; the cheap tier sometimes costs reputation.
   *Proof:* `bun run play --layout ship-fit --bot marketer --days 360 --seed 1` → `marketing spend:` above 0 and a larger last `awareness by month:` than the idle bot.
-- [ ] **V2 — Launches** (after: 26)
+- [x] **V2 — Launches** (after: 26)
   *Change:* the act `launch`: a burst of awareness multiplied by novelty, which is what has shipped since the last launch that a segment needs. For some days traffic multiplies; past production's headroom that is an outage, and reputation falls twice as fast during a launch. Bot `launcher`. Summary lines: `launches:`, `launch lift:` (one number each), `outage minutes during a launch:`.
   *Done when:* a second launch with nothing new lifts far less than the first, and a launch past headroom is an outage.
   *Proof:* `bun run play --layout live --bot launcher --days 120 --seed 1` → `launch lift:` with a second number smaller than the first.

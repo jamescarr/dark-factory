@@ -18,6 +18,7 @@ import { headroom } from './headroom';
 import { incidents } from './incidents';
 import { injections } from './injections';
 import { knowledge } from './knowledge';
+import { launches } from './launches';
 import { lead } from './lead';
 import { ledger } from './ledger';
 import { market } from './market';
@@ -62,6 +63,7 @@ export const SYSTEMS: readonly AnySystem[] = [
   incidents,
   injections,
   knowledge,
+  launches,
   lead,
   ledger,
   market,

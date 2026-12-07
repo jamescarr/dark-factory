@@ -14,7 +14,7 @@
 import { contained } from './access';
 import { CLOCK, minuteOfDay } from './clock';
 import { strategyOf } from './deploy';
-import { isDown, spike } from './effect';
+import { isDown, launching, spike } from './effect';
 import { QUALITY, defective, type Quality, type QualityField } from './item';
 import { STAGES, defectKey, type Defect, type Incident, type Stage } from './production';
 import { emit, type World } from './world';
@@ -170,7 +170,7 @@ const OUTAGE_ENDS = STAGES.indexOf('mitigate') + 1;
 export function outage(world: World, known = false): number {
   const { scripted, incidents } = world.production;
   if (scripted !== null && world.t >= scripted.from && world.t < scripted.until) return 1;
-  if (world.outside.effects.size > 0 && isDown(world, trafficOf(world))) return 1;
+  if ((world.outside.effects.size > 0 || launching(world)) && isDown(world, trafficOf(world))) return 1;
   let share = 0;
   for (const incident of incidents.values()) {
     if (incident.outside !== null || incident.stage >= OUTAGE_ENDS || (known && incident.stage === 0)) continue;

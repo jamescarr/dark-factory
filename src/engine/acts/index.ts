@@ -5,6 +5,7 @@ import { answer } from './answer';
 import { deploy } from './deploy';
 import { dropRequest } from './drop-request';
 import { improveTemplate } from './improve-template';
+import { launch } from './launch';
 import { merge } from './merge';
 import { moveItem } from './move-item';
 import { prompt } from './prompt';
@@ -23,6 +24,7 @@ export const ACTS: readonly Act[] = [
   deploy,
   dropRequest,
   improveTemplate,
+  launch,
   merge,
   moveItem,
   prompt,

@@ -53,11 +53,22 @@ export interface Incident {
   until: number;
 }
 
+/** A launch the player made: for these minutes traffic is multiplied. */
+export interface Launch {
+  /** The minute it began, and the minute it ends. */
+  readonly from: number;
+  readonly until: number;
+  /** What traffic is multiplied by while it lasts. */
+  readonly traffic: number;
+}
+
 export interface Production {
   /** Users pinned by the `traffic` input, for headless runs; null while traffic follows the subscribers. */
   pinned: number | null;
   /** An outage the `outage` input scripted, for headless runs: production is down from minute `from` until minute `until`. */
   scripted: { readonly from: number; readonly until: number } | null;
+  /** The launch in force or last made, or null before the first; see `launching` in `effect.ts`. */
+  launch: Launch | null;
   /** Subscribers by segment, as the `subscribers` events announced them. */
   readonly subscribers: Map<string, number>;
   /** Changes shipped so far. */
@@ -77,6 +88,7 @@ export function newProduction(): Production {
   return {
     pinned: null,
     scripted: null,
+    launch: null,
     subscribers: new Map(),
     features: 0,
     reliability: 0,
