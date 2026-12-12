@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { RULES } from '../../src/engine/catalog';
+import { HAND } from '../../src/engine/hand';
 import { readings, seenReadings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { sightOf } from '../../src/engine/sight';
@@ -44,13 +45,23 @@ describe('the money on screen', () => {
   });
 
   test('each slot of the top bar is as wide as its widest value, and runway fills its own slot when it is seen', () => {
-    expect(BAR_WIDEST.map(written)).toEqual(['$9,999,999', '99.99 months', '8 h', '999 days', '99']);
+    expect(BAR_WIDEST.map(written)).toEqual(['$9,999,999', '99.99 months', '7.99 h', '999 days', '99']);
     const all = readings(new Run(RULES, 1).world);
     const bar = barSlots(all, 99);
-    expect(bar.map(slot => slot.width)).toEqual([10, 12, 3, 8, 2]);
+    expect(bar.map(slot => slot.width)).toEqual([10, 12, 6, 8, 2]);
     expect(keys(bar)).toEqual(keys(BAR_WIDEST));
     expect(bar[1]!.shown).toBe(written(all.find(r => r.key === 'runway')!));
     for (const slot of bar) expect([slot.key, slot.shown.length <= slot.width]).toEqual([slot.key, true]);
+  });
+
+  test('the hours left fit their slot at every minute of the day, once an act has taken some of them', () => {
+    const width = barSlots([], 0).find(slot => slot.key === 'hours left')!.width;
+    const over: string[] = [];
+    for (let spent = 0; spent <= HAND.workMinutesPerDay; spent++) {
+      const shown = written({ key: 'hours left', value: (HAND.workMinutesPerDay - spent) / 60 });
+      if (shown.length > width) over.push(shown);
+    }
+    expect(over).toEqual([]);
   });
 
   test('each money reading is written with its unit, below zero too', () => {
