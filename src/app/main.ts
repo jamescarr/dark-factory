@@ -41,7 +41,9 @@
  * view, and never puts a tile over another or nearer one than the room a wire needs, wired or not: there the ghost is
  * an outline with the word taken or too close (no room where the edge of the board pulled it in there), and a click there places nothing and keeps the part held. A part
  * the run refuses goes back, and the board says why. A click on a tile selects it and a drag moves it without
- * selecting it, stopping at the edge of the board where the part's port names, its lines of items and its wires still show.
+ * selecting it, stopping at the edge of the board where the part's port names, its lines of items and its wires still show;
+ * an arrow key moves the selected part a cell by the same rule and never moves the view. A drag, an arrow key or a pulled
+ * wire that changes nothing says why beside the board.
  * Selecting a part never moves the view either: beside the board its panel opens at the foot of
  * the right rail, under the tabs, which keep their place; on a narrow screen it moves between the foot and the top of the board when it would
  * cover the part; C brings the part into view. Every refused act or edit says the engine's

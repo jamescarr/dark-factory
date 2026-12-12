@@ -215,6 +215,16 @@ export function dragStop(from: Point, to: Point, room: Room, view: View, width: 
   return { x: stop(to.x, kept.x, from.x), y: stop(to.y, kept.y, from.y) };
 }
 
+/**
+ * How a move of a placed part from `from` toward `want` ends, by a drag let go or one arrow-key press: where it stops (see
+ * `dragStop`), `same` when it was asked to go nowhere, or `edge` when the edge of what the canvas shows keeps it where it is.
+ */
+export function moveEnd(from: Point, want: Point, room: Room, view: View, width: number, height: number, cover: Inset): Point | 'same' | 'edge' {
+  if (want.x === from.x && want.y === from.y) return 'same';
+  const to = dragStop(from, want, room, view, width, height, cover);
+  return to.x === from.x && to.y === from.y ? 'edge' : to;
+}
+
 /** The view moved by the least amount that brings `rect` inside the canvas, clear of `cover` and `margin` screen pixels from every edge. */
 export function reveal(view: View, rect: Rect, width: number, height: number, cover: Inset, margin: number): View {
   const left = view.x + (cover.left + margin) / view.k;
