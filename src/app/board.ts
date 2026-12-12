@@ -1184,9 +1184,15 @@ export class Board {
   /** Every item where it is, and the items still travelling down their wires: whether some are still travelling, and the counts to write beside the lines. */
   private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[], shown: Span, named: (part: number, port: string) => boolean): { flying: boolean; labels: readonly Label[] } {
     const { k } = this.view;
-    const laid = layItems(lines, bodies, ports, named, shown);
-    const flying = this.flights.active(this.flow);
     const wires = new Map([...this.host.wires()].map(w => [w.id, w]));
+    // Every count beside a port keeps clear of every wire drawn.
+    const paths: Point[][] = [];
+    for (const wire of wires.values()) {
+      const path = this.path(wire, bodies, ports);
+      if (path) paths.push(path);
+    }
+    const laid = layItems(lines, bodies, ports, named, shown, paths);
+    const flying = this.flights.active(this.flow);
     const where = new Map(laid.spots.map(s => [s.id, s]));
     // An item is on its wire until it lands; one that has already moved on from the queue it flew to is shown where it is.
     const flights = flying.filter(f => {

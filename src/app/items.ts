@@ -5,23 +5,25 @@
  * port. The changes a join holds sit in that strip too, a group for each plan, with how many of its
  * pieces have come. A line draws at most `ITEM.max` items, which fit the room a tile keeps beside it (`ROOM.side`), and
  * writes its count over the end of the line nearest the port, so the count stays clear of the next tile; while the port's
- * name shows there, the count moves past it. At the edge of what the canvas shows a line draws only the items that fit
- * inside it, and its count is kept inside too. An item that gave up
+ * name shows there, the count moves past it. A count keeps `ITEM.clear` from every wire on the board and never covers a
+ * port name that shows or another count: where its place over the line is taken, it goes under the line. At the edge of
+ * what the canvas shows a line draws only the items that fit inside it, and its count is kept inside too. An item that gave up
  * waits at its part's `gave up` output and is marked there. It names no part kind and reads nothing
  * of an item but what the readings interface gives.
  */
 import { OUTCOMES, type ItemType } from '../engine/item';
 import type { LineReading, Place, PlanMark, Reading } from '../engine/readings';
 import { text as written } from './format';
-import { PART, PORT_NAME, UNBOUNDED, nameInside, type Point, type Rect, type Span } from './geometry';
+import { PART, PORT_NAME, UNBOUNDED, boxToPath, nameInside, plateSpan, type Point, type Rect, type Span } from './geometry';
 
 /**
  * Placeholders until the balance bullet, in world pixels except `max`, a count of glyphs per line.
  * `lead` is the room between a port and its line of items, past the turn a wire makes there (`WIRE.stub`); `group` is the room
  * between two groups of pieces in a join's strip; a letter of a count is at most `char` wide; the bar that closes a full queue
- * stands `bar` past its last item.
+ * stands `bar` past its last item; `clear` is the least room between the plate of a count and a wire's path, no less than an
+ * arrowhead spreads either side of its wire (`ARROW.half`), so a count clears the arrowhead too.
  */
-export const ITEM = { size: 7, gap: 3, lead: 22, group: 14, char: 7, max: 7, reach: 8, inset: 12, strip: 12, bar: 3 } as const;
+export const ITEM = { size: 7, gap: 3, lead: 22, group: 14, char: 7, max: 7, reach: 8, inset: 12, strip: 12, bar: 3, clear: 4 } as const;
 
 const STEP = ITEM.size + ITEM.gap;
 
@@ -40,10 +42,12 @@ export interface Spot {
 
 /**
  * A count written beside a line. `waiting` is amber and `failed` red; a full queue also gets a bar across its line at `bar`.
- * A count beside a port's line is `lifted`: its baseline is `y`, the baseline of the port's name, so it sits clear of the wire
- * and the items on it, over the end of the row nearest the port, or past the port's name while that shows. Where that would
- * cross the edge of what the canvas shows it is pulled in to end at the edge, or, while the port's name shows, written over
- * the body on the board's side of the port and its name. The count of a line inside a body is centred on `y`, past the end of its row.
+ * A count beside a port's line is `lifted`, written on a plate with its baseline at `y`: the baseline of the port's name, so it
+ * sits clear of the wire and the items on it, over the end of the row nearest the port, or past the port's name while that
+ * shows. Where that would cross the edge of what the canvas shows or the next tile it is pulled in to end there, or, while the
+ * port's name shows, written over the body on the board's side of the port and its name. Where a wire, a port name that shows
+ * or another count is in the way there, it is written as far under its line, at the end of the row nearest the port. The count
+ * of a line inside a body is centred on `y`, past the end of its row.
  */
 export interface Label {
   readonly text: string;
@@ -70,11 +74,24 @@ export interface PlacedPort {
   readonly label?: number;
 }
 
+/** A count beside a port, placed once every line is laid (see `placeCounts`). */
+interface Count {
+  readonly pin: PlacedPort;
+  readonly way: 1 | -1;
+  /** World pixels from the port to the edge of what the canvas shows that its line grows toward. */
+  readonly room: number;
+  /** Whether the port's name is written now. */
+  readonly said: boolean;
+  readonly text: string;
+  readonly tone: Label['tone'];
+  readonly bar: Point | null;
+}
+
 /**
  * Positions for every item in `lines`. A line whose part or port is not on the board is skipped. `named` says whether a
  * port's name is written now, so the count beside its line moves past it. `shown` is what the canvas shows: a line at a port
  * draws only the items that fit inside it, and keeps its count inside it. A port already past that edge is laid as if there
- * were none.
+ * were none. `wires` are the paths of the wires on the board, which every count beside a port keeps clear of.
  */
 export function layItems(
   lines: readonly LineReading[],
@@ -82,9 +99,11 @@ export function layItems(
   ports: readonly PlacedPort[],
   named: (part: number, port: string) => boolean = () => false,
   shown: Span = UNBOUNDED,
+  wires: readonly (readonly Point[])[] = [],
 ): Laid {
   const spots: Spot[] = [];
-  const labels: Label[] = [];
+  /** The labels in line order; a count beside a port stands in until it is placed. */
+  const laid: (Label | Count)[] = [];
   /** How far along its strip each join's next group of pieces starts. */
   const strip = new Map<number, number>();
   const portOf = (part: number, dir: 'in' | 'out', name: string) => ports.find(p => p.part === part && p.dir === dir && p.name === name);
@@ -137,21 +156,85 @@ export function layItems(
     const align = way === 1 ? 'left' : 'right';
     if (!pin) {
       // A join's count keeps clear of the ring an item is lit with.
-      labels.push({ text, tone, align, x: end + way * (place === 'joining' ? 10 : 4), y: origin.y, lifted: false, bar });
+      laid.push({ text, tone, align, x: end + way * (place === 'joining' ? 10 : 4), y: origin.y, lifted: false, bar });
       continue;
     }
-    const said = named(part, port);
+    laid.push({ pin, way, room, said: named(part, port), text, tone, bar });
+  }
+  const counts = placeCounts(
+    laid.filter((l): l is Count => 'pin' in l),
+    bodies,
+    ports.filter(p => named(p.part, p.name)),
+    shown,
+    wires,
+  );
+  return { spots, labels: laid.map(l => ('pin' in l ? counts.get(l)! : l)) };
+}
+
+/** The box the plate under `length` letters of board text covers, written at `x` with its baseline at `y` (see `plateSpan`). */
+function plateBox(x: number, align: 'left' | 'right', length: number, y: number): Rect {
+  const { left, right } = plateSpan(x, align, length);
+  return { x: left, y: y - PORT_NAME.ascent, w: right - left, h: PORT_NAME.ascent + PORT_NAME.descent };
+}
+
+/** The box the plate under a lifted count covers, in world pixels. */
+export function countBox(label: Label): Rect {
+  return plateBox(label.x, label.align, label.text.length, label.y);
+}
+
+/** The box the plate under a port's name covers where `nameSpots` writes it. */
+function nameBox(port: PlacedPort, shown: Span): Rect {
+  const over = nameInside(port, shown);
+  const out = port.dir === 'out' ? 1 : -1;
+  return plateBox(port.x + (over ? -out : out) * PORT_NAME.gap, (port.dir === 'out') !== over ? 'left' : 'right', port.name.length, port.label ?? port.y - PORT_NAME.lift);
+}
+
+/** World pixels from a port to the nearest other body that a box from `top` to `bottom` beside it runs into, the way its line grows. */
+function reachBody(pin: PlacedPort, way: 1 | -1, top: number, bottom: number, bodies: ReadonlyMap<number, Rect>): number {
+  let reach = Infinity;
+  for (const [id, b] of bodies) {
+    if (id === pin.part || b.y >= bottom || b.y + b.h <= top) continue;
+    const gap = way === 1 ? b.x - pin.x : pin.x - (b.x + b.w);
+    if (gap >= 0) reach = Math.min(reach, gap);
+  }
+  return reach;
+}
+
+/**
+ * Where each count beside a port is written, top to bottom across the board. Its first place is over its line (see `Label`);
+ * where a wire comes nearer that than `ITEM.clear`, or a port name in `names` or a count already placed covers part of it,
+ * it goes as far under the line. Where neither is free the first place stands.
+ */
+function placeCounts(counts: readonly Count[], bodies: ReadonlyMap<number, Rect>, names: readonly PlacedPort[], shown: Span, wires: readonly (readonly Point[])[]): Map<Count, Label> {
+  const placed = new Map<Count, Label>();
+  const taken = names.map(port => nameBox(port, shown));
+  // Free: no wire nearer than `ITEM.clear`, and no plate taken that it shares more than an edge with.
+  const free = (box: Rect) =>
+    taken.every(t => !(t.x < box.x + box.w && box.x < t.x + t.w && t.y < box.y + box.h && box.y < t.y + t.h)) && wires.every(path => boxToPath(box, path) >= ITEM.clear);
+  const lead = ITEM.lead - ITEM.size / 2;
+  for (const count of [...counts].sort((a, b) => a.pin.y - b.pin.y)) {
+    const { pin, way, room, said, text, tone, bar } = count;
     const over = nameInside(pin, shown);
     // Past the port's name while it is written outside the body; past the name too where the count goes over the body.
-    const name = PORT_NAME.gap + PORT_NAME.char * port.length + PORT_NAME.pad + 2;
-    const past = said && !over ? name : ITEM.lead - ITEM.size / 2;
+    const name = PORT_NAME.gap + PORT_NAME.char * pin.name.length + PORT_NAME.pad + 2;
     const width = ITEM.char * text.length + PORT_NAME.pad / 2;
-    const y = pin.label ?? pin.y - PORT_NAME.lift;
-    if (past + width <= room) labels.push({ text, tone, align, x: pin.x + way * past, y, lifted: true, bar });
-    else if (said) labels.push({ text, tone, align: way === 1 ? 'right' : 'left', x: pin.x - way * (over ? name : PORT_NAME.gap), y, lifted: true, bar });
-    else labels.push({ text, tone, align, x: pin.x + way * (room - width), y, lifted: true, bar });
+    const align = way === 1 ? 'left' : 'right';
+    const at = (y: number, past: number): Label => {
+      const space = Math.min(room, reachBody(pin, way, y - PORT_NAME.ascent, y + PORT_NAME.descent, bodies));
+      if (past + width <= space) return { text, tone, align, x: pin.x + way * past, y, lifted: true, bar };
+      if (said) return { text, tone, align: way === 1 ? 'right' : 'left', x: pin.x - way * (over ? name : PORT_NAME.gap), y, lifted: true, bar };
+      return { text, tone, align, x: pin.x + way * (space - width), y, lifted: true, bar };
+    };
+    const above = pin.label ?? pin.y - PORT_NAME.lift;
+    // Under the line its plate keeps the room from the line it keeps over it.
+    const under = 2 * pin.y - above + PORT_NAME.ascent - PORT_NAME.descent;
+    const first = at(above, said && !over ? name : lead);
+    const second = at(under, lead);
+    const label = free(countBox(first)) || !free(countBox(second)) ? first : second;
+    taken.push(countBox(label));
+    placed.set(count, label);
   }
-  return { spots, labels };
+  return placed;
 }
 
 /** The spot nearest `at` within `reach`; the later of equals, as it is drawn on top. */

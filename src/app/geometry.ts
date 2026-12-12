@@ -248,6 +248,9 @@ export function reveal(view: View, rect: Rect, width: number, height: number, co
  */
 export const WIRE = { stub: 12, clear: 12, forward: 48 } as const;
 
+/** The arrowhead at an input: how far back along its wire it reaches, and how far it spreads either side of the wire. */
+export const ARROW = { len: 8, half: 4 } as const;
+
 /**
  * A port on the board: where its wire meets the body. Inputs sit on the left edge and outputs on the right, each side
  * spread evenly in row order. `label` is the baseline its name is written at, which a count beside its line shares.
@@ -579,6 +582,19 @@ export function distanceToPath(path: readonly Point[], p: Point): number {
     const len = dx * dx + dy * dy;
     const t = len === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len));
     best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
+/** The least distance from a box to a path of axis-aligned segments: zero when the path touches or crosses it. */
+export function boxToPath(box: Rect, path: readonly Point[]): number {
+  let best = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!;
+    const b = path[i]!;
+    const dx = Math.max(0, box.x - Math.max(a.x, b.x), Math.min(a.x, b.x) - (box.x + box.w));
+    const dy = Math.max(0, box.y - Math.max(a.y, b.y), Math.min(a.y, b.y) - (box.y + box.h));
+    best = Math.min(best, Math.hypot(dx, dy));
   }
   return best;
 }

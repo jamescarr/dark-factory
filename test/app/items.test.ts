@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { Flights, FLIGHT } from '../../src/app/flights';
-import { MIN_ZOOM, PART, PORT_NAME, ROOM, TEXT, WIRE, fitView, plateSpan, pointAlong, zoomAt, type Rect, type Span } from '../../src/app/geometry';
-import { ITEM, describeItem, itemAt, layItems, type Laid, type PlacedPort } from '../../src/app/items';
+import { ARROW, MIN_ZOOM, PART, PORT_NAME, ROOM, TEXT, WIRE, boxToPath, fitView, plateSpan, pointAlong, portPoints, route, zoomAt, type Point, type Rect, type Span } from '../../src/app/geometry';
+import { ITEM, countBox, describeItem, itemAt, layItems, type Label, type Laid, type PlacedPort } from '../../src/app/items';
+import { RULES } from '../../src/engine/catalog';
 import type { LineReading } from '../../src/engine/readings';
 
 const body: Rect = { x: 100, y: 50, w: PART.w, h: PART.h };
@@ -139,6 +140,93 @@ describe('a line at the edge of what the canvas shows', () => {
   test('a line whose port is itself past the edge is laid as if there were none', () => {
     const lines = [line('queued', 'in', 20, 20), line('held', 'done', 12, 0)];
     expect(layItems(lines, bodies, ports, undefined, { left: into.x + 20, right: out.x - 20 })).toEqual(layItems(lines, bodies, ports));
+  });
+});
+
+describe('a count beside a port keeps clear of the wires', () => {
+  const rowOf = (kind: string) => [...RULES.parts.values()].find(row => row.kind === kind)!;
+  /** A row of three, 96 px apart, wired worker to review to merge. */
+  const floor = [
+    { id: 1, kind: 'worker cheap', x: -384, y: 0 },
+    { id: 2, kind: 'review', x: -96, y: 0 },
+    { id: 3, kind: 'merge', x: 192, y: 0 },
+  ];
+  const bodies = new Map<number, Rect>(floor.map(p => [p.id, { x: p.x, y: p.y, w: PART.w, h: PART.h }]));
+  const ports: PlacedPort[] = floor.flatMap(p => portPoints(p, rowOf(p.kind).ports).map(port => ({ part: p.id, ...port })));
+  const at = (part: number, dir: 'in' | 'out', name: string) => ports.find(p => p.part === part && p.dir === dir && p.name === name)!;
+  const wires = [route(at(1, 'out', 'done'), at(2, 'in', 'in'), [...bodies.values()]), route(at(2, 'out', 'done'), at(3, 'in', 'in'), [...bodies.values()])];
+  /** The box the arrowhead at the end of a path covers. */
+  const head = (path: readonly Point[]): Rect => {
+    const tip = path.at(-1)!;
+    return { x: tip.x - ARROW.len, y: tip.y - ARROW.half, w: ARROW.len, h: 2 * ARROW.half };
+  };
+  const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const items = (n: number) => Array.from({ length: Math.min(n, ITEM.max) }, (_, i) => ({ id: i + 1, type: 'change' as const }));
+  const held = (port: string, count: number): LineReading => ({ part: 2, port, place: 'held', count, size: 0, items: items(count) });
+  const queued: LineReading = { part: 2, port: 'in', place: 'queued', count: 4, size: 4, items: items(4) };
+
+  /** Every count's box keeps `ITEM.clear` from every wire and covers no arrowhead and no tile but, where given, its own. */
+  const clear = (labels: readonly Label[], own?: number) => {
+    for (const label of labels) {
+      const box = countBox(label);
+      for (const path of wires) expect([label.text, boxToPath(box, path) >= ITEM.clear, overlaps(box, head(path))]).toEqual([label.text, true, false]);
+      for (const [id, body] of bodies) if (id !== own) expect([label.text, overlaps(box, body)]).toEqual([label.text, false]);
+    }
+  };
+
+  test('the arrowhead spreads no further from its wire than the room a count keeps', () => {
+    expect(ITEM.clear).toBeGreaterThanOrEqual(ARROW.half);
+  });
+
+  test('a change that failed review and waits for the player is counted clear of the wire to merge and its arrow, between the two tiles', () => {
+    // Over its line, the count would sit on the wire from review's `done` as it turns down into merge.
+    expect(boxToPath(countBox(layItems([held('failed', 1)], bodies, ports).labels[0]!), wires[1]!)).toBeLessThan(ITEM.clear);
+    const { labels } = layItems([held('failed', 1)], bodies, ports, undefined, undefined, wires);
+    expect(labels.map(l => l.text)).toEqual(['1 for you']);
+    clear(labels);
+    const box = countBox(labels[0]!);
+    expect(box.x).toBeGreaterThanOrEqual(-96 + PART.w);
+    expect(box.x + box.w).toBeLessThanOrEqual(192);
+  });
+
+  test("a queue's count at review is clear of the wire that comes down into it from the worker", () => {
+    const { labels } = layItems([queued], bodies, ports, undefined, undefined, wires);
+    expect(labels.map(l => l.text)).toEqual(['4/4 full']);
+    clear(labels);
+    const box = countBox(labels[0]!);
+    expect(box.x).toBeGreaterThanOrEqual(-384 + PART.w);
+    expect(box.x + box.w).toBeLessThanOrEqual(-96);
+  });
+
+  test('counts at two outputs next to each other keep clear of each other and of the wires, whichever is read first', () => {
+    for (const lines of [[held('failed', 1), held('gave up', 2)], [held('gave up', 2), held('failed', 1)]]) {
+      const { labels } = layItems([...lines, queued], bodies, ports, undefined, undefined, wires);
+      expect(labels).toHaveLength(3);
+      clear(labels);
+      const boxes = labels.map(countBox);
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => expect(overlaps(a, b)).toBe(false)));
+    }
+  });
+
+  test("while review's port names show, its counts keep clear of the wires, the other tiles and the names, over review's body where nothing else has room", () => {
+    const named = (part: number) => part === 2;
+    const { labels } = layItems([held('failed', 1), held('gave up', 2), queued], bodies, ports, named, undefined, wires);
+    clear(labels, 2);
+    const names = ports.filter(p => p.part === 2).map(p => {
+      const x = p.x + (p.dir === 'out' ? PORT_NAME.gap : -PORT_NAME.gap);
+      const plate = plateSpan(x, p.dir === 'out' ? 'left' : 'right', p.name.length);
+      return { x: plate.left, y: p.label! - PORT_NAME.ascent, w: plate.right - plate.left, h: PORT_NAME.ascent + PORT_NAME.descent };
+    });
+    for (const label of labels) for (const name of names) expect([label.text, overlaps(countBox(label), name)]).toEqual([label.text, false]);
+  });
+
+  test('with no wire near, a count is written over its line, at the end of the row nearest the port', () => {
+    const { labels } = layItems([held('failed', 1), queued], bodies, ports);
+    const lead = ITEM.lead - ITEM.size / 2;
+    expect(labels.map(l => [l.text, l.x, l.y])).toEqual([
+      ['1 for you', at(2, 'out', 'failed').x + lead, at(2, 'out', 'failed').label!],
+      ['4/4 full', at(2, 'in', 'in').x - lead, at(2, 'in', 'in').label!],
+    ]);
   });
 });
 

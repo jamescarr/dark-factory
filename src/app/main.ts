@@ -193,11 +193,14 @@ function say(text: string): void {
 /** What a refusal of the board's own is led by, by what was refused. */
 const REFUSED = { place: 'Not placed', move: 'Not moved', zoom: 'Not zoomed', wire: 'Not wired' } as const;
 
-/** How long a refusal stays on the board, in wall milliseconds. */
+/** How long a refusal stays on the board at most, in wall milliseconds. */
 const REFUSAL_MS = 6000;
 let refusalUntil = 0;
 
-/** Says why the board turned something down, on the board and to a screen reader, until the next change or a few seconds pass. */
+/**
+ * Says why the board turned something down, on the board and to a screen reader, until the next press or key on the board,
+ * the next drop on it (which places a part or is refused anew), the next change to the run, or a few seconds, whichever comes first.
+ */
 function refuse(text: string): void {
   writeNote(refusalNote, text);
   refusalUntil = performance.now() + REFUSAL_MS;
@@ -390,6 +393,10 @@ inspectorRoot.addEventListener('keydown', e => {
   board.select(null);
   canvas.focus();
 });
+
+// A note from before a press or a key on the board goes before the board answers it, so what the board says next is new. Set
+// before the board's own listeners, so a refusal the same press or key brings is written after the old note goes.
+for (const type of ['pointerdown', 'keydown'] as const) canvas.addEventListener(type, () => writeNote(refusalNote, null), { capture: true });
 
 const board: Board = new Board(canvas, {
   parts: () => run.world.parts.values(),

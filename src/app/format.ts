@@ -36,6 +36,17 @@ export function span(value: number): string {
   return `${Math.floor(value / 1440)} d`;
 }
 
+/**
+ * How long something has lasted, in game minutes: in minutes under an hour, and from an hour up in its two largest whole units,
+ * the second left out when it is zero: `45 min`, `3 h 20 min`, `3 h`, `10 d 15 h`, `2 d`.
+ */
+export function elapsed(value: number): string {
+  const minutes = Math.floor(value);
+  if (minutes < 60) return `${minutes} min`;
+  const [big, bigUnit, small, smallUnit] = minutes < 1440 ? [Math.floor(minutes / 60), 'h', minutes % 60, 'min'] : [Math.floor(minutes / 1440), 'd', Math.floor((minutes % 1440) / 60), 'h'];
+  return small === 0 ? `${text(big)} ${bigUnit}` : `${text(big)} ${bigUnit} ${small} ${smallUnit}`;
+}
+
 /** How old a sensor's number is: `as of now`, `as of 2 h ago`. */
 export function ago(age: number): string {
   return age < 1 ? 'as of now' : `as of ${span(age)} ago`;
