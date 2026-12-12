@@ -135,7 +135,7 @@ export function bodyGaps(a: Point, b: Point): Point {
   };
 }
 
-/** World pixels a part's port names reach past each edge of its body. */
+/** World pixels a part keeps inside what the canvas shows past each edge of its body. */
 export interface Room {
   readonly left: number;
   readonly right: number;
@@ -143,44 +143,39 @@ export interface Room {
   readonly bottom: number;
 }
 
-/** How far the names of `ports` reach past each edge of the body, written where `nameSpots` puts them, plates and all. */
-export function nameRoom(ports: readonly PortRow[]): Room {
-  const room = { left: 0, right: 0, top: 0, bottom: 0 };
-  for (const spot of nameSpots({ x: 0, y: 0 }, ports)) {
-    const width = PORT_NAME.char * spot.name.length + PORT_NAME.pad;
-    if (spot.dir === 'in') room.left = Math.max(room.left, width - spot.x);
-    else room.right = Math.max(room.right, spot.x + width - PART.w);
-    room.top = Math.max(room.top, PORT_NAME.ascent - spot.y);
-    room.bottom = Math.max(room.bottom, spot.y + PORT_NAME.descent - PART.h);
-  }
-  return room;
-}
-
 /**
- * World pixels a part placed at the edge of what the canvas shows keeps inside it past each edge of its body: on a side with a work
- * port, `line` holds the line of items at the port, its count and the stub of its wire; on a side with only signal ports, `signal`
- * holds the stub; above and below, `lane` holds a wire that goes round the body. Placeholders until the balance bullet.
+ * World pixels a part placed at the edge of what the canvas shows keeps inside it past each edge of its body: on a side with any
+ * port, `edge` holds the stub of its wire and the first items of its line; above and below, `lane` holds a wire that goes round the
+ * body. Port names show only on demand and lines are cut at the edge, so neither widens it. Placeholders until the balance bullet.
  */
-export const MARGIN = { line: 96, signal: 48, lane: 36 } as const;
+export const MARGIN = { edge: 48, lane: 36 } as const;
 
 /**
  * The room every tile keeps from every other, wired to it or not, in world pixels between the two bodies, side by side or one
  * above the other: no tile is placed or moved nearer another than this. Port names show on demand, so side by side it is the room
- * of a line of items and its count (`MARGIN.line`); stacked, the room of a wire that runs between the two rows.
+ * of a line of items and its count; stacked, the room of a wire that runs between the two rows.
  */
-export const ROOM = { side: MARGIN.line, stacked: 72 } as const;
+export const ROOM = { side: 96, stacked: 72 } as const;
 
-/** How far a part's port names, its lines of items and the wires round it reach past each edge of its body: `nameRoom`, widened to `MARGIN`. */
+/** How far past each edge of its body a part keeps inside what the canvas shows: `MARGIN.edge` on a side with a port, `MARGIN.lane` above and below. */
 export function partRoom(ports: readonly PortRow[]): Room {
-  const names = nameRoom(ports);
-  const side = (dir: 'in' | 'out') => (ports.some(p => p.dir === dir && p.carries !== 'signal') ? MARGIN.line : ports.some(p => p.dir === dir) ? MARGIN.signal : 0);
+  const side = (dir: 'in' | 'out') => (ports.some(p => p.dir === dir) ? MARGIN.edge : 0);
   const lane = ports.length > 0 ? MARGIN.lane : 0;
-  return {
-    left: Math.max(names.left, side('in')),
-    right: Math.max(names.right, side('out')),
-    top: Math.max(names.top, lane),
-    bottom: Math.max(names.bottom, lane),
-  };
+  return { left: side('in'), right: side('out'), top: lane, bottom: lane };
+}
+
+/** A stretch of the board from left to right, in world pixels. */
+export interface Span {
+  readonly left: number;
+  readonly right: number;
+}
+
+/** The whole board: nothing is cut at an edge. */
+export const UNBOUNDED: Span = { left: -Infinity, right: Infinity };
+
+/** The world x range the canvas shows, clear of `cover`. */
+export function shownSpan(view: View, width: number, cover: Inset): Span {
+  return { left: view.x + cover.left / view.k, right: view.x + (width - cover.right) / view.k };
 }
 
 /** The body of a part at `at` with `room` round it, in world pixels. */
@@ -189,11 +184,12 @@ export function roomRect(at: Point, room: Room): Rect {
 }
 
 /**
- * Where a part at `at` lands so that its body and the names in `room` lie inside what the canvas shows,
+ * Where a part at `at` lands so that its body and the `room` round it lie inside what the canvas shows,
  * clear of `cover`: moved in by whole cells, and not at all when they already do. Where the canvas is too
  * narrow or too short for both, the left and the top edges are kept.
  */
 export function inward(at: Point, room: Room, view: View, width: number, height: number, cover: Inset): Point {
+  const shown = shownSpan(view, width, cover);
   const shift = (from: number, before: number, size: number, after: number, low: number, high: number) => {
     let to = from;
     const over = to + size + after - high;
@@ -203,13 +199,13 @@ export function inward(at: Point, room: Room, view: View, width: number, height:
     return to;
   };
   return {
-    x: shift(at.x, room.left, PART.w, room.right, view.x + cover.left / view.k, view.x + (width - cover.right) / view.k),
+    x: shift(at.x, room.left, PART.w, room.right, shown.left, shown.right),
     y: shift(at.y, room.top, PART.h, room.bottom, view.y + cover.top / view.k, view.y + (height - cover.bottom) / view.k),
   };
 }
 
 /**
- * Where a part dragged from `from` toward `to` stops so that its body and the names, lines of items and wires in `room` stay
+ * Where a part dragged from `from` toward `to` stops so that its body and the stubs and wires in `room` stay
  * inside what the canvas shows, clear of `cover`: at `to` where they show there, else at the last spot toward that edge where
  * they do (see `inward`). A part that began past that spot, as a layout may start it, moves only back toward the middle.
  */
@@ -271,11 +267,28 @@ export function portPoints(at: Point, ports: readonly PortRow[]): PortPoint[] {
 }
 
 /**
- * A port's name is written `gap` past its port, outside the body, `lift` above its wire, so it clears the wire and the
- * items on it, and no nearer than `pitch` to the next name on its side. A letter is at most `char` wide; the plate under a
- * name reaches `ascent` above its baseline, `descent` below it and `pad` past its ends in all.
+ * A port's name is written `gap` past its port, outside the body (over it at the edge of what the canvas shows), `lift` above
+ * its wire, so it clears the wire and the items on it, and no nearer than `pitch` to the next name on its side. A letter is at
+ * most `char` wide; the plate under a name reaches `ascent` above its baseline, `descent` below it and `pad` past its ends in all.
  */
 export const PORT_NAME = { gap: 6, lift: 7, pitch: TEXT.world + 1, char: 7, ascent: 9, descent: 3, pad: 4 } as const;
+
+/** The stretch a plate under `length` letters of board text written at `x` covers: from `x` when `align` is left, up to it when right. */
+export function plateSpan(x: number, align: 'left' | 'right', length: number): Span {
+  const width = PORT_NAME.char * length;
+  const left = align === 'left' ? x : x - width;
+  return { left: left - PORT_NAME.pad / 2, right: left + width + PORT_NAME.pad / 2 };
+}
+
+/**
+ * True when a port's name, written outside the body `PORT_NAME.gap` past the port, would cross the edge of `shown` beyond it:
+ * the name is then written on the board's side of its port, over the body (see `nameSpots`).
+ */
+export function nameInside(port: { readonly x: number; readonly dir: 'in' | 'out'; readonly name: string }, shown: Span): boolean {
+  return port.dir === 'in'
+    ? plateSpan(port.x - PORT_NAME.gap, 'right', port.name.length).left < shown.left
+    : plateSpan(port.x + PORT_NAME.gap, 'left', port.name.length).right > shown.right;
+}
 
 /** The baseline of the name of the `n`th of `total` ports on one side of a body at `at`; see `nameSpots`. */
 function nameBaseline(at: Point, n: number, total: number): number {
@@ -283,27 +296,37 @@ function nameBaseline(at: Point, n: number, total: number): number {
   return at.y + PART.h / 2 + (n - (total - 1) / 2) * step - PORT_NAME.lift;
 }
 
-/** Where a port's name is written, with its baseline at (x, y): an input's name ends at x, to the left of the body, and an output's starts there. */
+/**
+ * Where a port's name is written, with its baseline at (x, y): ending at x when `align` is right, starting there when left.
+ * Outside the body an input's name ends to the left of it and an output's starts to the right; over the body it is the other way.
+ */
 export interface NameSpot extends Point {
   readonly name: string;
   readonly dir: 'in' | 'out';
+  readonly align: 'left' | 'right';
 }
 
 /**
  * Where each port's name is written, in row order. Evenly spread ports put each name over its own port's wire;
  * a side whose ports are nearer than the names have room for fans them out round its middle, so no two touch.
+ * A name whose plate would cross the edge of `shown` outside the body is written on the board's side of its port,
+ * over the body, at the same height (see `nameInside`).
  */
-export function nameSpots(at: Point, ports: readonly PortRow[]): NameSpot[] {
+export function nameSpots(at: Point, ports: readonly PortRow[], shown: Span = UNBOUNDED): NameSpot[] {
   const total = { in: 0, out: 0 };
   for (const port of ports) total[port.dir]++;
   const seen = { in: 0, out: 0 };
   return ports.map(port => {
     const n = seen[port.dir]++;
     // The baseline is shared with `portPoints`, so a count beside a port's line sits where its name does.
+    const edge = at.x + (port.dir === 'out' ? PART.w : 0);
+    const out = port.dir === 'out' ? 1 : -1;
+    const over = nameInside({ x: edge, dir: port.dir, name: port.name }, shown);
     return {
       name: port.name,
       dir: port.dir,
-      x: at.x + (port.dir === 'out' ? PART.w + PORT_NAME.gap : -PORT_NAME.gap),
+      align: (port.dir === 'out') !== over ? 'left' : 'right',
+      x: edge + (over ? -out : out) * PORT_NAME.gap,
       y: nameBaseline(at, n, total[port.dir]),
     };
   });

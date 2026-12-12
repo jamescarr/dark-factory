@@ -7,8 +7,9 @@
  * needs between them (`ROOM`), wired to it or not: the ghost there shows an outline and the word taken or too close, or
  * no room where the edge of what the canvas shows pulls it in from a spot with room to one without. A
  * part that wires itself settles with room from the part it wires to, on a spot that keeps its room from every tile,
- * and one placed at the edge of what the canvas shows lands far enough in that its port names, its lines of items and the
- * wires round it show; one dragged toward that edge stops where they still show. One picked up with the keyboard
+ * and one placed at the edge of what the canvas shows lands far enough in that the stubs of its wires and the wires round it
+ * show (`partRoom`); one dragged toward that edge stops where they still show. At that edge a port's name is written over
+ * its body, and a line of items draws only what fits inside, its count with it. One picked up with the keyboard
  * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
  * the part; with Shift held it stays in hand for another. While a part is held a second finger makes the press a pinch, which pans
  * and zooms the board and places nothing. A click on a tile selects it; a drag moves it and
@@ -41,6 +42,7 @@ import {
   reveal,
   roomRect,
   route,
+  shownSpan,
   snap,
   squeezed,
   toWorld,
@@ -50,6 +52,7 @@ import {
   type PortPoint,
   type Rect,
   type Room,
+  type Span,
   type View,
 } from './geometry';
 import { drawItemGauge, drawStrike } from './gauge';
@@ -341,7 +344,7 @@ export class Board {
     this.schedule();
   }
 
-  /** The view that shows every part with its port names, its lines of items and the wires round it. */
+  /** The view that shows every part with the stubs of its wires and the wires round it. */
   private framing(): View {
     const rects = [...this.host.parts()].map(p => {
       const row = this.host.row(p.kind);
@@ -466,7 +469,7 @@ export class Board {
 
   /**
    * Where a part picked up with the keyboard starts (see `startSpot`): near the last part placed while that is in view, else near
-   * the middle of the view, with the view moved the least that shows it, its names and its lines.
+   * the middle of the view, with the view moved the least that shows it and the room round it.
    */
   private startAt(row: PartRow): Point {
     const room = partRoom(row.ports);
@@ -523,7 +526,7 @@ export class Board {
     return why === CLOSE && crowding(this.host.parts(), from, id) !== null ? null : why;
   }
 
-  /** Where a part dragged toward `to` stops: where its port names, its lines of items and the wires round it still show (see `dragStop`). */
+  /** Where a part dragged toward `to` stops: where the stubs of its wires and the wires round it still show (see `dragStop`). */
   private dragTo(part: BoardPart, to: Point): Point {
     const row = this.host.row(part.kind);
     return dragStop(part, to, row ? partRoom(row.ports) : NO_ROOM, this.view, this.width, this.height, this.host.cover());
@@ -550,7 +553,7 @@ export class Board {
 
   /**
    * Where the part in hand would land now, and the wire it would draw there, or null while it is nowhere. It is pulled in
-   * from the edge of what the canvas shows until its port names, its lines of items and the wires round it show, and then
+   * from the edge of what the canvas shows until the stubs of its wires and the wires round it show, and then
    * settles with room from the part it wires to (see `settle`) on a spot that shows the same and keeps its room from every
    * tile. Where it may not stand it draws no wire; where only the pull from the edge put it there (see `squeezed`), that is the reason.
    */
@@ -621,7 +624,7 @@ export class Board {
       const at = { x: from.x + arrow[0] * CELL, y: from.y + arrow[1] * CELL };
       carry.at = at;
       carry.pointed = false;
-      // The ghost is kept in sight with its names and lines, so the keys steer it and the edge of the canvas never pulls it in.
+      // The ghost is kept in sight with the room round it, so the keys steer it and the edge of the canvas never pulls it in.
       const row = this.host.row(carry.kind);
       this.keepInView(at, row ? partRoom(row.ports) : NO_ROOM);
       this.schedule();
@@ -792,7 +795,7 @@ export class Board {
     this.schedule();
   }
 
-  /** Pan the least that shows a part, with its port names and its lines, clear of the panels over the canvas. */
+  /** Pan the least that shows a part, with the room round it, clear of the panels over the canvas. */
   private bring(id: number): void {
     const part = this.host.part(id);
     const row = part && this.host.row(part.kind);
@@ -1082,6 +1085,8 @@ export class Board {
     const ports = this.ports(bodies);
     const land = this.landing();
     const lines = this.host.lines(ITEM.max);
+    // Names and lines of items at the edge of what the canvas shows are fitted inside it.
+    const shown = shownSpan(this.view, this.width, this.host.cover());
     this.plates = [];
     this.drawWires(bodies, ports, lines);
     const names = this.drawParts(far, this.portStates(bodies, ports, land?.link ?? null));
@@ -1089,15 +1094,15 @@ export class Board {
     for (const plate of this.plates) drawSignalValue(this.ctx, plate.at, plate.shown, this.theme, this.view.k);
     // A count beside a line moves past its port's name while the name is written there.
     const drawn = new Map(names.map(name => [name.id, name]));
-    const { flying, labels } = this.drawItems(bodies, ports, lines, (part, port) => {
+    const { flying, labels } = this.drawItems(bodies, ports, lines, shown, (part, port) => {
       const name = drawn.get(part);
       return name !== undefined && (name.named || (name.state.get(port) ?? 'idle') !== 'idle');
     });
     // Port names and the counts beside lines go on last, each on a plate, so no wire or item is ever drawn over one.
-    for (const name of names) drawPortNames(this.ctx, name.at, name.row, name.state, name.named, this.theme);
+    for (const name of names) drawPortNames(this.ctx, name.at, name.row, name.state, name.named, shown, this.theme);
     for (const label of labels) drawLabel(this.ctx, label, this.theme, this.view.k);
     this.drawPull(bodies, ports);
-    this.drawGhost(bodies, ports, land);
+    this.drawGhost(bodies, ports, land, shown);
     this.animating = this.pace.running && flying;
     if (this.animating) this.schedule();
   }
@@ -1162,9 +1167,9 @@ export class Board {
   }
 
   /** Every item where it is, and the items still travelling down their wires: whether some are still travelling, and the counts to write beside the lines. */
-  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[], named: (part: number, port: string) => boolean): { flying: boolean; labels: readonly Label[] } {
+  private drawItems(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[], shown: Span, named: (part: number, port: string) => boolean): { flying: boolean; labels: readonly Label[] } {
     const { k } = this.view;
-    const laid = layItems(lines, bodies, ports, named);
+    const laid = layItems(lines, bodies, ports, named, shown);
     const flying = this.flights.active(this.flow);
     const wires = new Map([...this.host.wires()].map(w => [w.id, w]));
     const where = new Map(laid.spots.map(s => [s.id, s]));
@@ -1209,7 +1214,7 @@ export class Board {
   }
 
   /** The part in hand, half faded where it would land, with its port names, and the wire it would draw there. */
-  private drawGhost(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], land: Landing | null): void {
+  private drawGhost(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], land: Landing | null, shown: Span): void {
     const carry = this.carry;
     const row = carry && this.host.row(carry.kind);
     if (!land || !row) return;
@@ -1231,7 +1236,7 @@ export class Board {
     ctx.globalAlpha = GHOST_ALPHA;
     drawBody(ctx, at.x, at.y, null, row, false, null, null, null, NO_MARKS, theme, k);
     drawPorts(ctx, at, row, states, NO_LIT, theme, k);
-    drawPortNames(ctx, at, row, states, true, theme);
+    drawPortNames(ctx, at, row, states, true, shown, theme);
     ctx.globalAlpha = 1;
   }
 

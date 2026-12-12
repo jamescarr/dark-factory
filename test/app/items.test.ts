@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Flights, FLIGHT } from '../../src/app/flights';
-import { MARGIN, MIN_ZOOM, PART, PORT_NAME, TEXT, WIRE, fitView, pointAlong, zoomAt, type Rect } from '../../src/app/geometry';
-import { ITEM, describeItem, itemAt, layItems, type PlacedPort } from '../../src/app/items';
+import { MIN_ZOOM, PART, PORT_NAME, ROOM, TEXT, WIRE, fitView, plateSpan, pointAlong, zoomAt, type Rect, type Span } from '../../src/app/geometry';
+import { ITEM, describeItem, itemAt, layItems, type Laid, type PlacedPort } from '../../src/app/items';
 import type { LineReading } from '../../src/engine/readings';
 
 const body: Rect = { x: 100, y: 50, w: PART.w, h: PART.h };
@@ -73,17 +73,72 @@ describe('where items are drawn', () => {
   });
 
   test('a full line and its count fit the room a tile keeps beside its port, past the turn of a wire, and the count moves past the port name while that shows', () => {
-    expect(ITEM.lead + ITEM.max * (ITEM.size + ITEM.gap)).toBeLessThanOrEqual(MARGIN.line);
+    expect(ITEM.lead + ITEM.max * (ITEM.size + ITEM.gap)).toBeLessThanOrEqual(ROOM.side);
     // A wire turns `WIRE.stub` out from a port: the items and the plate of a count start past it.
     expect(ITEM.lead - ITEM.size / 2 - PORT_NAME.pad / 2).toBeGreaterThan(WIRE.stub);
     const out = ports[1]!;
     const { spots, labels } = layItems([line('held', 'done', 120, 0)], bodies, ports);
-    for (const s of spots) expect(s.x + ITEM.size / 2 - out.x).toBeLessThanOrEqual(MARGIN.line);
+    for (const s of spots) expect(s.x + ITEM.size / 2 - out.x).toBeLessThanOrEqual(ROOM.side);
     const count = labels[0]!;
     expect(count.text).toBe('120 for you');
-    expect(count.x + ITEM.char * count.text.length - out.x).toBeLessThanOrEqual(MARGIN.line);
+    expect(count.x + ITEM.char * count.text.length - out.x).toBeLessThanOrEqual(ROOM.side);
     const shown = layItems([line('held', 'done', 2, 0)], bodies, ports, (part, port) => part === 1 && port === 'done').labels[0]!;
     expect(shown.x).toBeGreaterThanOrEqual(out.x + PORT_NAME.gap + PORT_NAME.char * 'done'.length + PORT_NAME.pad);
+  });
+});
+
+describe('a line at the edge of what the canvas shows', () => {
+  const [into, out] = [ports[0]!, ports[1]!];
+  /** True when every item, bar and count of `laid` lies inside `shown`. */
+  const inside = (laid: Laid, shown: Span) => {
+    for (const s of laid.spots) expect([s.x - ITEM.size / 2 >= shown.left, s.x + ITEM.size / 2 <= shown.right]).toEqual([true, true]);
+    for (const l of laid.labels) {
+      const plate = plateSpan(l.x, l.align, l.text.length);
+      expect([l.text, plate.left >= shown.left, plate.right <= shown.right]).toEqual([l.text, true, true]);
+      if (l.bar) expect([l.bar.x - 1 >= shown.left, l.bar.x + 1 <= shown.right]).toEqual([true, true]);
+    }
+  };
+
+  test('a full queue draws only the items that fit, closes them with its bar and keeps its count inside', () => {
+    const shown = { left: into.x - 60, right: Infinity };
+    const laid = layItems([line('queued', 'in', 20, 20)], bodies, ports, undefined, shown);
+    expect(laid.spots.length).toBeGreaterThan(0);
+    expect(laid.spots.length).toBeLessThan(ITEM.max);
+    expect(laid.spots.map(s => s.id)).toEqual(layItems([line('queued', 'in', 20, 20)], bodies, ports).spots.slice(0, laid.spots.length).map(s => s.id));
+    expect(laid.labels.map(l => [l.text, l.tone, l.bar !== null])).toEqual([['20/20 full', 'waiting', true]]);
+    inside(laid, shown);
+  });
+
+  test('items waiting at an output stop short of the edge, and a cut line of leaving items says how many it holds', () => {
+    const shown = { left: -Infinity, right: out.x + 40 };
+    const held = layItems([line('held', 'done', 12, 0)], bodies, ports, undefined, shown);
+    expect(held.spots.length).toBeLessThan(ITEM.max);
+    expect(held.labels.map(l => l.text)).toEqual(['12 for you']);
+    inside(held, shown);
+    expect(layItems([line('leaving', 'done', 3, 0)], bodies, ports).labels).toEqual([]);
+    const leaving = layItems([line('leaving', 'done', 3, 0)], bodies, ports, undefined, shown);
+    expect(leaving.labels.map(l => l.text)).toEqual(['3']);
+    inside(leaving, shown);
+  });
+
+  test("while the port's name shows, a count with no room outside goes over the body, clear of the name", () => {
+    const named = () => true;
+    // The name fits outside: the count goes over the body, just past the port.
+    const wide = { left: into.x - 40, right: Infinity };
+    const [first] = layItems([line('queued', 'in', 3, 4)], bodies, ports, named, wide).labels;
+    expect([first!.align, first!.x]).toEqual(['left', into.x + PORT_NAME.gap]);
+    // The name is written over the body: the count goes past it.
+    const tight = { left: into.x - 10, right: Infinity };
+    const [second] = layItems([line('queued', 'in', 3, 4)], bodies, ports, named, tight).labels;
+    const name = plateSpan(into.x + PORT_NAME.gap, 'left', 'in'.length);
+    expect(second!.align).toBe('left');
+    expect(plateSpan(second!.x, second!.align, second!.text.length).left).toBeGreaterThanOrEqual(name.right);
+    for (const shown of [wide, tight]) inside(layItems([line('queued', 'in', 3, 4)], bodies, ports, named, shown), shown);
+  });
+
+  test('a line whose port is itself past the edge is laid as if there were none', () => {
+    const lines = [line('queued', 'in', 20, 20), line('held', 'done', 12, 0)];
+    expect(layItems(lines, bodies, ports, undefined, { left: into.x + 20, right: out.x - 20 })).toEqual(layItems(lines, bodies, ports));
   });
 });
 

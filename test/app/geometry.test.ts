@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, dragStop, inward, kindSize, nameRoom, nameSpots, partAt, partRoom, PORT_NAME, reveal, roomRect, snap, squeezed, type Inset, type Point, type Room, type View } from '../../src/app/geometry';
+import { CELL, KIND, MARGIN, PART, ROOM, TEXT, bodyGap, covering, crowding, dragStop, inward, kindSize, nameSpots, partAt, partRoom, PORT_NAME, plateSpan, reveal, roomRect, shownSpan, snap, squeezed, type Inset, type Point, type Room, type Span, type View } from '../../src/app/geometry';
 import { passPorts, type PortRow } from '../../src/engine/part';
 import { onGrid } from '../../src/app/setting';
 import { RULES } from '../../src/engine/catalog';
@@ -131,24 +131,20 @@ describe('the room a tile keeps from every other', () => {
 });
 
 describe('the room a part keeps inside the canvas', () => {
-  test('a side with a work port keeps room for its line of items, a side with only signal ports for a stub, and a part with ports room above and below for a wire', () => {
+  test('a side with any port keeps the edge room for its stubs, a side with none keeps nothing, and a part with ports keeps a lane above and below', () => {
     const ports: PortRow[] = [
       { name: 'in', dir: 'in', carries: 'change', queue: 2 },
       { name: 'hold', dir: 'in', carries: 'signal', queue: 1 },
-      { name: 'alert', dir: 'out', carries: 'signal' },
     ];
-    const room = partRoom(ports);
-    expect(room.left).toBe(MARGIN.line);
-    expect(room.right).toBe(Math.max(MARGIN.signal, nameRoom(ports).right));
-    expect(room.top).toBeGreaterThanOrEqual(MARGIN.lane);
-    expect(room.bottom).toBeGreaterThanOrEqual(MARGIN.lane);
+    expect(partRoom(ports)).toEqual({ left: MARGIN.edge, right: 0, top: MARGIN.lane, bottom: MARGIN.lane });
+    expect(partRoom([{ name: 'alert', dir: 'out', carries: 'signal' }])).toEqual({ left: 0, right: MARGIN.edge, top: MARGIN.lane, bottom: MARGIN.lane });
+    expect(partRoom([])).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
   });
 
-  test('a port name longer than that room still shows, and a part with no ports keeps no room', () => {
+  test('a port name adds no room, however long, since names show only on demand and are written over the body at the edge', () => {
     const ports: PortRow[] = [{ name: 'outage minutes today', dir: 'out', carries: 'signal' }];
-    expect(partRoom(ports).right).toBe(nameRoom(ports).right);
-    expect(nameRoom(ports).right).toBeGreaterThan(MARGIN.signal);
-    expect(partRoom([])).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
+    expect(partRoom(ports).right).toBe(MARGIN.edge);
+    expect(PORT_NAME.gap + PORT_NAME.char * 'outage minutes today'.length).toBeGreaterThan(MARGIN.edge);
   });
 });
 
@@ -170,36 +166,67 @@ describe('the name on a tile', () => {
 
 describe('a part placed at the edge of what the canvas shows', () => {
   const ports = passPorts('change', 4, true);
-  const room = nameRoom(ports);
+  const room = partRoom(ports);
   const view = { x: -100, y: -50, k: 1 };
-  /** The left and right ends of every port name of a body at `at`, plates and all. */
-  const ends = (at: { x: number; y: number }) =>
-    nameSpots(at, ports).map(n => {
-      const width = PORT_NAME.char * n.name.length + PORT_NAME.pad;
-      return n.dir === 'in' ? [n.x - width, n.x] : [n.x, n.x + width];
-    });
+  /** The plate under every port name of a body at `at`, written inside `shown`. */
+  const plates = (at: Point, shown: Span) => nameSpots(at, ports, shown).map(n => plateSpan(n.x, n.align, n.name.length));
 
-  test('lands far enough in, by whole cells, that every port name is on the canvas', () => {
+  test('lands far enough in, by whole cells, that its room is on the canvas, and every port name is written on it', () => {
     for (const at of [{ x: -100, y: 0 }, { x: 800 - 100 - PART.w, y: 0 }]) {
       const landed = inward(at, room, view, 800, 600, NO_COVER);
       expect(Math.abs(landed.x - at.x) % CELL).toBe(0);
       expect(landed.x).not.toBe(at.x);
-      for (const [left, right] of ends(landed)) {
-        expect(left!).toBeGreaterThanOrEqual(view.x);
-        expect(right!).toBeLessThanOrEqual(view.x + 800);
+      expect(landed.x - room.left).toBeGreaterThanOrEqual(view.x);
+      expect(landed.x + PART.w + room.right).toBeLessThanOrEqual(view.x + 800);
+      for (const plate of plates(landed, shownSpan(view, 800, NO_COVER))) {
+        expect(plate.left).toBeGreaterThanOrEqual(view.x);
+        expect(plate.right).toBeLessThanOrEqual(view.x + 800);
       }
     }
   });
 
-  test('keeps clear of a panel over the canvas, and stays where it is when its names already show', () => {
-    const landed = inward({ x: -100, y: 0 }, room, view, 800, 600, { ...NO_COVER, left: 120 });
-    for (const [left] of ends(landed)) expect(left!).toBeGreaterThanOrEqual(view.x + 120);
+  test('keeps clear of a panel over the canvas, and stays where it is when its room already shows', () => {
+    const cover = { ...NO_COVER, left: 120 };
+    const landed = inward({ x: -100, y: 0 }, room, view, 800, 600, cover);
+    expect(landed.x - room.left).toBeGreaterThanOrEqual(view.x + 120);
+    for (const plate of plates(landed, shownSpan(view, 800, cover))) expect(plate.left).toBeGreaterThanOrEqual(view.x + 120);
     expect(inward({ x: 200, y: 100 }, room, view, 800, 600, NO_COVER)).toEqual({ x: 200, y: 100 });
   });
 });
 
+describe('a port name at the edge of what the canvas shows', () => {
+  const shown: Span = { left: 0, right: 1000 };
+  const ports: PortRow[] = [
+    { name: 'rework', dir: 'in', carries: 'change', queue: 2 },
+    { name: 'outage minutes today', dir: 'out', carries: 'signal' },
+  ];
+
+  test("that would cross the edge is written over the body, on the board's side of its port, at the same height", () => {
+    const right = { x: shown.right - PART.w - MARGIN.edge, y: 0 };
+    const left = { x: shown.left + MARGIN.edge, y: 0 };
+    const [, out] = nameSpots(right, ports, shown);
+    const [into] = nameSpots(left, ports, shown);
+    expect([out!.align, out!.x, out!.y]).toEqual(['right', right.x + PART.w - PORT_NAME.gap, nameSpots(right, ports)[1]!.y]);
+    expect([into!.align, into!.x, into!.y]).toEqual(['left', left.x + PORT_NAME.gap, nameSpots(left, ports)[0]!.y]);
+    for (const [at, spot] of [[right, out!], [left, into!]] as const) {
+      const plate = plateSpan(spot.x, spot.align, spot.name.length);
+      expect(plate.left).toBeGreaterThanOrEqual(at.x);
+      expect(plate.right).toBeLessThanOrEqual(at.x + PART.w);
+    }
+  });
+
+  test('with room outside the body it is written there, as with no edge', () => {
+    const right = { x: shown.right - PART.w - MARGIN.edge, y: 0 };
+    const left = { x: shown.left + MARGIN.edge, y: 0 };
+    expect(nameSpots(right, ports, shown)[0]).toEqual(nameSpots(right, ports)[0]!);
+    expect(nameSpots(left, ports, shown)[1]).toEqual(nameSpots(left, ports)[1]!);
+    expect(nameSpots(right, ports)[0]!.align).toBe('right');
+    expect(nameSpots(left, ports)[1]!.align).toBe('left');
+  });
+});
+
 describe('a part the edge pulls in beside another tile', () => {
-  // The home view of a 898 by 844 canvas, and a part whose longest output name reaches 150 px past its body.
+  // The home view of a 898 by 844 canvas, and a part that keeps 150 px inside it past its body's right edge.
   const view: View = { x: -449, y: -422, k: 1 };
   const room: Room = { left: 0, right: 150, top: MARGIN.lane, bottom: MARGIN.lane };
   const land = (at: Point) => inward(at, room, view, 898, 844, NO_COVER);
@@ -299,9 +326,12 @@ describe('a part dragged toward the edge of what the canvas shows', () => {
   });
 
   test('in a canvas narrower than a body and its room, it keeps the left edge, as a part placed there does', () => {
+    const narrow = 250;
+    expect(PART.w + room.left + room.right).toBeGreaterThan(narrow);
+    const start = inward({ x: 0, y: 192 }, room, view, narrow, 600, NO_COVER);
     for (const x of [2400, -2400]) {
       const to = { x, y: 192 };
-      expect(dragStop({ x: 0, y: 192 }, to, room, view, 300, 600, NO_COVER)).toEqual(inward(to, room, view, 300, 600, NO_COVER));
+      expect(dragStop(start, to, room, view, narrow, 600, NO_COVER)).toEqual(inward(to, room, view, narrow, 600, NO_COVER));
     }
   });
 });
