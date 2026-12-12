@@ -25,6 +25,7 @@
 - JetBrains Mono for everything, Share Tech Mono for headings and the clock, 14 px base, tabular numbers.
 - Square corners, 1 px borders, no shadows, no gradients as decoration.
 - The page is one viewport and never scrolls. The board takes most of it; panels sit in narrow rails beside it and scroll inside themselves.
+- Nothing the player aims at moves on its own: a button, a tab, a tile on screen and the board itself keep their place when a reading, a state word or the news changes.
 - An empty board is a finished screen: one line that says where the player stands and, on a new run until its first move, the starting cash to choose from. Nothing else, and nothing that names a first move.
 - Motion only shows flow (an item moving, a light changing) and stops under reduced motion.
 - The board is a factory floor: a faint grid, parts as machine tiles, and work wires as thin lines with an arrow at the input and items riding them.
@@ -62,3 +63,4 @@
 - 2026-12-07 — The empty board names no first move. Its line reads "An empty floor. Any part can go first."
 - 2026-12-07 — A new run offers one choice, its starting cash, as three amounts on the empty board until the first move. No dialog and no other setting.
 - 2026-12-07 — The parts shelf is a list: one line per part with its icon, its name and its rent. What a part does shows on a card at the foot of the parts rail when the part is selected; a click selects it and picks it up. The parts rail is 208 px wide so a name and a rent fit on one line.
+- 2026-12-12 — The top bar's height depends on the window's width alone. Its readings are one line at 1440 px, each in a slot as wide as its widest value, and the news line has its own row under them from the start of a run, empty until there is news. The news line used to add that row when the first outside event landed, which pushed the board down and moved every tile; at 1440 px the readings fill their line, so the news cannot share it.
