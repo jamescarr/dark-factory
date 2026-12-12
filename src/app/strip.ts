@@ -1,7 +1,8 @@
 /**
  * The clock and the readout. The readout is one cell per reading it is given, in the order given,
  * each written with its unit. It names no reading itself, so a reading added to the engine shows up
- * with no change; the strip adds the clock's two, and the bank line and the score are more readouts.
+ * with no change; the strip adds the clock's two, and the score is another readout. The top bar's
+ * readings sit in slots of their own, which keep their width whatever they show.
  * The strip has the clock's two readings and, in the Readings tab, one instrument per placed sensor:
  * its icon and name, how late and how rough it reads and what it bills, then a few of its readings in
  * its line, each with how old it is, and the rest folded under one control. The stocks it reports
@@ -12,7 +13,7 @@
 import type { Reading } from '../engine/readings';
 import { ago, clockTime } from './format';
 import { iconSvg } from './icon-draw';
-import { foldStrip, written } from './money';
+import { foldStrip, written, type BarSlot } from './money';
 import type { Instrument } from './sensors';
 import type { StockGauge } from './stocks';
 
@@ -75,6 +76,42 @@ export class Readout {
     row.append(name, value);
     this.list.append(row);
     return { key, value: node, age };
+  }
+}
+
+/**
+ * The top bar's readings: one cell per slot, built once and kept, each as wide as its widest value,
+ * so a value that appears or grows moves nothing beside it. A slot with nothing to show keeps its
+ * room and shows nothing.
+ */
+export class Slots {
+  private readonly cells: { row: HTMLElement; value: Text }[];
+
+  constructor(list: HTMLElement, slots: readonly BarSlot[]) {
+    this.cells = slots.map(slot => {
+      const row = document.createElement('div');
+      const name = document.createElement('dt');
+      const value = document.createElement('dd');
+      const node = document.createTextNode('');
+      name.textContent = slot.key;
+      // A pixel over the characters' width, so rounding in the font never lets the widest value grow its slot.
+      value.style.minWidth = `calc(${slot.width}ch + 1px)`;
+      value.append(node);
+      row.append(name, value);
+      list.append(row);
+      return { row, value: node };
+    });
+    this.render(slots);
+  }
+
+  /** `slots` in the order the cells were built with. */
+  render(slots: readonly BarSlot[]): void {
+    slots.forEach((slot, at) => {
+      const cell = this.cells[at]!;
+      if (cell.value.data !== slot.shown) cell.value.data = slot.shown;
+      const visibility = slot.shown === '' ? 'hidden' : '';
+      if (cell.row.style.visibility !== visibility) cell.row.style.visibility = visibility;
+    });
   }
 }
 

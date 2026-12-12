@@ -11,12 +11,36 @@ import { ROOT } from './tank';
 /** In the bank line, in this order, when the engine returns them. The balance is always seen; runway is seen with a sensor that reports spend. */
 export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
 
-/** Also in the top bar, always seen: the player's own hours today and the run of dark days. */
-export const HAND_KEYS: readonly string[] = ['hours left', 'dark days in a row'];
+/**
+ * What the top bar shows besides the clock, in this order, each at the widest value it keeps room
+ * for: the bank line, the player's own hours today, the run of dark days and how many things wait
+ * for the player.
+ */
+export const BAR_WIDEST: readonly Reading[] = [
+  { key: 'balance', value: 9_999_999 },
+  { key: 'runway', value: 99.99 },
+  { key: 'hours left', value: 8 },
+  { key: 'dark days in a row', value: 999 },
+  { key: 'waiting for you', value: 99 },
+];
 
-/** What the top bar shows besides the clock: the bank line, the hand's two numbers and how many things wait for the player. */
-export function barReadings(all: readonly Reading[], waiting: number): Reading[] {
-  return [...bankReadings(all), ...HAND_KEYS.flatMap(key => all.filter(r => r.key === key)), { key: 'waiting for you', value: waiting }];
+/** A reading's place in the top bar: kept as wide as its widest value, and empty while no sensor reports it. */
+export interface BarSlot {
+  readonly key: string;
+  /** In characters. */
+  readonly width: number;
+  /** The value with its unit; empty while the reading is not seen. */
+  readonly shown: string;
+}
+
+const BAR_WIDTHS = BAR_WIDEST.map(written);
+
+/** Every slot of the top bar, always all of them in the same order, so a reading that appears or grows moves no other. */
+export function barSlots(all: readonly Reading[], waiting: number): BarSlot[] {
+  return BAR_WIDEST.map(({ key }, at) => {
+    const reading = key === 'waiting for you' ? { key, value: waiting } : all.find(r => r.key === key);
+    return { key, width: BAR_WIDTHS[at]!.length, shown: reading ? written(reading) : '' };
+  });
 }
 
 /** Kept in a sensor's line, in this order, when its group has them; every other reading of the group folds under "More from" that sensor. */

@@ -69,7 +69,7 @@ import { seenScores } from '../engine/scores';
 import { BacklogPanel } from './backlog-panel';
 import { BACKLOG_KEPT, sourceIcon } from './backlog';
 import { Board, type Grip, type Pointed, type Selection } from './board';
-import { describeClock } from './clock';
+import { CLOCK_SLOTS, describeClock } from './clock';
 import { EndPanel } from './end';
 import { dollars, tokens } from './format';
 import { FundControl } from './fund';
@@ -78,7 +78,7 @@ import type { Inset } from './geometry';
 import { Inspector } from './inspector';
 import { RESPOND } from './incidents';
 import { MarketPanel } from './market-panel';
-import { barReadings, ending, priceOf, written } from './money';
+import { barSlots, ending, priceOf, written } from './money';
 import { NewsPanel } from './news-panel';
 import { writeNote } from './note';
 import { Palette } from './palette';
@@ -89,7 +89,7 @@ import { refusedSentence } from './refusal';
 import { Drawers } from './rails';
 import { clearRun, loadClock, loadRun, saveClock, saveRun } from './store';
 import { carried, instruments } from './sensors';
-import { Readout, Strip } from './strip';
+import { Readout, Slots, Strip } from './strip';
 import { Tabs } from './tabs';
 import { ROOT } from './tank';
 import { ItemTip } from './tip';
@@ -107,6 +107,11 @@ const canvas = $<HTMLCanvasElement>('board');
 const pauseButton = $<HTMLButtonElement>('pause');
 const speedButtons = SPEEDS.map(s => $<HTMLButtonElement>(`speed-${s}`));
 const clockLabel = $('clock-state');
+// The day, the state word and the verb are as wide as their longest values, and a pixel over for rounding in the font, so no
+// clock button moves when the clock changes.
+$('clock-day').style.width = `calc(${CLOCK_SLOTS.day}ch + 1px)`;
+clockLabel.style.width = `calc(${CLOCK_SLOTS.state}ch + 1px)`;
+pauseButton.style.width = `calc(${CLOCK_SLOTS.verb}ch + 1px)`;
 const notice = $('notice');
 const hint = $('hint');
 /** The starting cash under the empty board's line. A choice the run refuses says why, and the option in force stays marked. */
@@ -119,7 +124,7 @@ const starts = new StartChoice($('starts'), $('start-options'), name => {
 const refusalNote = $('refusal');
 const selectionStatus = $('selection');
 const strip = new Strip($('clock-day'), $('clock-time'), $('sensor-groups'));
-const bar = new Readout($('bank'));
+const bar = new Slots($('bank'), barSlots([], 0));
 const score = new Readout($('score'));
 
 const params = new URLSearchParams(location.search);
@@ -560,7 +565,7 @@ const endPanel = new EndPanel($('end'), $('end-title'), $('end-detail'), $<HTMLB
  */
 function paint(): void {
   const seen = seenReadings(run.world);
-  bar.render(barReadings(seen, waitingReadings(run.world).reduce((sum, row) => sum + row.ids.length, 0)));
+  bar.render(barSlots(seen, waitingReadings(run.world).reduce((sum, row) => sum + row.ids.length, 0)));
   strip.render(seen, instruments(instrumentReadings(run.world), kind => RULES.parts.get(kind)));
   score.render(seenScores(run.world));
   price.render();

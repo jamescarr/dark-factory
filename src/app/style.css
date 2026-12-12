@@ -66,21 +66,46 @@ h1 {
   margin: 0;
 }
 
+/*
+ * The top bar's height depends on the window's width alone: every row is there from the start of a run, each of a set
+ * height, and every reading keeps a slot as wide as its widest value. Under the title, the clock and the readings is the
+ * news line's row, empty until the first outside event.
+ */
 .top {
-  display: flex;
+  display: grid;
   flex: none;
-  flex-wrap: wrap;
+  grid-template-areas:
+    'title clock controls .'
+    'readings readings readings readings'
+    'news news news news';
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  grid-template-rows: 32px 24px 24px;
   align-items: center;
-  gap: 0 20px;
+  gap: 0 12px;
   padding: 4px 12px;
   overflow: hidden;
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
 
+.top h1 {
+  grid-area: title;
+  font-size: 18px;
+}
+
 .controls {
   display: flex;
-  gap: 6px;
+  grid-area: controls;
+  gap: 4px;
+}
+
+.controls button {
+  padding: 5px 8px;
+}
+
+/* As wide as its longest verb, which the page sets in characters, with its padding outside that. */
+#pause {
+  box-sizing: content-box;
 }
 
 button {
@@ -255,13 +280,35 @@ button[aria-pressed='true'] {
   font-size: 11px;
 }
 
-.bar-readings {
-  margin-left: auto;
+.top .bar-readings {
+  grid-area: readings;
+  flex-wrap: nowrap;
+  gap: 0 12px;
+}
+
+.top .bar-readings div {
+  align-items: baseline;
+  gap: 6px;
+  height: 24px;
 }
 
 .bar-readings dd {
   font-family: var(--caps);
-  font-size: 16px;
+  font-size: 14px;
+}
+
+/* At 1440 px and wider the readings share the first line, at its right end. */
+@media (min-width: 1440px) {
+  .top {
+    grid-template-areas:
+      'title clock controls readings'
+      'news news news news';
+    grid-template-rows: 32px 24px;
+  }
+
+  .top .bar-readings {
+    justify-self: end;
+  }
 }
 
 .price {
@@ -358,7 +405,8 @@ button[aria-pressed='true'] {
 
 .clock {
   display: flex;
-  gap: 12px;
+  grid-area: clock;
+  gap: 8px;
   margin: 0;
   font-family: var(--caps);
   color: var(--cyan);
@@ -1136,12 +1184,18 @@ button[aria-pressed='true'] {
 
 @media (max-width: 900px) {
   .top {
-    gap: 0 12px;
+    grid-template-areas:
+      'clock controls'
+      'readings readings'
+      'news news';
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 32px auto 24px;
     padding: 4px 8px;
   }
 
   .top h1 {
     position: absolute;
+    grid-area: auto;
     width: 1px;
     height: 1px;
     margin: -1px;
@@ -1149,9 +1203,9 @@ button[aria-pressed='true'] {
     clip: rect(0 0 0 0);
   }
 
-  .bar-readings {
-    gap: 0 12px;
-    margin-left: 0;
+  /* Too narrow for one line: the readings wrap where their slots, not their values, run out of room. */
+  .top .bar-readings {
+    flex-wrap: wrap;
   }
 
   .work {
@@ -1218,6 +1272,23 @@ button[aria-pressed='true'] {
 
   .work:has(> .rail.open) .opening {
     visibility: hidden;
+  }
+}
+
+/* A phone: the clock on its own line, the buttons under it. */
+@media (max-width: 559px) {
+  .top {
+    grid-template-areas:
+      'clock'
+      'controls'
+      'readings'
+      'news';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 24px 32px auto 24px;
+  }
+
+  .controls button {
+    padding: 5px 12px;
   }
 }
 
@@ -1625,7 +1696,8 @@ button[aria-pressed='true'] {
 
 /* One line of the last few outside events, newest first, under the rest of the bar; it is cut at the edge and a press opens the News tab. */
 .news-line {
-  flex: 1 1 100%;
+  grid-area: news;
+  justify-self: stretch;
   min-width: 0;
   overflow: hidden;
   padding: 0;
