@@ -297,7 +297,7 @@ button[aria-pressed='true'] {
   font-size: 14px;
 }
 
-/* At 1440 px and wider the readings share the first line, at its right end. */
+/* At 1440 px and wider the readings share the first line, at its right end, with tighter gaps so every slot at its widest fits. */
 @media (min-width: 1440px) {
   .top {
     grid-template-areas:
@@ -308,6 +308,11 @@ button[aria-pressed='true'] {
 
   .top .bar-readings {
     justify-self: end;
+    gap: 0 8px;
+  }
+
+  .top .bar-readings div {
+    gap: 4px;
   }
 }
 

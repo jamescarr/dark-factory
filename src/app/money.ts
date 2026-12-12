@@ -14,12 +14,13 @@ export const BANK_KEYS: readonly string[] = ['balance', 'runway'];
 /**
  * What the top bar shows besides the clock, in this order, each at the widest value it keeps room
  * for: the bank line, the player's own hours today, the run of dark days and how many things wait
- * for the player.
+ * for the player. The hours are whole minutes over 60, so after the first act of a day they carry
+ * two decimals: `7.98 h`.
  */
 export const BAR_WIDEST: readonly Reading[] = [
   { key: 'balance', value: 9_999_999 },
   { key: 'runway', value: 99.99 },
-  { key: 'hours left', value: 8 },
+  { key: 'hours left', value: 7.99 },
   { key: 'dark days in a row', value: 999 },
   { key: 'waiting for you', value: 99 },
 ];
