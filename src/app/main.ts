@@ -43,7 +43,8 @@
  * the run refuses goes back, and the board says why. A click on a tile selects it and a drag moves it without
  * selecting it, stopping at the edge of the board where the part's port names, its lines of items and its wires still show;
  * an arrow key moves the selected part a cell by the same rule and never moves the view. A drag, an arrow key or a pulled
- * wire that changes nothing says why beside the board.
+ * wire that changes nothing says why beside the board. A click on a wire selects the one under the pointer, drawn marked
+ * over the rest, and Delete takes that wire away and names its two ends.
  * Selecting a part never moves the view either: beside the board its panel opens at the foot of
  * the right rail, under the tabs, which keep their place; on a narrow screen it moves between the foot and the top of the board when it would
  * cover the part; C brings the part into view. Every refused act or edit says the engine's
@@ -94,7 +95,7 @@ import { ROOT } from './tank';
 import { ItemTip } from './tip';
 import { StartChoice } from './starts';
 import { PACE, SPEEDS, Ticker, type Speed } from './ticker';
-import { partName, reachable, type Hookup, type PortRef } from './wiring';
+import { partName, reachable, unwiredSentence, type Hookup, type PortRef } from './wiring';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -223,13 +224,14 @@ function join(from: PortRef, to: PortRef): string | null {
 
 function unwire(id: number): void {
   const chosen = board.selected;
-  if (!edit({ type: 'unwire', id })) return;
+  const wire = run.world.wires.get(id);
+  if (!wire || !edit({ type: 'unwire', id })) return;
   board.aim(null);
   if (chosen && 'wire' in chosen && chosen.wire === id) {
     board.select(null);
     canvas.focus();
   }
-  say('Wire removed.');
+  say(unwiredSentence(wire, nameOf));
 }
 
 /**

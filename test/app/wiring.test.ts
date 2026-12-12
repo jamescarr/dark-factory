@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { REACH, hookup, partName, reachable, settle, startSpot, type PortEnd, type WireInfo } from '../../src/app/wiring';
+import { REACH, drawOrder, hookup, keptTarget, partName, reachable, settle, startSpot, unwiredSentence, type PortEnd, type PortRef, type WireInfo } from '../../src/app/wiring';
 import { CELL, PART, ROOM, bodyGaps, crowding } from '../../src/app/geometry';
 import { partRow, passPorts } from '../../src/engine/part';
 
@@ -51,6 +51,51 @@ describe('what a port may join', () => {
   test('a part is named by its kind and number', () => {
     expect(partName('unit tests', 4)).toBe('unit tests 4');
   });
+});
+
+describe("the target a port's list stands on when the inspector is built again", () => {
+  const ref = (part: number, port = 'in'): PortRef => ({ part, port });
+  const before = [ref(1), ref(3), ref(4), ref(5)];
+
+  test('is the target the player chose, by its part and port, wherever it stands in the list now', () => {
+    expect(keptTarget(before, ref(4), before)).toBe(2);
+    expect(keptTarget([ref(3), ref(4), ref(5)], ref(4), before)).toBe(1);
+    expect(keptTarget([ref(1), ref(2), ref(3), ref(4), ref(5)], ref(4), before)).toBe(3);
+  });
+
+  test('moves on to the next target still open once the chosen one is gone, and wraps from the last', () => {
+    expect(keptTarget([ref(1), ref(3), ref(5)], ref(4), before)).toBe(2);
+    expect(keptTarget([ref(1), ref(3)], ref(4), before)).toBe(0);
+    expect(keptTarget([ref(1), ref(3), ref(4)], ref(5), before)).toBe(0);
+    expect(keptTarget([ref(9)], ref(4), before)).toBe(0);
+  });
+
+  test('after the third target of a real list is wired, the list stands on the one that came after it', () => {
+    const four = [...parts, { id: 4, kind: 'gate' }, { id: 5, kind: 'gate' }];
+    const listed = reachable(four, rowOf, [], done);
+    expect(listed).toEqual([ref(1), ref(3), ref(4), ref(5)]);
+    const third = listed[2]!;
+    const after = reachable(four, rowOf, [wire(1, 1, 'done', third.part, third.port)], done);
+    expect(after[keptTarget(after, third, listed)]).toEqual(ref(5));
+  });
+});
+
+describe('the order wires are drawn in', () => {
+  const wires = [1, 2, 3].map(id => ({ id }));
+
+  test('is the order they were made in, with the selected wire last, on top', () => {
+    expect([...drawOrder(wires, 2)].map(w => w.id)).toEqual([1, 3, 2]);
+    expect([...drawOrder(wires, null)].map(w => w.id)).toEqual([1, 2, 3]);
+    expect([...drawOrder(wires, 9)].map(w => w.id)).toEqual([1, 2, 3]);
+  });
+});
+
+test('a wire taken away is named by its two ends', () => {
+  const names = new Map([
+    [4, partName('review', 4)],
+    [5, partName('merge', 5)],
+  ]);
+  expect(unwiredSentence(wire(7, 4, 'done', 5, 'in'), part => names.get(part)!)).toBe('Unwired review 4 done from merge 5 in.');
 });
 
 describe('where a part being placed wires itself', () => {

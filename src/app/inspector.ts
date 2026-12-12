@@ -3,8 +3,9 @@
  * A setting that names its values is a select, a short grid is a slider and the rest is a number
  * field; a setting only an act raises is shown as its value and the act that raises it. A part
  * that holds a token tank says what is in it. After the settings come the part's ports, from its
- * row: what a signal output carries, the wires at each, the rule an output picks its wire by, and a way to wire by keyboard. A
- * selected wire shows its two ends and what it takes. It reads rows and readings and names no
+ * row: what a signal output carries, the wires at each, the rule an output picks its wire by, and a way to wire by keyboard,
+ * whose list keeps the target the player chose each time the inspector is built again and moves on to the next open one once
+ * that is wired. A selected wire shows its two ends and what it takes. It reads rows and readings and names no
  * part, so a row added to the catalog gets its controls with no change here.
  */
 import type { PartRow, SettingRow, PortRow } from '../engine/part';
@@ -15,7 +16,7 @@ import { sentence, text } from './format';
 import { writeNote } from './note';
 import { refusedSentence } from './refusal';
 import { onGrid } from './setting';
-import type { PortEnd, PortRef, WireInfo } from './wiring';
+import { keptTarget, type PortEnd, type PortRef, type WireInfo } from './wiring';
 
 export interface InspectorHost {
   /** The selected part's settings as readings. */
@@ -61,6 +62,8 @@ export class Inspector {
   /** Rewrites the texts that follow the run: what a tank holds, a setting only an act changes. */
   private live: (() => void)[] = [];
   private current: Selected | null = null;
+  /** The target the player chose in each port's list, by the port's place in the row, with the list it was chosen in. Kept while the same part stays selected. */
+  private readonly chosen = new Map<number, { readonly pick: PortRef; readonly list: readonly PortRef[] }>();
 
   constructor(
     readonly root: HTMLElement,
@@ -70,6 +73,8 @@ export class Inspector {
   }
 
   show(selected: Selected | null): void {
+    const was = this.current;
+    if (!selected || !was || !('part' in selected) || !('part' in was) || selected.part !== was.part) this.chosen.clear();
     this.current = selected;
     this.sync = [];
     this.live = [];
@@ -264,12 +269,16 @@ export class Inspector {
     return wrap;
   }
 
-  /** The keyboard path for wiring: pick a port this one could join, then Wire. */
+  /**
+   * The keyboard path for wiring: pick a port this one could join, then Wire. The list stands on the target the player chose,
+   * by its part and port, however often it is built again; once that target is wired it stands on the next one still open.
+   */
   private targetField(end: PortEnd, i: number): HTMLElement {
     const wrap = this.element('div');
     const targets = this.host.targets(end);
     const out = end.dir === 'out';
     if (targets.length === 0) {
+      this.chosen.delete(i);
       wrap.append(this.element('p', `No ${end.carries} ${out ? 'input' : 'output'} left to wire.`, 'role'));
       return wrap;
     }
@@ -278,10 +287,20 @@ export class Inspector {
     select.id = `${this.root.id}-port-${i}-target`;
     label.htmlFor = select.id;
     targets.forEach((t, n) => select.append(new Option(`${this.host.name(t.part)} ${t.port}`, String(n))));
+    const kept = this.chosen.get(i);
+    if (kept) {
+      const at = keptTarget(targets, kept.pick, kept.list);
+      select.value = String(at);
+      this.chosen.set(i, { pick: targets[at]!, list: targets });
+    }
     const picked = () => targets[Number(select.value)];
     const aim = () => this.host.aim(picked() ?? null);
     select.addEventListener('focus', aim);
-    select.addEventListener('change', aim);
+    select.addEventListener('change', () => {
+      const pick = picked();
+      if (pick) this.chosen.set(i, { pick, list: targets });
+      aim();
+    });
     select.addEventListener('blur', () => this.host.aim(null));
     const wire = this.button('Wire', `port-${i}-wire`, `Wire ${this.host.name(end.part)} ${end.port}`, () => {
       const target = picked();

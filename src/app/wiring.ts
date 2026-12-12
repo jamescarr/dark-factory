@@ -40,6 +40,39 @@ export function partName(kind: string, id: number): string {
   return `${kind} ${id}`;
 }
 
+/** What the player is told when a wire is taken away: its two ends, as they read on the board. */
+export function unwiredSentence(wire: Pick<WireInfo, 'from' | 'fromPort' | 'to' | 'toPort'>, name: (part: number) => string): string {
+  return `Unwired ${name(wire.from)} ${wire.fromPort} from ${name(wire.to)} ${wire.toPort}.`;
+}
+
+/** The wires in the order they were drawn, with the one whose id is `top` last, so it is drawn over the rest and wins a tie under the pointer. */
+export function* drawOrder<T extends { readonly id: number }>(wires: Iterable<T>, top: number | null): Generator<T> {
+  let last: T | undefined;
+  for (const wire of wires) {
+    if (wire.id === top) last = wire;
+    else yield wire;
+  }
+  if (last) yield last;
+}
+
+/**
+ * Which of `targets` a port's list stands on when it is built again: the target the player chose (`kept`), found by its part
+ * and port wherever it stands now. A chosen target no longer open, as one just wired, gives way to the next target after it in
+ * `before`, the list the choice was made in, that is still open, wrapping to the start. The first target when none of those is open.
+ */
+export function keptTarget(targets: readonly PortRef[], kept: PortRef, before: readonly PortRef[]): number {
+  const here = targets.findIndex(t => t.part === kept.part && t.port === kept.port);
+  if (here >= 0) return here;
+  const was = before.findIndex(t => t.part === kept.part && t.port === kept.port);
+  if (was < 0) return 0;
+  for (let n = 1; n < before.length; n++) {
+    const next = before[(was + n) % before.length]!;
+    const at = targets.findIndex(t => t.part === next.part && t.port === next.port);
+    if (at >= 0) return at;
+  }
+  return 0;
+}
+
 const key = (from: number, fromPort: string, to: number, toPort: string) => `${from}\0${fromPort}\0${to}\0${toPort}`;
 
 /**

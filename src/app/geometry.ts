@@ -583,6 +583,24 @@ export function distanceToPath(path: readonly Point[], p: Point): number {
   return best;
 }
 
+/**
+ * Of `things` drawn in this order, each along the path `pathOf` gives (null for one not drawn), the one whose path is nearest
+ * `p` within `reach`, or null. Of paths as near, the one drawn last wins: it is the one on top, the one the player sees there.
+ */
+export function nearestPath<T>(things: Iterable<T>, pathOf: (thing: T) => readonly Point[] | null, p: Point, reach: number): T | null {
+  let best: T | null = null;
+  let far = reach;
+  for (const thing of things) {
+    const path = pathOf(thing);
+    const d = path ? distanceToPath(path, p) : Infinity;
+    if (d <= far) {
+      best = thing;
+      far = d;
+    }
+  }
+  return best;
+}
+
 /** The point a fraction (0 to 1) of the way along a path, measured by its length. */
 export function pointAlong(path: readonly Point[], fraction: number): Point {
   const first = path[0];

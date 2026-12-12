@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { CELL, PART, PORT_NAME, TEXT, WIRE, bodyGap, distanceToPath, nameSpots, nearestPort, portPoints, route, type Point, type Rect } from '../../src/app/geometry';
-import { fullWires } from '../../src/app/wiring';
+import { CELL, PART, PORT_NAME, TEXT, WIRE, bodyGap, distanceToPath, nameSpots, nearestPath, nearestPort, portPoints, route, type Point, type Rect } from '../../src/app/geometry';
+import { drawOrder, fullWires } from '../../src/app/wiring';
+import { RULES } from '../../src/engine/catalog';
 import { passPorts } from '../../src/engine/part';
 import type { LineReading } from '../../src/engine/readings';
 import { PARTS } from '../../src/engine/parts';
@@ -196,6 +197,45 @@ describe('picking a wire', () => {
     expect(distanceToPath(path, { x: 50, y: 7 })).toBe(7);
     expect(distanceToPath(path, { x: 104, y: 50 })).toBe(4);
     expect(distanceToPath(path, { x: -3, y: 4 })).toBe(5);
+  });
+
+  /** Two wires drawn in this order, 8 px apart, each with its path. */
+  const pair = [
+    { id: 1, path: [{ x: 0, y: 0 }, { x: 200, y: 0 }] },
+    { id: 2, path: [{ x: 0, y: 8 }, { x: 200, y: 8 }] },
+  ];
+  const pick = (wires: Iterable<{ id: number; path: Point[] }>, p: Point) => nearestPath(wires, w => w.path, p, 6)?.id ?? null;
+
+  test('of two wires 8 px apart, a click on or beside each picks that one, and one past reach picks none', () => {
+    expect([0, 3, -5].map(y => pick(pair, { x: 100, y }))).toEqual([1, 1, 1]);
+    expect([8, 5, 13].map(y => pick(pair, { x: 100, y }))).toEqual([2, 2, 2]);
+    expect([-7, 15].map(y => pick(pair, { x: 100, y }))).toEqual([null, null]);
+  });
+
+  test('a click as near to both goes to the wire drawn on top: the last made, or the selected one', () => {
+    expect(pick(pair, { x: 100, y: 4 })).toBe(2);
+    expect(pick(drawOrder(pair, 1), { x: 100, y: 4 })).toBe(1);
+    expect(pick(drawOrder(pair, 2), { x: 100, y: 4 })).toBe(2);
+  });
+
+  test('two wires routed into one input: each is picked on its own leg, and the shared leg goes to the one on top', () => {
+    const row = (kind: string) => RULES.parts.get(kind)!;
+    const review = { x: -96, y: 0 };
+    const merge = { x: 192, y: 0 };
+    const bodies = [review, merge].map(at => body(at.x, at.y));
+    const port = (at: Point, kind: string, name: string, dir: 'in' | 'out') => portPoints(at, row(kind).ports).find(p => p.name === name && p.dir === dir)!;
+    const into = port(merge, 'merge', 'in', 'in');
+    const wires = [
+      { id: 3, path: route(port(review, 'review', 'done', 'out'), into, bodies) },
+      { id: 4, path: route(port(review, 'review', 'gave up', 'out'), into, bodies) },
+    ];
+    // done leaves at y 18 and gave up at y 54; both turn at x 144 and run along y 24 into merge's input.
+    expect(pick(wires, { x: 120, y: 18 })).toBe(3);
+    expect(pick(wires, { x: 120, y: 21 })).toBe(3);
+    expect(pick(wires, { x: 120, y: 54 })).toBe(4);
+    expect(pick(wires, { x: 168, y: 24 })).toBe(4);
+    expect(pick(drawOrder(wires, 3), { x: 168, y: 24 })).toBe(3);
+    expect(pick(drawOrder(wires, 4), { x: 120, y: 18 })).toBe(3);
   });
 });
 
