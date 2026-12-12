@@ -8,7 +8,7 @@
  */
 import type { Carries } from '../engine/item';
 import type { Theme } from './body';
-import { TEXT, type Point } from './geometry';
+import { ARROW, TEXT, type Point } from './geometry';
 
 const SIGNAL_DASH = [6, 4];
 const SIGNAL_WIDTH = 1;
@@ -18,9 +18,6 @@ const SELECTED_WIDER = 2;
 /** The ring round each end of the selected wire: how far across, in world pixels, and how wide its line, in screen pixels. */
 const END_MARK = { size: 12, width: 1.5 } as const;
 const SIGNAL_ALPHA = 0.6;
-/** The arrowhead at an input: how far back it reaches, and how far it spreads either side. */
-const HEAD = { len: 8, half: 4 } as const;
-
 /** The path without a corner that repeats the one before it. */
 function clean(path: readonly Point[]): Point[] {
   return path.filter((p, i) => i === 0 || p.x !== path[i - 1]!.x || p.y !== path[i - 1]!.y);
@@ -56,8 +53,8 @@ export function drawWire(ctx: CanvasRenderingContext2D, path: readonly Point[], 
   // Every wire enters its input from the left.
   ctx.beginPath();
   ctx.moveTo(last.x, last.y);
-  ctx.lineTo(last.x - ux * HEAD.len - uy * HEAD.half, last.y - uy * HEAD.len + ux * HEAD.half);
-  ctx.lineTo(last.x - ux * HEAD.len + uy * HEAD.half, last.y - uy * HEAD.len - ux * HEAD.half);
+  ctx.lineTo(last.x - ux * ARROW.len - uy * ARROW.half, last.y - uy * ARROW.len + ux * ARROW.half);
+  ctx.lineTo(last.x - ux * ARROW.len + uy * ARROW.half, last.y - uy * ARROW.len - ux * ARROW.half);
   ctx.closePath();
   ctx.fill();
   ctx.globalAlpha = 1;

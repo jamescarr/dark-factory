@@ -1590,17 +1590,18 @@ button[aria-pressed='true'] {
   stroke-width: 1.5;
 }
 
+/* The five stages sit on one line of the right rail; the gap and the padding are as tight as keeps each word apart. */
 .production ol.stages {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .production ol.stages li {
-  padding: 1px 6px;
+  padding: 1px 3px;
   border: 1px solid transparent;
 }
 

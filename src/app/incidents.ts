@@ -5,7 +5,7 @@
  */
 import { STAGES } from '../engine/production';
 import type { IncidentReading, NewsReading, Reading } from '../engine/readings';
-import { clockTime, sentence, text } from './format';
+import { clockTime, elapsed, sentence, text } from './format';
 import { refused } from './queue';
 
 /** The act that works an incident's stage. */
@@ -31,6 +31,7 @@ export interface IncidentNote {
   readonly canRespond: boolean;
 }
 
+/** The time left on a stage, and the time an act takes, stay in minutes; how long an incident has lasted is `elapsed`. */
 function minutes(value: number): string {
   return `${text(value)} min`;
 }
@@ -74,7 +75,7 @@ export function describeIncident(incident: IncidentReading, nameOf: (part: numbe
     stages: STAGES.map((name, i) => ({ name: sentence(name), state: i < at ? 'done' : i === at ? 'current' : 'to come' })),
     who,
     tone: incident.who === 'detector' || incident.who === 'part' || incident.who === 'hand' ? 'working' : 'waiting',
-    age: `Open ${minutes(incident.age)}`,
+    age: `Open ${elapsed(incident.age)}`,
     respond: canRespond ? `${sentence(RESPOND)}: incident ${incident.id}, ${incident.stage}, ${minutes(incident.minutes)}` : refused(RESPOND, why),
     canRespond,
   };
@@ -101,7 +102,7 @@ export function describeNews(news: NewsReading, nameOf: (part: number) => string
       return { when, text: `${failed}Incident ${news.incident} found ${by}.` };
     }
     case 'closed':
-      return { when, text: `Incident ${news.incident} closed by ${news.by === 'hand' ? 'you' : news.by} after ${minutes(news.minutes)}.` };
+      return { when, text: `Incident ${news.incident} closed by ${news.by === 'hand' ? 'you' : news.by} after ${elapsed(news.minutes)}.` };
     case 'unlocked':
       return { when, text: `${sentence(news.milestone)} reached. On the shelf: ${news.parts.join(', ')}.` };
     case 'dropped':

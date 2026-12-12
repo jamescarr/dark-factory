@@ -55,7 +55,11 @@ describe('the words of an incident', () => {
     expect(who({ who: 'hand', left: 30 }).who).toBe('You, 30 min left');
     expect(who({ who: 'queued' }).who).toBe('You, queued');
     expect(who({ who: 'nobody' }).who).toBe('Waiting for you');
-    expect(who({ age: 1234 }).age).toBe('Open 1,234 min');
+  });
+
+  test('how long an incident has been open reads in minutes under an hour and in its two largest units from an hour up', () => {
+    const age = (minutes: number) => describeIncident(incident({ age: minutes }), name).age;
+    expect([45, 200, 180, 1234, 2880, 15296].map(age)).toEqual(['Open 45 min', 'Open 3 h 20 min', 'Open 3 h', 'Open 20 h 34 min', 'Open 2 d', 'Open 10 d 14 h']);
   });
 
   test('a part or the hand at work reads as working, and anything that waits reads as waiting', () => {
@@ -83,8 +87,9 @@ describe('the words of the announcements', () => {
     expect(line({ what: 'found', by: 'churn' })?.text).toBe('Incident 3 found through churn.');
     expect(line({ what: 'found', by: 'monitoring' })?.text).toBe('Incident 3 found by monitoring.');
     expect(line({ what: 'found', by: 'monitoring', release: 7, changes: 2 })?.text).toBe('Release 7 failed. Incident 3 found by monitoring.');
-    expect(line({ what: 'closed', by: 'hand', minutes: 1500 })?.text).toBe('Incident 3 closed by you after 1,500 min.');
-    expect(line({ what: 'closed', by: 'responder', minutes: 658 })?.text).toBe('Incident 3 closed by responder after 658 min.');
+    expect(line({ what: 'closed', by: 'hand', minutes: 1500 })?.text).toBe('Incident 3 closed by you after 1 d 1 h.');
+    expect(line({ what: 'closed', by: 'responder', minutes: 658 })?.text).toBe('Incident 3 closed by responder after 10 h 58 min.');
+    expect(line({ what: 'closed', by: 'responder', minutes: 40 })?.text).toBe('Incident 3 closed by responder after 40 min.');
     expect(line({ what: 'live', release: 4, changes: 3 })).toBeNull();
     expect(line({ what: 'dropped', part: 5, item: 'change', thing: 12, day: 2, minute: 60 })).toEqual({ when: 'Day 2 01:00', text: 'Change 12 was taken off the board by responder 5.' });
   });
