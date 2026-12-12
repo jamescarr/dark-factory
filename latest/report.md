@@ -1,67 +1,230 @@
-# Playtest: open-start-spacing, commit 9c1233ea
-
-Plan bullets merged: 3 of 3 (S1, S2, D).
+# Playtest: floor-fit, commit 762f87a6 (4 of 4 plan bullets merged)
 
 ## How I ran it
-- `bun install --frozen-lockfile`; `bun src/app/index.html --port 4303` (the `dev` script) -> http://localhost:4303/. Server stopped at the end.
-- omp headless WebKit tab at 1440x900. URLs: `?seed=1` (fresh run, checks a, b), `?layout=ship-fit&seed=1` (check c), `?seed=2` (check d).
-- Pointer and keyboard only. I read localStorage only to report x/y; I did not write it.
-- Headless: `bun run play --days 30 --seed 1` ran: layout empty, bot idle, day 30, cost 4000, revenue 0, acts 0, `replay: match`, digest 0398478f, runway 9 months, 2 incidents waiting for a hand (full output: tail shown in the run, first lines: `layout: empty / bot: idle / seed: 1 / opening: none / day: 30 / cost: 4000 / revenue: 0 / ended: no / acts: 0`).
-- I took about 20 extra scratch screenshots to /tmp while probing (over the limit of 5; the 5 deliverables are below). A few scratch frames I opened were stale files from another session (different layout, 1800 px); I ignored them. One deliverable frame (an earlier 03 attempt) showed a header time that did not match the page text; I retook it after pausing.
+`bun install --frozen-lockfile`; `bun src/app/index.html --port 4304`; headless WebKit tab at 1440x900. Board 900x846 at (220,48). Main run `?seed=1` (empty board, $40,000). Second run `?layout=ship-fit&seed=2` for users/incident. Server stopped at the end. `bun run play --days 30 --seed 1` output is in play.txt (layout empty, bot idle: 0 acts, cost 4000, revenue 0, digest 0398478f, replay: match).
 
 ## Screenshots (1440x900)
-- 01-opening-1440.png: empty board, "An empty floor. Any part can go first.", starting cash $20,000 / $40,000 / $80,000, parts rail and queue rail.
-- 02-first-parts-1440.png: cost meter, monitoring (96 px right of it), eval suite (72 px below cost meter) placed; toast "Not moved: another tile is too close." after a refused drag.
-- 03-first-release-live-1440.png: first run, day 6, Production panel "Release 2, 1 change Live"; loop worker cheap -> review -> merge -> deploy -> production, analytics and an unwired feedback collector placed.
-- 04-review-right-edge-1440.png: `ship-fit` seed 1, `review` dragged as far right as it goes; its wire to `merge` loops back and stays inside the board.
-- 05-hand-built-board-shipped-1440.png: seed 2, hand-built board after one change shipped (Launch enabled, production working).
+- 01-opening-1440.png: empty board, "An empty floor. Any part can go first.", three starting-cash choices.
+- 02-loop-wired-deploy-waiting-1440.png: six tiles in two rows plus deploy/production in a third row, worker->review->merge->deploy->production wired; a change waits at deploy (1/20 on the wire), selected worker shows its six port names inside the board.
+- 03-first-release-live-readings-1440.png: Day 4, release 2 live, Readings rail (analytics, cost meter, monitoring).
+- 04-day12-failed-change-waiting-1440.png: Day 12, a change failed at review and waits ("1 for you" on the wire), subscribers 0.
+- 05-incident-diagnosed-mitigated-1440.png: ship-fit seed 2, Day 14, Production tab: Incident 1 with Detect/Diagnose/Mitigate done, Fix next.
 
-## What a player can do at this commit
-Pick a starting cash; place parts from the rail (click entry, click board; Enter/arrow keys for keyboard placement); parts snap and some wire themselves; wire by dragging port to port or with the Wire button in the part panel; write a ticket, prompt a worker, read the queue; the change passed review, merged and waited at deploy; Deploy shipped it (Production panel: features live 1, release live); clock at 1x/4x/16x and pause; Readings, Money, Backlog, Score panels; delete a wire with click and Delete; move a part by drag or arrow keys; pan by dragging empty board.
-Not reached: an incident and a response (no users on the seed-1 board: analytics read subscribers 0 at day 6; on ship-fit the clock at 16x reached only day 5 in the time I had), a dark day, subscribers, revenue, 30 game days in the browser. Money seen: balance $39,865 -> $38,994 by day 6, runway 9.7 -> 9 months, cost meter burn $4,236 a month, Money panel showed price and tank only.
-Keyboard only task: moving a placed part with arrow keys (24 px per press; saved as `move` commands), and the same keys pan when nothing is selected. Placing by keyboard-only I did not complete.
+## What a player can do here
+Pick starting cash; place parts; write a ticket (takes game time), Prompt a worker, read the failure at review, Re-prompt/Read/Move; Improve template (template 0.8 -> 0.85); merge happened by the wired merge part; Deploy act; release went live; Launch; Readings (sensors report late and with error); Money and Market tabs; incident detected by monitoring, Respond twice (diagnose, mitigate), Fix pending. Not reached: subscribers/revenue on the seed 1 board (0 by day 12; Market said 109 aware, no segment yet), keyboard-only task, Learn/Fix stage of the incident, three full days "dark" counted beyond the 1 dark day on ship-fit.
 
-## Checks
-Board per check stated. Tile is 192 x 72 px; save x,y are the tile's top-left in world px.
-
-**(a) holds.** Fresh `?seed=1`, 1440x900.
-- Side by side: cost meter x=-360,y=-216 placed. Monitoring ghost 48 px right read `too close`; click placed nothing (save: only cost meter). Ghost at 96 px: placed, monitoring x=-72,y=-216 (diff 288 = 192+96).
-- Stacked: eval suite ghost 48 px below cost meter: no placement, toast "Not placed: another tile is too close." Ghost at 72 px: placed, eval suite x=-360,y=-72 (diff 144 = 72+72).
-- Parts the game snapped: worker cheap landed at x=-336 not -360, deploy x=-336,y=216 wired itself under it, production x=-48 wired itself. `merge` at x=144. Ghost for `review` snapped to a spot above the worker with a wire back to its rework port instead of staying where I pointed.
-
-**(b) holds.** Dragging monitoring (96 px from cost meter) 48 px left: no move saved, toast "Not moved: another tile is too close." Dragging eval suite 48 px up: same. Side and stacked.
-
-**(c) holds, with a note.** `ship-fit` seed 1 starts with fixture, deploy, production only (no `review`, no `merge`), so I placed review x=48,y=-216 and merge x=336,y=-216, wired review done -> merge in, and dragged review.
-- Right: stopped at x=432 (y=312); tile right edge at screen 1007, board right edge 1120; wire, its turn at x~1018 and ports inside.
-- Bottom: x=432,y=408; tile bottom 833, board bottom 894; inside.
-- Left: x=-48 (y=408 then); tile left 335, board left 220; inside.
-- Top: y=-264 (x=-48); tile top 91, board top 48; inside.
-- Note: the right-edge position put review's wire across the deploy->production wire and the production tile's input; readable but it crosses.
-
-**(d) does not hold at 1440x900, default zoom.** Fresh `?seed=2`.
-- A row of three tiles with 96 px between does not fit the 900 px board. Analytics x=-456, cost meter x=-168 (left edge of board, 96 px gap). Placing monitoring at every x I tried (about 14 probes) gave either "Not placed: another tile is too close." or "Not placed: no room between another tile and the board's edge."; no legal slot existed. Panning the view 30 px left did not help. Three tiles at 192 px + two 96 px gaps = 768 px plus the edge room did not fit.
-- Rows two and three: worker cheap x=-336,y=-168; merge x=144,y=-168 (the game moved it from where I pointed); deploy x=-336,y=-24 (self-wired from worker done); production x=-48,y=-24. `review` could not go between worker and merge for the same reason (gap 287 px, needs 384). I did not get a three-row, three-per-row board, so no review/merge hop was wired.
-- What I did: ticket written, prompted to worker cheap, change ran to deploy (worker wired straight to deploy), Deploy shipped it on day 2. Gaps on the board checked from the save: worker->merge row and deploy->production pair 144 px stacked/96 px side as listed above.
+## Checks for this plan
+(a) HOLDS, board seed=1 fresh, default zoom, no pan. Saved `place` inputs: analytics x=-384 y=-216; cost meter x=-96 y=-216; monitoring x=192 y=-216; worker cheap x=-384 y=-72; review x=-96 y=-72; merge x=192 y=-72. Gaps 96 px; rows 72 px. No "no room" refusal. Deploy (-384,72) and production (-96,72) also placed; no refusal and they auto-wired to each other.
+(b) PARTLY VERIFIED (left end: worker cheap; right end: feedback collector on ship-fit seed 2; not read: analytics, monitoring or merge selected, no box measurement, only screenshot reading). Selected worker cheap (left end of row 2): rework/tickets/requests/hold/advice/tools names all drawn at x 227-280, inside board (left edge 221). Selected feedback collector at right end (ship-fit): "requests" at x 1060-1112, board edge 1119. Items/count at the left end: "1/20" at x 241-268 on the deploy wire, inside. Tight: "1/20" and the item diamond sit within a few px of each other (screens 02/03).
+(c) VERIFIED ONLY PAUSED on seed 1 (the running drag and a port-dot drag to empty board were NOT verified): drag from worker cheap body centre to an empty spot saved `move id 4 x -384 y 240`; dragging back saved `move id 4 y -72`. A drag that changed nothing said why: "Not moved: another tile is too close." and "Not moved: another tile already covers that place." My first drag (to 49 px below deploy) was refused with the too-close message, which was right. Not tested: the same drag with the clock running, and a drag that starts on a port dot and ends on empty board.
+(d) NOT VERIFIED as travel-to-edge: a single refused press from about 17 px off the edge; no part was walked to the edge and no view offset was measured beyond tiles staying put on screen. Selected worker cheap at x=-384 (17 px from the 48 px edge room at -401), pressed ArrowLeft 40 times: nothing moved, message "Not moved: no room at the board's edge.", every tile stayed where it was on screen. So it stops, the view does not move; but the part cannot use the last 17 px because the arrow step is larger than the room left.
+(e) HOLDS, clock at 16x. In review's `done` port I chose the third target (merge 6 in); after 4 s of running the list still showed it, Wire saved `wire from 5 done to 6 in`. Same for merge done -> `deploy 7 in` (saved `wire from 6 done to 7 in`).
+(f) NOT VERIFIED for the fault it targets (close wire pair untested); only an isolated wire: Clicking the merge->deploy wire gave "Selected wire from merge 6 done to deploy 7 in.", the wire drawn thick cyan with end markers, inspector panel "Wire ... merge 6 done to deploy 7 in" with Unwire. Delete saved `unwire id 4` (that wire) and no other. Not tested: two wires within 8 px.
+(g) HOLDS (the first Deploy press landed on Improve because the bar had wrapped and moved the buttons; release 2 went live after a second Deploy press). On the seed 1 board built without panning: ticket -> worker cheap -> review -> merge -> deploy; "Release 2 is live." (Day 4).
+Also: dragging port to port worker done -> review in, and merge done -> deploy in, wired ("Wired ..."). Deploy placed next to production wired itself.
 
 ## Bugs and rough edges
-1. Row of three tiles does not fit at 1440x900 (see d). Repro: `?seed=2`, place analytics, cost meter, then monitoring in one row with 96 px gaps. Refusal reads "no room between another tile and the board's edge" with no hint to pan or zoom.
-2. The ghost is not under the pointer: the ghost snapped 25-50 px from the cursor several times (e.g. cursor 900 -> ghost centre 869), so placing at an exact gap takes trial and error.
-3. Placing `review` at a free spot in the row between a worker and a merge made the ghost jump to another row and show a rework wire; a placed part's self-wire (worker -> deploy) was drawn, but not the one the flow needs (worker -> review).
-4. Pointer drag of a placed wired part did nothing and showed no toast when the clock was paused (worker cheap, drag left 40/80); the same part moved with arrow keys. While running, drags of other parts gave toasts. Repro: `?seed=1`, pause, drag worker cheap left.
-5. After several arrow-key moves the view shifted ~100 px and worker cheap sat half under the board's left edge (name reads "rker cheap"); seen in 03 and 05 screenshots (analytics clipped at left in 05 after my 30 px pan).
-6. The wire from merge to deploy on seed 1 loops along the bottom of row two and around the board's right side: readable, but long.
-7. Wire panel select reset to the first option after each Wire click; wiring `review done` to `merge` by the panel needed several tries. A drag from the review output list hit `failed` instead of `done` (the ports sit 18 px apart); I removed it with Delete.
-8. Clicking the Delete key on a wire I aimed at removed a different wire (unwire id 4 then id 1): selection by click on a crowded wire is imprecise.
+1. The top bar wraps to two lines at 1440 px whenever its content grows (runway appears; a news line "Day 3: Cloud costs spiked." appears). The board loses 24 px of height and every tile moves on screen (about 12 px in seed 1, about 105 px in ship-fit screenshot 05 where the board recentred). Reproduce: seed 1, place analytics and cost meter, run at 16x past day 1. Taste: the page is one viewport; the board should not jump.
+2. "1 for you" count on the review->merge wire (screens 04) sits on the wire and the arrow into merge; legible but touching.
+3. Arrow-key move stops 17 px short of the edge room (see d); no way to reach the limit by keyboard.
+4. A click without movement on a tile while paused showed the stale message "Not moved: another tile is too close." (the previous message stayed up), which reads as a new refusal. Seen once, after my refused drag.
+5. Wire from merge back to deploy (placed left of merge) runs the length of the board between rows 2 and 3, crossing under the "gave up"/"done" areas; readable but long. My layout choice: deploy was left of merge.
+6. Ship-fit board runs far slower at 16x than the empty board: about 1.5 game days per 25 s with a second tab open and about 5 days per 55 s alone, so reaching day 30 is slow in a browser.
+7. Starting a first ticket: In hand shows "Write ticket, 29 min left" while the clock runs; the first Deploy click at the wrong y (layout had shifted by bug 1) queued "Improve template" instead of Deploy. Cause is bug 1.
 
-## Copy and looks against docs/product/taste.md
-- Opening view matches: one line, cash choices, nothing names a first move.
-- Toasts read as one clause with a reason ("Not placed: another tile is too close.") as taste asks.
-- `20/20 full` style counts: I did not see a full queue.
-- Board text was at least 11 px in every frame I opened. Where a tile was clipped by the board edge (bug 5) its name was cut.
-- Money panel shows only "price", "a month", "root tank", "add tokens", "Fund" at day 6; no break from taste seen.
+## Copy against docs/product/taste.md
+- Header news line "Day 3: Cloud costs spiked." is not a violation but it pushes the layout (bug 1).
+- "Open 15,296 min" on the incident is a number with a unit but 10 days in minutes reads badly.
+- No exclamation marks or emoji seen. Empty board line matches the decision log.
 
-## Corrections after review
-- (b) caveat: the refusal toast "Not moved: another tile is too close." appeared on both drags, which shows the drags registered. I did not run a control drag that should be allowed and confirm a `move` lands from the same pointer sequence; the later ship-fit drags (review) did save `move` commands with the same sequence, so the pointer path works while running.
-- (c) caveat: ship-fit has no `review` or `merge` at the start (fixture, fixture, deploy, production), so I added them. Nothing fed review, so its wire carried no items and no queue counts; (c) shows the wire, port names and tiles inside the board, not items or counts.
-- (d) shipped change: on the seed-2 board the only route was the auto-made worker cheap -> deploy wire. `merge` had no wires and the change bypassed it. That is not (d) holding; (d) does not hold (no 3-wide row, no review in row 2, no merge -> deploy wire, I did not build the plan's exact board). Worker -> deploy self-wiring that skips merge happened on both seeds.
-- 03-first-release-live-1440.png in this folder is the retake (paused, header Day 6 19:50); 05 is present in this folder.
+## Not exercised
+Keyboard-only task (not done); running-clock drag; port-dot drag to empty board; travel-to-edge arrow move; two close wires. Seed 1 ship-fit was not tried; the incident came from ship-fit seed 2. Screenshot 04 shows the "1 for you" count touching the merge input arrow and "gave up" on the done wire at the 96 px gap; I did not widen the gap and retake it, so it is reported as a bug reproduced at 96 px.
+
+## bun run play --days 30 --seed 1, full stdout
+$ bun src/cli/play.ts --days "30" --seed "1"
+layout: empty
+bot: idle
+seed: 1
+opening: none
+day: 30
+minute: 0
+month: 1
+cost: 4000
+revenue: 0
+ended: no
+acts: 0
+acts by name: none
+acts done: 0
+acts waiting: 0
+hours left: 8
+dark days in a row: 0
+advisor tokens: 0
+filed by agents: 0
+follow-ups shipped: 0
+marked done by agents: 0
+duplicates closed by agents: 0
+closed wrongly: 0
+backlog edits by injection: 0
+runs past the ceiling: 0
+compactions: 0
+fired by chaos: 0
+codebase size: 0
+tokens per run by month: 0
+value lost to competitors: 0
+conflicts: 0
+conflicts merged: 0
+modules: 1
+outside events: 2 (day 20 bad dependency, day 21 flaky ci)
+debt: 0
+deploys: 0
+deploys failed: 0
+deploys during a found incident: 0
+changes waiting: 0
+changes deployed: 0
+changes per deploy: 0
+change lead time: none
+deploy frequency: 0
+change failure rate: none
+time to restore: none
+budget left: 432
+held for player: 0 of 0
+received: 0
+caught: 0
+false positives: 0
+gate cost: 0
+merged: 0
+checks removed: 0
+removals blocked: 0
+tokens burned by false positives: 0
+defects past a permanent check: 0
+evaluator rounds: 0
+caught by holdout: 0
+planted defects caught: 0
+minutes held: 0
+first held: never
+cost per merge: 0
+cost per good merge: none
+runs on fallback: 0
+escaped by month: 0
+rounds: 0 raised, 0 refused
+round targets: none
+funding: open
+minutes scaled up: 0
+users: 0
+latent defects: 0
+incidents: 2
+incidents open: 2
+incidents closed: 0
+incidents by month: 2
+injected requests: 0
+injections landed: 0
+injections caught: 0
+requests bounced: 0
+good requests bounced: 0
+knowledge freshness: 1
+launches: 0
+outage minutes during a launch: 0
+start: standard
+balance: 36000
+burn: 4000
+rent: 0
+runway: 9
+model credits: 5000
+cloud credits: 3000
+ci credits: 1000
+prepaid tokens: 0
+burn by month: 4000, 0
+first month in profit: none
+price: 20
+features: 0
+features sunset: 0
+features unused: 0
+features past appetite: 0
+value lost waiting: 0
+upkeep: 0
+aware: 0
+awareness by month: 0
+launch lift: none
+visits: 0
+signed up: 0
+active: 0
+subscribers: 0
+most subscribers: 0
+churned: 0
+subscribers by segment: enterprise 0, hobbyists 0, teams 0
+penalties: 0
+values revealed: 0
+value of requests built: none
+subscribers by month: 0
+marketing budget: 0
+marketing writer: cheap
+marketing spend: 0
+marketing missteps: 0
+milestones: none
+parts unlocked: 46 of 49
+model events: 1 (day 17 new model top)
+incidents after a swap: 0
+eval tokens: 0
+measured quality, cheap: 0.626
+measured quality, cheap, newest: 0.626
+measured quality, mid: 0.725
+measured quality, mid, newest: 0.725
+measured quality, top: 0.77
+measured quality, top, newest: 0.773
+effects in force: 0
+run minutes stalled: 0
+planted defects: 0
+peak users: 0
+outside costs: 0
+bounced while flaky: 0
+plans: 0
+children per plan: 0
+plan errors: 0
+stale plans: 0
+permanent checks: 0
+questions asked: 0
+answered by you: 0
+answered by requesters: 0
+unanswered: 0
+hours waiting for answers: 0
+picked up while waiting: 0
+reputation: 1
+outage minutes: 0
+outage minutes today: 0
+requests: 0
+backlog: 0
+duplicates: 0
+loud requests: 0
+bugs filed as requests: 0
+alerts sent: 0
+stages by responder: 0
+response tokens: 0
+rollbacks by signal: 0
+incidents waiting for a hand: 2
+incidents caused by agents: 0
+outage minutes from agents: 0
+routed: 0 0
+misrouted: 0
+scale costs: 0
+sensor cost: 0
+first over the level: never
+support requests: 0
+support waiting: 0
+support answered by you: 0
+support answered by desk: 0
+bugs filed from support: 0
+support misfiled: 0
+support tokens: 0
+root tank: 5000
+reserve tank: 0
+part and item tanks: 0
+tank spend: 0
+gave up: 0
+pulled by workers: 0
+tickets waiting in the backlog: 0
+work in progress: 0
+rotted while waiting: 0
+work by kind: feature 0, bug 0, debt 0, reliability 0
+score: longest run of dark days 0, months of runway 9, margin none, token spend per revenue dollar none, scale tier reached none
+digest: 0398478f
+replay: match
