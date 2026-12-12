@@ -1,6 +1,6 @@
 # Latest playtest
 
-Recorded 2026-12-12 after 4 of 4 plan bullets merged, at commit `762f87a6` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
+Recorded 2026-12-12 after 3 of 3 plan bullets merged, at commit `18deb911` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
 
 ## 1440 px wide
 
@@ -8,18 +8,14 @@ Recorded 2026-12-12 after 4 of 4 plan bullets merged, at commit `762f87a6` of ma
 
 ![opening](all/01-opening-1440.png)
 
-### loop wired deploy waiting
+### first release
 
-![loop wired deploy waiting](all/02-loop-wired-deploy-waiting-1440.png)
+![first release](all/02-first-release-1440.png)
 
-### first release live readings
+### failed change waiting
 
-![first release live readings](all/03-first-release-live-readings-1440.png)
+![failed change waiting](all/03-failed-change-waiting-1440.png)
 
-### day12 failed change waiting
+### incident open days hours
 
-![day12 failed change waiting](all/04-day12-failed-change-waiting-1440.png)
-
-### incident diagnosed mitigated
-
-![incident diagnosed mitigated](all/05-incident-diagnosed-mitigated-1440.png)
+![incident open days hours](all/04-incident-open-days-hours-1440.png)
