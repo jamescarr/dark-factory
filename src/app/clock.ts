@@ -3,7 +3,7 @@
  * clock's state and speed in, words out. A new run waits for its first move; after that the clock
  * runs at its speed or is paused, and the line says which.
  */
-import type { Speed } from './ticker';
+import { SPEEDS, type Speed } from './ticker';
 
 export type ClockState = 'waiting' | 'running' | 'paused';
 
@@ -26,3 +26,21 @@ export function describeClock(state: ClockState, speed: Speed): ClockNote {
       return { state: 'Paused', tone: 'waiting', verb: 'Resume' };
   }
 }
+
+const STATES: readonly ClockState[] = ['waiting', 'running', 'paused'];
+
+/** How many characters the longest of the clock's words takes, over every state at every speed. */
+function widest(pick: (note: ClockNote) => string): number {
+  return Math.max(...STATES.flatMap(state => SPEEDS.map(speed => pick(describeClock(state, speed)).length)));
+}
+
+/**
+ * How many characters wide the page keeps the day, the state word and the verb on the clock button,
+ * so a change of state never moves the button or the speed buttons beside it. The day keeps room to
+ * `Day 999`.
+ */
+export const CLOCK_SLOTS = {
+  day: 'Day 999'.length,
+  state: widest(note => note.state),
+  verb: widest(note => note.verb),
+} as const;

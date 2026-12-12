@@ -3,7 +3,7 @@ import { RULES } from '../../src/engine/catalog';
 import { readings, seenReadings } from '../../src/engine/readings';
 import { parseSave, restore, Run } from '../../src/engine/run';
 import { sightOf } from '../../src/engine/sight';
-import { bankReadings, barReadings, ending, priceOf, stripReadings, written } from '../../src/app/money';
+import { BAR_WIDEST, bankReadings, barSlots, ending, priceOf, stripReadings, written } from '../../src/app/money';
 
 const keys = (list: readonly { key: string }[]) => list.map(r => r.key);
 
@@ -35,12 +35,22 @@ describe('the money on screen', () => {
     expect(priceOf(seen)).toBe(20);
   });
 
-  test('the top bar holds the bank line, the hand and what waits, each with its unit', () => {
+  test('the top bar keeps a slot for the bank line, the hand and what waits, each with its unit, and runway stays empty with no sensor', () => {
     const seen = seenReadings(new Run(RULES, 1).world);
-    const bar = barReadings(seen, 3);
-    expect(keys(bar)).toEqual(['balance', 'hours left', 'dark days in a row', 'waiting for you']);
-    expect(bar.map(written).slice(1)).toEqual(['8 h', '0 days', '3']);
+    const bar = barSlots(seen, 3);
+    expect(keys(bar)).toEqual(['balance', 'runway', 'hours left', 'dark days in a row', 'waiting for you']);
+    expect(bar.map(slot => slot.shown).slice(1)).toEqual(['', '8 h', '0 days', '3']);
     expect(written({ key: 'dark days in a row', value: 1 })).toBe('1 day');
+  });
+
+  test('each slot of the top bar is as wide as its widest value, and runway fills its own slot when it is seen', () => {
+    expect(BAR_WIDEST.map(written)).toEqual(['$9,999,999', '99.99 months', '8 h', '999 days', '99']);
+    const all = readings(new Run(RULES, 1).world);
+    const bar = barSlots(all, 99);
+    expect(bar.map(slot => slot.width)).toEqual([10, 12, 3, 8, 2]);
+    expect(keys(bar)).toEqual(keys(BAR_WIDEST));
+    expect(bar[1]!.shown).toBe(written(all.find(r => r.key === 'runway')!));
+    for (const slot of bar) expect([slot.key, slot.shown.length <= slot.width]).toEqual([slot.key, true]);
   });
 
   test('each money reading is written with its unit, below zero too', () => {

@@ -8,7 +8,7 @@ import type { LineReading } from '../../src/engine/readings';
 const NO_COVER: Inset = { left: 0, top: 0, right: 0, bottom: 0 };
 /** The board at 1440 by 900: the canvas between the two rails and under the top bar. */
 const WIDTH = 898;
-const HEIGHT = 844;
+const HEIGHT = 821;
 const view = homeView(WIDTH, HEIGHT);
 const shown = shownSpan(view, WIDTH, NO_COVER);
 const rowOf = (kind: string): PartRow => [...RULES.parts.values()].find(row => row.kind === kind)!;
@@ -93,9 +93,9 @@ describe('a move does what it says', () => {
 
   test('the right, top and bottom edges stop a tile as the left one does', () => {
     expect(end('merge', { x: 192, y: 0 }, { x: 192 + CELL, y: 0 })).toBe('edge');
-    expect(end('review', { x: -96, y: -384 }, { x: -96, y: -384 - CELL })).toBe('edge');
-    expect(end('review', { x: -96, y: 312 }, { x: -96, y: 312 + CELL })).toBe('edge');
-    expect(end('review', { x: -96, y: 288 }, { x: -96, y: 288 + CELL })).toEqual({ x: -96, y: 312 });
+    expect(end('review', { x: -96, y: -360 }, { x: -96, y: -360 - CELL })).toBe('edge');
+    expect(end('review', { x: -96, y: 288 }, { x: -96, y: 288 + CELL })).toBe('edge');
+    expect(end('review', { x: -96, y: 264 }, { x: -96, y: 264 + CELL })).toEqual({ x: -96, y: 288 });
   });
 
   test('a tile a layout started past the edge moves only back toward the middle', () => {
