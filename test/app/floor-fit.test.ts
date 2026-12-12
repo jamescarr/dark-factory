@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { PART, crowding, homeView, inward, nameSpots, partRoom, plateSpan, portPoints, shownSpan, type Inset, type Point, type Rect } from '../../src/app/geometry';
+import { CELL, PART, crowding, homeView, inward, moveEnd, nameSpots, partRoom, plateSpan, portPoints, shownSpan, type Inset, type Point, type Rect } from '../../src/app/geometry';
 import { ITEM, layItems, type PlacedPort } from '../../src/app/items';
 import { RULES } from '../../src/engine/catalog';
 import type { PartRow } from '../../src/engine/part';
@@ -64,5 +64,43 @@ describe('three tiles to a row on the opening view', () => {
         if (l.bar) expect([l.text, l.bar.x - 1 >= shown.left]).toEqual([l.text, true]);
       }
     }
+  });
+});
+
+describe('a move does what it says', () => {
+  /** How a move of `kind` from `from` toward `want` ends on the opening view, as a drag let go or an arrow key ends it. */
+  const end = (kind: string, from: Point, want: Point) => moveEnd(from, want, partRoom(rowOf(kind).ports), view, WIDTH, HEIGHT, NO_COVER);
+
+  test('a tile on the last cell whose room shows is kept there by the edge, and still moves along it', () => {
+    const at = { x: -384, y: 0 };
+    expect(end('worker cheap', at, { x: -408, y: 0 })).toBe('edge');
+    expect(end('worker cheap', at, { x: -432, y: 0 })).toBe('edge');
+    expect(end('worker cheap', at, at)).toBe('same');
+    expect(end('worker cheap', at, { x: -384, y: 48 })).toEqual({ x: -384, y: 48 });
+    expect(end('worker cheap', at, { x: -432, y: 48 })).toEqual({ x: -384, y: 48 });
+  });
+
+  test('arrowing a tile left walks it a cell at a time to the last cell whose room shows, and no further', () => {
+    let at: Point = { x: -336, y: 144 };
+    const walked: (number | string)[] = [];
+    for (let n = 0; n < 3; n++) {
+      const to = end('worker cheap', at, { x: at.x - CELL, y: at.y });
+      walked.push(typeof to === 'string' ? to : to.x);
+      if (typeof to !== 'string') at = to;
+    }
+    expect(walked).toEqual([-360, -384, 'edge']);
+  });
+
+  test('the right, top and bottom edges stop a tile as the left one does', () => {
+    expect(end('merge', { x: 192, y: 0 }, { x: 192 + CELL, y: 0 })).toBe('edge');
+    expect(end('review', { x: -96, y: -384 }, { x: -96, y: -384 - CELL })).toBe('edge');
+    expect(end('review', { x: -96, y: 312 }, { x: -96, y: 312 + CELL })).toBe('edge');
+    expect(end('review', { x: -96, y: 288 }, { x: -96, y: 288 + CELL })).toEqual({ x: -96, y: 312 });
+  });
+
+  test('a tile a layout started past the edge moves only back toward the middle', () => {
+    const at = { x: -480, y: 0 };
+    expect(end('worker cheap', at, { x: -480 - CELL, y: 0 })).toBe('edge');
+    expect(end('worker cheap', at, { x: -480 + CELL, y: 0 })).toEqual({ x: -456, y: 0 });
   });
 });

@@ -8,7 +8,8 @@
  * no room where the edge of what the canvas shows pulls it in from a spot with room to one without. A
  * part that wires itself settles with room from the part it wires to, on a spot that keeps its room from every tile,
  * and one placed at the edge of what the canvas shows lands far enough in that the stubs of its wires and the wires round it
- * show (`partRoom`); one dragged toward that edge stops where they still show. At that edge a port's name is written over
+ * show (`partRoom`); one dragged toward that edge stops where they still show, and an arrow key moves the selected part a
+ * cell by the same rule and never moves the view. A drag, an arrow key or a pulled wire that changes nothing says why. At that edge a port's name is written over
  * its body, and a line of items draws only what fits inside, its count with it. One picked up with the keyboard
  * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
  * the part; with Shift held it stays in hand for another. While a part is held a second finger makes the press a pinch, which pans
@@ -33,6 +34,7 @@ import {
   fitView,
   homeView,
   inward,
+  moveEnd,
   nearestPort,
   panBy,
   partAt,
@@ -59,7 +61,7 @@ import { drawItemGauge, drawStrike } from './gauge';
 import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Label, type Spot } from './items';
 import { piecesOf, planBars, planOf } from './plans';
-import { CLOSE, EDGE, SAME_WAY, TAKEN, ZOOM } from './refusal';
+import { CLOSE, EDGE, NO_PORT, SAME_WAY, STAYED, TAKEN, ZOOM } from './refusal';
 import { drawSignalValue, drawWire } from './wire';
 import { fullWires, hookup, reachable, settle, startSpot, type Hookup, type PortRef, type WireInfo } from './wiring';
 
@@ -116,7 +118,7 @@ export interface BoardHost {
    * lets go of it.
    */
   place(kind: string, x: number, y: number, link: Hookup | null, held: boolean): boolean;
-  /** The board turned a placement, a move, a zoom or a wire down for a reason of its own: a place another tile covers, a zoom at its limit, two ports that face the same way. */
+  /** The board turned a placement, a move, a zoom or a wire down for a reason of its own: a place another tile covers, a move the edge stops, a zoom at its limit, two ports that face the same way, a wire let go on no port. */
   refuse(action: 'place' | 'move' | 'zoom' | 'wire', reason: string): void;
   /** The ghost was let go without placing it. */
   putBack(kind: string): void;
@@ -182,6 +184,8 @@ interface Drag {
   readonly began: Point;
   /** The pointer has gone far enough to mean a move, not a click on the tile. */
   moved: boolean;
+  /** Where the pointer asks the part to go, on the grid; `x` and `y` are where it is drawn, stopped at the edge. */
+  want: Point;
   x: number;
   y: number;
 }
@@ -532,6 +536,22 @@ export class Board {
     return dragStop(part, to, row ? partRoom(row.ports) : NO_ROOM, this.view, this.width, this.height, this.host.cover());
   }
 
+  /**
+   * A drag let go or an arrow key moves a placed part toward `want`: it stops where its room still shows (see `moveEnd`), the
+   * view never moves, and a move that changes nothing says why.
+   */
+  private moveTo(part: BoardPart, want: Point): void {
+    const row = this.host.row(part.kind);
+    const end = moveEnd(part, want, row ? partRoom(row.ports) : NO_ROOM, this.view, this.width, this.height, this.host.cover());
+    if (typeof end === 'string') {
+      this.host.refuse('move', STAYED[end]);
+      return;
+    }
+    const why = this.moveBlocked(part.id, part, end);
+    if (why !== null) this.host.refuse('move', why);
+    else this.host.move(part.id, end.x, end.y);
+  }
+
   /** True when a body at `spot`, with `room` round it, lies inside what the canvas shows, clear of `cover`. */
   private shows(spot: Point, room: Room, cover: Inset): boolean {
     const kept = inward(spot, room, this.view, this.width, this.height, cover);
@@ -847,7 +867,7 @@ export class Board {
     const part = hit === null ? undefined : this.host.part(hit);
     if (part) {
       // A press on a tile selects it once it lifts without moving; a drag moves it and selects nothing.
-      this.drag = { id: part.id, pointer: e.pointerId, dx: world.x - part.x, dy: world.y - part.y, began: at, moved: false, x: part.x, y: part.y };
+      this.drag = { id: part.id, pointer: e.pointerId, dx: world.x - part.x, dy: world.y - part.y, began: at, moved: false, want: { x: part.x, y: part.y }, x: part.x, y: part.y };
     } else {
       this.tap = { pointer: e.pointerId, at, wire: this.wireAt(world, bodies, ports) };
     }
@@ -904,6 +924,7 @@ export class Board {
       drag.moved = true;
       const world = toWorld(this.view, now);
       const to = { x: snap(world.x - drag.dx), y: snap(world.y - drag.dy) };
+      drag.want = to;
       const part = this.host.part(drag.id);
       const at = part ? this.dragTo(part, to) : to;
       drag.x = at.x;
@@ -967,11 +988,14 @@ export class Board {
         else this.host.join(other, origin);
         return;
       }
-      // Let go on a port or a part it cannot join: nothing is drawn, and the player is told why.
+      // Let go on a port or a part it cannot join, or on empty board: nothing is drawn, and the player is told why.
       const hit = partAt([...bodies].map(([id, body]) => ({ id, x: body.x, y: body.y })), pull.at);
       const others = ports.filter(p => p.part !== pull.origin.part || p.name !== pull.origin.name || p.dir !== pull.origin.dir);
       const near = nearestPort(others, pull.at, this.reach()) ?? others.find(p => p.part === hit && p.dir !== pull.origin.dir) ?? others.find(p => p.part === hit);
-      if (!near) return;
+      if (!near) {
+        this.host.refuse('wire', NO_PORT);
+        return;
+      }
       if (near.dir === pull.origin.dir) this.host.refuse('wire', SAME_WAY[near.dir]);
       else if (pull.origin.dir === 'out') this.host.join(origin, { part: near.part, port: near.name });
       else this.host.join({ part: near.part, port: near.name }, origin);
@@ -983,15 +1007,8 @@ export class Board {
       const part = this.host.part(drag.id);
       // A press that did not move is a click, which selects the tile; a drag moves it and opens no panel.
       if (!drag.moved) this.select(drag.id);
-      else if (part) {
-        // The view may have moved since the pointer last did: the part stops where its room shows now.
-        const to = this.dragTo(part, drag);
-        if (part.x !== to.x || part.y !== to.y) {
-          const why = this.moveBlocked(part.id, part, to);
-          if (why !== null) this.host.refuse('move', why);
-          else this.host.move(drag.id, to.x, to.y);
-        }
-      }
+      // The view may have moved since the pointer last did: the part stops where its room shows now.
+      else if (part) this.moveTo(part, drag.want);
       this.schedule();
     }
     if (this.tap && this.tap.pointer === e.pointerId) {
@@ -1028,13 +1045,8 @@ export class Board {
     const selectedPart = this.selectedPart;
     const part = selectedPart === null ? undefined : this.host.part(selectedPart);
     if (arrow && part && !e.shiftKey) {
-      const to = { x: part.x + arrow[0] * CELL, y: part.y + arrow[1] * CELL };
-      const why = this.moveBlocked(part.id, part, to);
-      if (why !== null) this.host.refuse('move', why);
-      else {
-        this.host.move(part.id, to.x, to.y);
-        this.bring(part.id);
-      }
+      // A placed part stops at the edge as a drag does, and the view stays where it is.
+      this.moveTo(part, { x: part.x + arrow[0] * CELL, y: part.y + arrow[1] * CELL });
       this.schedule();
     } else if (arrow) this.setView(panBy(this.view, -arrow[0] * KEY_PAN, -arrow[1] * KEY_PAN));
     else if (e.key === 'n' || e.key === 'N') {
