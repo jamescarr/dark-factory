@@ -2,7 +2,9 @@
  * Draws a wire along the corners `route` gives, with square bends and an arrowhead where it enters its
  * input. A work wire is one thin line in the muted text color, and amber while the queue it feeds is full;
  * items ride it as their own marks. A signal wire is one thinner dashed line that carries its number on a
- * plate at its midpoint (`drawSignalValue`), so the two kinds differ without color.
+ * plate at its midpoint (`drawSignalValue`), so the two kinds differ without color. The selected wire is drawn over the rest,
+ * wider and in the focus color, with a square ring round each of its ends (`drawWireEnds`), so the player sees which wire
+ * Delete takes away.
  */
 import type { Carries } from '../engine/item';
 import type { Theme } from './body';
@@ -12,7 +14,9 @@ const SIGNAL_DASH = [6, 4];
 const SIGNAL_WIDTH = 1;
 const WORK_WIDTH = 1.5;
 /** A selected wire is drawn this much wider, in screen pixels. */
-const SELECTED_WIDER = 1;
+const SELECTED_WIDER = 2;
+/** The ring round each end of the selected wire: how far across, in world pixels, and how wide its line, in screen pixels. */
+const END_MARK = { size: 12, width: 1.5 } as const;
 const SIGNAL_ALPHA = 0.6;
 /** The arrowhead at an input: how far back it reaches, and how far it spreads either side. */
 const HEAD = { len: 8, half: 4 } as const;
@@ -24,7 +28,7 @@ function clean(path: readonly Point[]): Point[] {
 
 /**
  * Draws one wire; `k` is the view's scale, so its width stays in screen pixels. A selected wire is cyan and
- * wider. `full` says the queue a work wire feeds holds all it can, which turns it amber.
+ * wider; the board draws it last, so it lies over the rest. `full` says the queue a work wire feeds holds all it can, which turns it amber.
  */
 export function drawWire(ctx: CanvasRenderingContext2D, path: readonly Point[], carries: Carries, selected: boolean, full: boolean, theme: Theme, k: number): void {
   const points = clean(path);
@@ -57,6 +61,17 @@ export function drawWire(ctx: CanvasRenderingContext2D, path: readonly Point[], 
   ctx.closePath();
   ctx.fill();
   ctx.globalAlpha = 1;
+}
+
+/** The mark of the selected wire: a square ring in the focus color round its output and its input, drawn over the ports there. */
+export function drawWireEnds(ctx: CanvasRenderingContext2D, path: readonly Point[], theme: Theme, k: number): void {
+  const first = path[0];
+  const last = path.at(-1);
+  if (!first || !last) return;
+  ctx.strokeStyle = theme.focus;
+  ctx.lineWidth = END_MARK.width / k;
+  const half = END_MARK.size / 2;
+  for (const end of [first, last]) ctx.strokeRect(end.x - half, end.y - half, END_MARK.size, END_MARK.size);
 }
 
 /** The number a signal wire carries, on a small plate at `at` (its midpoint), so it reads over the dashes. */

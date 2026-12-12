@@ -14,7 +14,9 @@
  * starts beside the last part placed, or near the middle of the view, on a spot that keeps that room from every tile. Placing lets go of
  * the part; with Shift held it stays in hand for another. While a part is held a second finger makes the press a pinch, which pans
  * and zooms the board and places nothing. A click on a tile selects it; a drag moves it and
- * selects nothing. Selecting never moves the view. Wires never cross a tile, and port names and counts are written
+ * selects nothing. A click on a wire selects the wire whose path is nearest the pointer, of equals the one drawn on top, and
+ * the selected wire is drawn over the rest, marked at both ends, so Delete takes away the wire the player sees.
+ * Selecting never moves the view. Wires never cross a tile, and port names and counts are written
  * last, on plates, so no wire or item covers one. Bodies come from one routine and know no part's
  * kind. It redraws only when something it shows changes.
  */
@@ -29,12 +31,12 @@ import {
   PART,
   covering,
   crowding,
-  distanceToPath,
   dragStop,
   fitView,
   homeView,
   inward,
   moveEnd,
+  nearestPath,
   nearestPort,
   panBy,
   partAt,
@@ -62,8 +64,8 @@ import { drawItem, drawLabel, drawPlanBar, type Ring } from './glyph';
 import { ITEM, gaugeOf, gaveUp, itemAt, layItems, type Label, type Spot } from './items';
 import { piecesOf, planBars, planOf } from './plans';
 import { CLOSE, EDGE, NO_PORT, SAME_WAY, STAYED, TAKEN, ZOOM } from './refusal';
-import { drawSignalValue, drawWire } from './wire';
-import { fullWires, hookup, reachable, settle, startSpot, type Hookup, type PortRef, type WireInfo } from './wiring';
+import { drawSignalValue, drawWire, drawWireEnds } from './wire';
+import { drawOrder, fullWires, hookup, reachable, settle, startSpot, type Hookup, type PortRef, type WireInfo } from './wiring';
 
 export interface BoardPart {
   readonly id: number;
@@ -737,6 +739,10 @@ export class Board {
     return this.selection && 'part' in this.selection ? this.selection.part : null;
   }
 
+  private get selectedWire(): number | null {
+    return this.selection && 'wire' in this.selection ? this.selection.wire : null;
+  }
+
   /** Every part's body where it is drawn now: a dragged part is where the pointer has it. */
   private bodies(): Map<number, Rect> {
     const out = new Map<number, Rect>();
@@ -784,20 +790,9 @@ export class Board {
     return Math.max(PORT_REACH.world, PORT_REACH.screen / this.view.k);
   }
 
-  /** The wire nearest a world point within reach, or null. */
+  /** The wire whose path is nearest a world point within reach, of equals the one drawn on top (the selected wire, else the last drawn), or null. */
   private wireAt(world: Point, bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[]): number | null {
-    let best: number | null = null;
-    let far = Infinity;
-    for (const wire of this.host.wires()) {
-      const path = this.path(wire, bodies, ports);
-      const d = path ? distanceToPath(path, world) : Infinity;
-      const reach = WIRE_REACH / this.view.k;
-      if (d <= reach && d <= far) {
-        best = wire.id;
-        far = d;
-      }
-    }
-    return best;
+    return nearestPath(drawOrder(this.host.wires(), this.selectedWire), wire => this.path(wire, bodies, ports), world, WIRE_REACH / this.view.k)?.id ?? null;
   }
 
   /** What a pulled wire would join if let go now: the nearest open port, else the first open port of the part under the pointer. */
@@ -1100,8 +1095,10 @@ export class Board {
     // Names and lines of items at the edge of what the canvas shows are fitted inside it.
     const shown = shownSpan(this.view, this.width, this.host.cover());
     this.plates = [];
-    this.drawWires(bodies, ports, lines);
+    const marked = this.drawWires(bodies, ports, lines);
     const names = this.drawParts(far, this.portStates(bodies, ports, land?.link ?? null));
+    // The selected wire's ends are marked over the tiles' port dots, so both ends show.
+    if (marked) drawWireEnds(this.ctx, marked, this.theme, this.view.k);
     // A signal wire's number is drawn over the tiles, so a short wire still shows it.
     for (const plate of this.plates) drawSignalValue(this.ctx, plate.at, plate.shown, this.theme, this.view.k);
     // A count beside a line moves past its port's name while the name is written there.
@@ -1164,18 +1161,24 @@ export class Board {
     return states;
   }
 
-  /** Draws every wire, amber where its queue is full, and keeps the numbers signal wires carry to write over the tiles. */
-  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): void {
-    const chosen = this.selection && 'wire' in this.selection ? this.selection.wire : null;
+  /**
+   * Draws every wire, amber where its queue is full, the selected one last so it lies over the rest, and keeps the numbers
+   * signal wires carry to write over the tiles. Returns the selected wire's path, or null when no wire is selected or drawn.
+   */
+  private drawWires(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], lines: readonly LineReading[]): Point[] | null {
+    const chosen = this.selectedWire;
     const wires = [...this.host.wires()];
     const full = fullWires(lines, wires);
-    for (const wire of wires) {
+    let marked: Point[] | null = null;
+    for (const wire of drawOrder(wires, chosen)) {
       const path = this.path(wire, bodies, ports);
       if (!path) continue;
       drawWire(this.ctx, path, wire.carries, wire.id === chosen, full.has(wire.id), this.theme, this.view.k);
+      if (wire.id === chosen) marked = path;
       const said = wire.carries === 'signal' ? this.host.signal(wire.id) : null;
       if (said !== null) this.plates.push({ at: pointAlong(path, 0.5), shown: said });
     }
+    return marked;
   }
 
   /** Every item where it is, and the items still travelling down their wires: whether some are still travelling, and the counts to write beside the lines. */
