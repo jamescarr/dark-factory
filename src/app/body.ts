@@ -5,7 +5,7 @@
 import type { PartRow } from '../engine/part';
 import type { ContextReading, StateReading, TankReading } from '../engine/readings';
 import { GAUGE, drawContextGauge, drawGauge } from './gauge';
-import { KIND, PART, PORT_NAME, TEXT, kindSize, nameSpots, portPoints, type Point } from './geometry';
+import { KIND, PART, PORT_NAME, TEXT, kindSize, nameSpots, portPoints, type Point, type Span } from './geometry';
 import { drawIcon } from './icon-draw';
 import { iconFor } from './icons';
 import { LIGHT, drawLight, stateColor } from './light';
@@ -202,14 +202,15 @@ export function drawPorts(ctx: CanvasRenderingContext2D, at: Point, row: PartRow
 /**
  * Writes a part's port names where `nameSpots` puts them: every one while `named` (the pointer is over the part, or it
  * is selected), and else only on the ports a wire being drawn could join. The board writes them after its wires and
- * items, each on a plate of the board's own color, so no wire or item is ever drawn over one.
+ * items, each on a plate of the board's own color, so no wire or item is ever drawn over one. A name that would cross
+ * the edge of `shown`, what the canvas shows, is written over the body on the board's side of its port.
  */
-export function drawPortNames(ctx: CanvasRenderingContext2D, at: Point, row: PartRow, state: ReadonlyMap<string, PortState>, named: boolean, theme: Theme): void {
+export function drawPortNames(ctx: CanvasRenderingContext2D, at: Point, row: PartRow, state: ReadonlyMap<string, PortState>, named: boolean, shown: Span, theme: Theme): void {
   ctx.font = `${TEXT.world}px ${theme.mono}`;
-  for (const spot of nameSpots(at, row.ports)) {
+  for (const spot of nameSpots(at, row.ports, shown)) {
     const mode = state.get(spot.name) ?? 'idle';
     if (!named && mode === 'idle') continue;
-    plateText(ctx, spot.name, spot.x, spot.y, spot.dir === 'out' ? 'left' : 'right', mode === 'idle' ? theme.muted : theme.bright, theme);
+    plateText(ctx, spot.name, spot.x, spot.y, spot.align, mode === 'idle' ? theme.muted : theme.bright, theme);
   }
 }
 
