@@ -2,7 +2,7 @@
 import type { Carries } from '../engine/item';
 import type { PartRow, PortRow } from '../engine/part';
 import type { LineReading } from '../engine/readings';
-import { CELL, PART, ROOM, bodyGap, bodyGaps, type Point } from './geometry';
+import { CELL, PART, ROOM, bodyGaps, type Point } from './geometry';
 
 export interface PortRef {
   readonly part: number;
@@ -98,16 +98,16 @@ export function reachable(
   return out;
 }
 
-/** How far a part being placed reaches to wire itself, between the two bodies along each axis: the room every tile keeps (`ROOM`), rounded up to the grid. */
-export const REACH = { side: Math.ceil(ROOM.side / CELL) * CELL, stacked: Math.ceil(ROOM.stacked / CELL) * CELL } as const;
+/** How far a part being placed reaches along its row to wire itself, between the two bodies: the room tiles keep side by side (`ROOM.side`), rounded up to the grid. */
+export const REACH = { side: Math.ceil(ROOM.side / CELL) * CELL } as const;
 
 /** How many cells either way of the spot pointed at a part may settle to find its room. */
 const SETTLE_CELLS = 10;
 
-/** The wire a part being placed would draw to a part already on the board: its port, and which of the new part's ports it joins. */
+/** A wire a part being placed would draw to a part already on the board: its port, and which of the new part's ports it joins. */
 export interface Hookup extends PortRef {
   readonly ghostPort: string;
-  /** The new part's port is an input (the wire runs from the placed part into it) or an output. */
+  /** The new part's port is an input (the wire runs from the placed part on its left into it) or an output (into the placed part on its right). */
   readonly ghostDir: 'in' | 'out';
 }
 
@@ -118,12 +118,25 @@ function mainOutputs(ports: readonly PortRow[]): PortRow[] {
 }
 
 /**
- * The wire a new part of `kind` placed with its top-left corner at `at` draws by itself, or null.
- * A placed part within reach of it (`REACH` along each axis between the bodies), and not under it, counts when the two
- * have exactly one pair of work ports to join: an output of one and an input of the other that carry the same
- * thing, the output a main outcome, and neither port wired already. A signal port is never joined this way, so
- * placing a part never holds, routes or triggers it. A part that drops what it takes never wires itself, either
- * way round. Of several such parts the nearest wins, the earlier placed on a tie.
+ * A row's work inputs that work flows into from the left: every one but a way back. A way back is an input that carries what
+ * the part's own main outcome carries, on a part with another work input (a worker's rework); the player wires it.
+ */
+function flowInputs(ports: readonly PortRow[]): PortRow[] {
+  const work = ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
+  if (work.length < 2) return work;
+  const back = new Set(mainOutputs(ports).map(p => p.carries));
+  return work.filter(p => !back.has(p.carries));
+}
+
+/**
+ * The wires a new part of `kind` placed with its top-left corner at `at` draws by itself, the way work flows: from the tile
+ * on its left into it, then from it into the tile on its right; none, one or both. A placed tile counts only beside it in its
+ * row (the two tops less than half a tile's height apart, the bodies clear of each other and at most `REACH.side` apart);
+ * a tile above or below never does. The left tile counts when exactly one of its main outcomes and one of the new part's
+ * flow inputs (see `flowInputs`) carry the same thing, the right tile when exactly one of the new part's main outcomes and
+ * one of its flow inputs do, and neither port is wired already. A signal port is never joined this way, so placing a part
+ * never holds, routes or triggers it. A part that drops what it takes never wires itself, either way round. Of several
+ * tiles that count on one side the nearest wins, the earlier placed on a tie.
  */
 export function hookup(
   kind: string,
@@ -131,46 +144,53 @@ export function hookup(
   parts: Iterable<{ readonly id: number; readonly kind: string; readonly x: number; readonly y: number }>,
   rowOf: (kind: string) => PartRow | undefined,
   wires: Iterable<WireInfo>,
-): Hookup | null {
+): Hookup[] {
   const ghost = rowOf(kind);
   // A part that takes work off the board for good is wired by hand: a main outcome never flows into it by itself.
-  if (!ghost || ghost.drops) return null;
+  if (!ghost || ghost.drops) return [];
   const used = new Set<string>();
   for (const w of wires) {
     used.add(`${w.from}\0${w.fromPort}`);
     used.add(`${w.to}\0${w.toPort}`);
   }
   const ghostOut = mainOutputs(ghost.ports);
-  const ghostIn = ghost.ports.filter(p => p.dir === 'in' && p.carries !== 'signal');
-  let best: Hookup | null = null;
-  let near = Infinity;
+  const ghostIn = flowInputs(ghost.ports);
+  let left: Hookup | null = null;
+  let right: Hookup | null = null;
+  let nearLeft = Infinity;
+  let nearRight = Infinity;
   for (const part of parts) {
     const row = rowOf(part.kind);
-    const gap = bodyGap(at, part);
-    const gaps = bodyGaps(at, part);
-    const under = Math.abs(at.x - part.x) < PART.w && Math.abs(at.y - part.y) < PART.h;
-    if (!row || row.drops || under || gaps.x > REACH.side || gaps.y > REACH.stacked || gap >= near) continue;
+    const onLeft = part.x < at.x;
+    const gap = bodyGaps(at, part).x;
+    const beside = Math.abs(at.y - part.y) < PART.h / 2 && Math.abs(at.x - part.x) >= PART.w;
+    if (!row || row.drops || !beside || gap > REACH.side || gap >= (onLeft ? nearLeft : nearRight)) continue;
     const free = (p: PortRow) => !used.has(`${part.id}\0${p.name}`);
     const pairs: Hookup[] = [];
-    for (const g of ghostOut) for (const p of row.ports) if (p.dir === 'in' && p.carries === g.carries && free(p)) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'out' });
-    for (const p of mainOutputs(row.ports)) if (free(p)) for (const g of ghostIn) if (g.carries === p.carries) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'in' });
-    if (pairs.length === 1) {
-      best = pairs[0]!;
-      near = gap;
+    if (onLeft) {
+      for (const p of mainOutputs(row.ports)) if (free(p)) for (const g of ghostIn) if (g.carries === p.carries) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'in' });
+    } else {
+      for (const g of ghostOut) for (const p of flowInputs(row.ports)) if (p.carries === g.carries && free(p)) pairs.push({ part: part.id, port: p.name, ghostPort: g.name, ghostDir: 'out' });
+    }
+    if (pairs.length !== 1) continue;
+    if (onLeft) {
+      left = pairs[0]!;
+      nearLeft = gap;
+    } else {
+      right = pairs[0]!;
+      nearRight = gap;
     }
   }
-  return best;
+  return [left, right].filter(link => link !== null);
 }
 
 /**
- * Where a part of `kind` pointed at `at` settles. A part that wires itself to a placed part (see `hookup`) and sits
- * nearer it than `ROOM` along both axes moves to the nearest spot on the grid that keeps that room and draws the same
- * wire, so both tiles' names, counts and the wire between them read. It keeps the way the two were put: a part pointed
- * beside its neighbour (further off along the row than up or down, in tile sizes) keeps `ROOM.side` across, and one
- * pointed above or below keeps `ROOM.stacked`; only where no such spot is open does it take the room the other way.
- * Of spots as near, one in the same row comes first, then one to the right, then one below. `open` says whether a spot
+ * Where a part of `kind` pointed at `at` settles. A part that wires itself to placed parts (see `hookup`) and sits nearer
+ * one of them than `ROOM.side` moves to the nearest spot on the grid that keeps that room from each and still draws every
+ * one of those wires, so the tiles' names, counts and the wires between them read; it may draw the other side's wire there
+ * too. Of spots as near, one in the same row comes first, then one to the right, then one below. `open` says whether a spot
  * may be taken: it keeps its room from every tile, and the names there show. A part that wires to nothing, or already has
- * its room from the part it wires to, stays at `at`, and so does one with no open spot within `SETTLE_CELLS`.
+ * its room from the parts it wires to, stays at `at`, and so does one with no open spot within `SETTLE_CELLS`.
  */
 export function settle(
   kind: string,
@@ -180,29 +200,23 @@ export function settle(
   wires: readonly WireInfo[],
   open: (spot: Point) => boolean,
 ): Point {
-  const link = hookup(kind, at, parts, rowOf, wires);
-  const other = link && parts.find(p => p.id === link.part);
-  if (!link || !other) return at;
-  const beside = Math.abs(at.x - other.x) / PART.w >= Math.abs(at.y - other.y) / PART.h;
-  const room = (spot: Point) => {
-    const gap = bodyGaps(spot, other);
-    return { side: gap.x >= ROOM.side, stacked: gap.y >= ROOM.stacked };
-  };
-  const here = room(at);
-  if (here.side || here.stacked) return at;
+  const links = hookup(kind, at, parts, rowOf, wires);
+  const others = parts.filter(p => links.some(link => link.part === p.id));
+  if (others.length === 0) return at;
+  const roomy = (spot: Point) => others.every(other => bodyGaps(spot, other).x >= ROOM.side);
+  if (roomy(at)) return at;
   let best: Point | null = null;
   let rank: number[] = [];
   for (let i = -SETTLE_CELLS; i <= SETTLE_CELLS; i++) {
     for (let j = -SETTLE_CELLS; j <= SETTLE_CELLS; j++) {
       const spot = { x: at.x + i * CELL, y: at.y + j * CELL };
-      const kept = room(spot);
-      if (!kept.side && !kept.stacked) continue;
-      const order = [(beside ? kept.side : kept.stacked) ? 0 : 1, Math.hypot(i, j), j === 0 ? 0 : 1, i >= 0 ? 0 : 1, j >= 0 ? 0 : 1];
+      if (!roomy(spot)) continue;
+      const order = [Math.hypot(i, j), j === 0 ? 0 : 1, i >= 0 ? 0 : 1, j >= 0 ? 0 : 1];
       const differs = order.findIndex((v, n) => v !== rank[n]);
       if (best && (differs < 0 || order[differs]! > rank[differs]!)) continue;
       if (!open(spot)) continue;
       const now = hookup(kind, spot, parts, rowOf, wires);
-      if (now?.part !== link.part || now.port !== link.port || now.ghostPort !== link.ghostPort) continue;
+      if (!links.every(link => now.some(n => n.part === link.part && n.port === link.port && n.ghostPort === link.ghostPort))) continue;
       best = spot;
       rank = order;
     }
@@ -216,9 +230,9 @@ const START_CELLS = 24;
 /**
  * Where a part picked up with the keyboard starts, near `at` (the last part placed, or the middle of the view): the nearest spot
  * on the grid that keeps `ROOM` from every placed part, side by side or stacked, so the ghost never starts over a tile or crowding
- * one, and starts where it wires itself to the part placed before it when the two have one pair of ports to join. `pan` says how
- * far the view would have to move to show a spot, 0 where it shows already: a spot that shows comes first, then the nearest, then
- * the least pan. Of spots as near, one below comes first, then one to the right. Null when no spot within `START_CELLS` keeps its room.
+ * one. `pan` says how far the view would have to move to show a spot, 0 where it shows already: a spot that shows comes first, then
+ * the nearest, then the least pan. Of spots as near, one below comes first, then one to the right. Null when no spot within
+ * `START_CELLS` keeps its room.
  */
 export function startSpot(at: Point, parts: readonly { readonly x: number; readonly y: number }[], pan: (spot: Point) => number): Point | null {
   let best: Point | null = null;
