@@ -36,8 +36,9 @@
  * middle of the view, on a spot that keeps its room from every tile; the arrow keys move it a cell and Enter places it; Shift held as it is placed
  * keeps one in hand. While a part is held, Enter with the focus anywhere off the shelf places it, and
  * neither Enter nor Space presses another control, so no act runs by mistake. A part put back returns the focus to its entry, and Escape with none held closes
- * the card. A ghost near a part it has exactly one pair of free work ports with shows that
- * wire, settled with room from that part and from every other tile, and placing it draws the wire too. Placing never moves the
+ * the card. A ghost beside a tile in its row shows the wires it draws the way work flows, from the tile on its left into it and
+ * from it into the tile on its right, settled with room from those tiles and from every other tile, and placing it draws those
+ * wires too: one `place` input, then one `wire` input for each. Placing never moves the
  * view, and never puts a tile over another or nearer one than the room a wire needs, wired or not: there the ghost is
  * an outline with the word taken or too close (no room where the edge of the board pulled it in there), and a click there places nothing and keeps the part held. A part
  * the run refuses goes back, and the board says why. A click on a tile selects it and a drag moves it without
@@ -289,8 +290,8 @@ function pickUp(kind: string, grip: Grip): void {
   else if (grip === 'click') say(`Holding ${kind}. Click the board to place it, Shift and click to keep one in hand, Escape puts it back.`);
 }
 
-/** Places a part where the board says, with the wire its ghost showed; `held` says the board keeps one in hand. The view stays where it is. */
-function placeAt(kind: string, x: number, y: number, link: Hookup | null, held: boolean): boolean {
+/** Places a part where the board says, with the wires its ghost showed; `held` says the board keeps one in hand. The view stays where it is. */
+function placeAt(kind: string, x: number, y: number, links: readonly Hookup[], held: boolean): boolean {
   const command: Command = { type: 'place', kind, x, y };
   const why = submit(command);
   if (why !== null) {
@@ -300,13 +301,13 @@ function placeAt(kind: string, x: number, y: number, link: Hookup | null, held: 
   const id = run.world.nextPartId - 1;
   const placed = `Placed ${nameOf(id)}`;
   const still = held ? ` Still holding ${kind}.` : '';
-  if (!link) {
-    say(`${placed}.${still}`);
-    return true;
+  const wired: string[] = [];
+  for (const link of links) {
+    const [from, to] = link.ghostDir === 'out' ? [{ part: id, port: link.ghostPort }, link] : [link, { part: id, port: link.ghostPort }];
+    const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
+    if (edit(wire)) wired.push(`${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}`);
   }
-  const [from, to] = link.ghostDir === 'out' ? [{ part: id, port: link.ghostPort }, link] : [link, { part: id, port: link.ghostPort }];
-  const wire = { type: 'wire', from: from.part, fromPort: from.port, to: to.part, toPort: to.port } as const;
-  say(`${edit(wire) ? `${placed}, wired ${nameOf(from.part)} ${from.port} to ${nameOf(to.part)} ${to.port}.` : `${placed}.`}${still}`);
+  say(`${wired.length > 0 ? `${placed}, wired ${wired.join(' and ')}.` : `${placed}.`}${still}`);
   return true;
 }
 
@@ -434,7 +435,7 @@ const board: Board = new Board(canvas, {
   },
   itemTank: id => itemTankReading(run.world, id),
   pointed: point,
-  place: (kind, x, y, link, held) => placeAt(kind, x, y, link, held),
+  place: (kind, x, y, links, held) => placeAt(kind, x, y, links, held),
   refuse: (action, reason) => refuse(refusedSentence(REFUSED[action], reason)),
   putBack: kind => {
     say(`Put ${kind} back.`);

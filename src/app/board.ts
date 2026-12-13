@@ -5,8 +5,9 @@
  * port to another, selected and removed, by pointer or keyboard; every change goes out through the
  * host, which owns the run. A part is never placed or moved over another, nor nearer one than the room a wire
  * needs between them (`ROOM`), wired to it or not: the ghost there shows an outline and the word taken or too close, or
- * no room where the edge of what the canvas shows pulls it in from a spot with room to one without. A
- * part that wires itself settles with room from the part it wires to, on a spot that keeps its room from every tile,
+ * no room where the edge of what the canvas shows pulls it in from a spot with room to one without. A part wires
+ * itself only the way work flows, from the tile beside it on its left and into the tile beside it on its right, in one row
+ * (see `hookup`), and settles with room from the parts it wires to, on a spot that keeps its room from every tile,
  * and one placed at the edge of what the canvas shows lands far enough in that the stubs of its wires and the wires round it
  * show (`partRoom`); one dragged toward that edge stops where they still show, and an arrow key moves the selected part a
  * cell by the same rule and never moves the view. A drag, an arrow key or a pulled wire that changes nothing says why. At that edge a port's name is written over
@@ -115,11 +116,11 @@ export interface BoardHost {
   /** The item the player points at or has chosen changed, or no item is any more. */
   pointed(at: Pointed | null): void;
   /**
-   * Places a part of `kind` with its top-left corner at (x, y), and draws `link` when there is one; `held` says the part
+   * Places a part of `kind` with its top-left corner at (x, y), and draws each of `links`; `held` says the part
    * stays in hand for another. True when the run took the part; when it refuses the part, the host says why and the board
    * lets go of it.
    */
-  place(kind: string, x: number, y: number, link: Hookup | null, held: boolean): boolean;
+  place(kind: string, x: number, y: number, links: readonly Hookup[], held: boolean): boolean;
   /** The board turned a placement, a move, a zoom or a wire down for a reason of its own: a place another tile covers, a move the edge stops, a zoom at its limit, two ports that face the same way, a wire let go on no port. */
   refuse(action: 'place' | 'move' | 'zoom' | 'wire', reason: string): void;
   /** The ghost was let go without placing it. */
@@ -171,6 +172,7 @@ const BLOCKED_WORDS: Readonly<Record<string, string>> = { [TAKEN]: 'taken', [CLO
 const FLASH_MS = 1200;
 const NO_STATES: ReadonlyMap<string, PortState> = new Map();
 const NO_LIT: ReadonlySet<string> = new Set();
+const NO_LINKS: readonly Hookup[] = [];
 /** No room round a body: a part whose row is gone. */
 const NO_ROOM: Room = { left: 0, right: 0, top: 0, bottom: 0 };
 
@@ -212,11 +214,11 @@ interface Carry {
   pointed: boolean;
 }
 
-/** Where the part in hand would be placed: its top-left corner, why it may not stand there (null when it may), and the wire it would draw there. */
+/** Where the part in hand would be placed: its top-left corner, why it may not stand there (null when it may), and the wires it would draw there. */
 interface Landing {
   readonly at: Point;
   readonly blocked: string | null;
-  readonly link: Hookup | null;
+  readonly links: readonly Hookup[];
 }
 
 /** A drawn part whose port names may be written once everything else is drawn: every one while `named`, else those `state` marks. */
@@ -512,7 +514,7 @@ export class Board {
       this.host.refuse('place', land.blocked);
       return 'blocked';
     }
-    if (this.host.place(carry.kind, land.at.x, land.at.y, land.link, keep) && keep) {
+    if (this.host.place(carry.kind, land.at.x, land.at.y, land.links, keep) && keep) {
       this.schedule();
       return 'kept';
     }
@@ -574,9 +576,9 @@ export class Board {
   }
 
   /**
-   * Where the part in hand would land now, and the wire it would draw there, or null while it is nowhere. It is pulled in
+   * Where the part in hand would land now, and the wires it would draw there, or null while it is nowhere. It is pulled in
    * from the edge of what the canvas shows until the stubs of its wires and the wires round it show, and then
-   * settles with room from the part it wires to (see `settle`) on a spot that shows the same and keeps its room from every
+   * settles with room from the parts it wires to (see `settle`) on a spot that shows the same and keeps its room from every
    * tile. Where it may not stand it draws no wire; where only the pull from the edge put it there (see `squeezed`), that is the reason.
    */
   private landing(): Landing | null {
@@ -592,7 +594,7 @@ export class Board {
     const at = settle(carry.kind, pointed, parts, rowOf, wires, spot => this.shows(spot, room, cover) && crowding(parts, spot) === null);
     const why = this.blocked(at);
     const blocked = why !== null && squeezed(parts, carry.at, at) ? EDGE : why;
-    return { at, blocked, link: blocked === null ? hookup(carry.kind, at, parts, rowOf, wires) : null };
+    return { at, blocked, links: blocked === null ? hookup(carry.kind, at, parts, rowOf, wires) : NO_LINKS };
   }
 
   /** Put the ghost under a pointer. */
@@ -1096,7 +1098,7 @@ export class Board {
     const shown = shownSpan(this.view, this.width, this.host.cover());
     this.plates = [];
     const marked = this.drawWires(bodies, ports, lines);
-    const names = this.drawParts(far, this.portStates(bodies, ports, land?.link ?? null));
+    const names = this.drawParts(far, this.portStates(bodies, ports, land?.links ?? NO_LINKS));
     // The selected wire's ends are marked over the tiles' port dots, so both ends show.
     if (marked) drawWireEnds(this.ctx, marked, this.theme, this.view.k);
     // A signal wire's number is drawn over the tiles, so a short wire still shows it.
@@ -1142,7 +1144,7 @@ export class Board {
   }
 
   /** How each port looks: those a wire being pulled could join, and the one it would join. */
-  private portStates(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], link: Hookup | null): Map<number, Map<string, PortState>> {
+  private portStates(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], links: readonly Hookup[]): Map<number, Map<string, PortState>> {
     const states = new Map<number, Map<string, PortState>>();
     const mark = (ref: PortRef, state: PortState) => {
       const part = states.get(ref.part) ?? new Map<string, PortState>();
@@ -1156,7 +1158,7 @@ export class Board {
       const target = this.pullTarget(pull, bodies, ports);
       if (target) mark({ part: target.part, port: target.name }, 'aim');
     }
-    if (link) mark({ part: link.part, port: link.port }, 'aim');
+    for (const link of links) mark({ part: link.part, port: link.port }, 'aim');
     if (this.aimed) mark(this.aimed, 'aim');
     return states;
   }
@@ -1234,26 +1236,28 @@ export class Board {
     drawWire(this.ctx, route(from, to, [...bodies.values()]), pull.origin.carries, true, false, this.theme, this.view.k);
   }
 
-  /** The part in hand, half faded where it would land, with its port names, and the wire it would draw there. */
+  /** The part in hand, half faded where it would land, with its port names, and the wires it would draw there. */
   private drawGhost(bodies: ReadonlyMap<number, Rect>, ports: readonly PortAt[], land: Landing | null, shown: Span): void {
     const carry = this.carry;
     const row = carry && this.host.row(carry.kind);
     if (!land || !row) return;
     const { ctx, theme } = this;
     const k = this.view.k;
-    const { at, link } = land;
+    const { at, links } = land;
     if (land.blocked !== null) {
       this.drawBlocked(at, BLOCKED_WORDS[land.blocked] ?? '');
       return;
     }
     const mine = portPoints(at, row.ports);
-    const joined = link && mine.find(p => p.name === link.ghostPort && p.dir === link.ghostDir);
-    const theirs = link && ports.find(p => p.part === link.part && p.name === link.port);
-    if (link && joined && theirs) {
+    const around = [...bodies.values(), { x: at.x, y: at.y, w: PART.w, h: PART.h }];
+    for (const link of links) {
+      const joined = mine.find(p => p.name === link.ghostPort && p.dir === link.ghostDir);
+      const theirs = ports.find(p => p.part === link.part && p.name === link.port);
+      if (!joined || !theirs) continue;
       const [from, to] = link.ghostDir === 'out' ? [joined, theirs] : [theirs, joined];
-      drawWire(ctx, route(from, to, [...bodies.values(), { x: at.x, y: at.y, w: PART.w, h: PART.h }]), joined.carries, true, false, theme, k);
+      drawWire(ctx, route(from, to, around), joined.carries, true, false, theme, k);
     }
-    const states = link ? new Map<string, PortState>([[link.ghostPort, 'aim']]) : NO_STATES;
+    const states = links.length > 0 ? new Map<string, PortState>(links.map(link => [link.ghostPort, 'aim'])) : NO_STATES;
     ctx.globalAlpha = GHOST_ALPHA;
     drawBody(ctx, at.x, at.y, null, row, false, null, null, null, NO_MARKS, theme, k);
     drawPorts(ctx, at, row, states, NO_LIT, theme, k);
