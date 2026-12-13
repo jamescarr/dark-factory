@@ -1,60 +1,43 @@
-# Playtest: steady-bar, commit 18deb911 (3 of 3 bullets merged: B1, T1, D)
+# Playtest: flow-wiring, commit 4b0a25ef (3 of 3 bullets merged)
 
 ## How I ran it
-`bun install --frozen-lockfile`, then `bun src/app/index.html --port 4303` (the `bun run dev` target) -> http://localhost:4303/. Headless WebKit tabs at 1440x900 through the browser helper. Pointer and keyboard only. Boards: empty `?seed=1` for the first-time run; `?layout=ship-fit&seed=2` for checks (a), (e), (f). Server stopped at the end.
-Note: the browser tool was WebKit, not Chromium.
+`bun install --frozen-lockfile`, then `bun src/app/index.html --port 4303` (the `bun run dev` command with a port), headless Chromium at 1440x900, `?seed=1` for the main run, `?layout=ship-fit&seed=2` for check (g), `?seed=3` for the keyboard try. Server stopped at the end. Screenshots: 4 saved (a few extra looks were taken to /tmp for navigation and not saved).
 
-## Screenshots (1440x900)
-- 01-opening-1440.png: empty board, "An empty floor. Any part can go first." and the three starting-cash choices.
-- 02-first-release-1440.png: worker cheap, review, merge in a row (96-97 px gaps), deploy and production below; first release live (Launch lit), day 2.
-- 03-failed-change-waiting-1440.png: day 7, review at 96 px left of merge, "6 for you" count with six hollow diamonds beside the wire, 1/20 queue count at deploy, analytics and cost meter placed, runway shown.
-- 04-incident-open-days-hours-1440.png: ship-fit seed 2, day 5, news line showing, Production tab with the incident open "1 d 15 h" and its five stages on one line.
-No 390 px shots taken. Between shots I took other throwaway screenshots to inspect state; they are not kept.
+## Screenshots
+- 01-first-part-1440.png: first part (worker cheap) placed on the empty board, queue rail open.
+- 02-ghost-two-wires-1440.png: unit tests held between a worker and a merge; the ghost previews both wires. Rows above show the wired line, deploy under the worker with no wire, two unwired workers 96 px apart.
+- 03-shipped-loop-1440.png: Day 3, both rows wired, return wire merge -> deploy, deploy waiting, production up, "features live 15" and three releases listed.
+- 04-incident-churn-ship-fit-1440.png: ship-fit seed 2, Day 4, incident card "Churn finds it in 17 h 36 min", Respond refused.
 
 ## What a player can do at this commit
-Done through the UI: pick starting cash (left at $40,000); place parts from the rail (click entry, click board); drag tiles; drag port to port to wire; select and Delete wires; Write ticket; Prompt; clock Pause/Resume and 1x/4x/16x; Deploy (waits for the player), Launch, Read; place analytics and cost meter and see runway ($39,865 -> runway 9.x months) once cost meter is placed; Production tab with incident, Respond (by keyboard too); News tab.
-Reached: ticket -> worker cheap -> review (changes passed and failed) -> merge -> deploy -> production -> a release live. Six changes failed at review and waited for me ("6 for you").
-Not reached on my empty-board run: money/revenue beyond runway, any incident (none opened on the empty board in ~7 game days; no news either). Subscribers: not checked (nothing launched long enough).
-Several auto-wirings happen on placement: placing deploy wired worker cheap -> deploy, and placing review wired review -> worker cheap, both undesired; I deleted them (click wire, Delete) and rewired by drag. A part dropped closer than the gap was moved by the game (review landed on a different row than clicked; the game picked a free spot) and later placement attempts showed "too close" with a red dashed ghost.
+Pick starting cash; open shelf (by pointer or keyboard); place parts (pointer click, or keyboard: focus a shelf button, Enter, arrows 24 px a step, Enter); write ticket, prompt, read result, merge, deploy through acts; wire by drag; run clock 1x/4x/16x; read Production, News tabs; see an incident and a refused Respond. Not exercised: Backlog/requests, money tab detail, subscribers, an incident response (the incident was never found in my window; no monitor placed).
+
+## Checks (board used)
+(a) HOLDS (fresh seed=1, empty board). Worker cheap placed, deploy placed directly below: save inputs were only `place worker cheap (-384,-312)` and `place deploy (-384,-168)`; no wire input.
+(b) HOLDS (seed=1). Review placed with its left 96 px from the worker's right: inputs `place review (-96,-312)` + `wire 1 done -> 3 in`; no wire into rework. Merge placed one gap right: `place merge (192,-312)` + `wire 3 done -> 4 in` only. The game snapped the review to the 96 px gap (I clicked ~45 px away; x landed at +288 from the worker). Not an issue, but I did not see a message that it snapped.
+(c) HOLDS (seed=1). A second worker cheap at +288 (x -96, y 0): only a `place`, no wire.
+(d) HOLDS (seed=1). Worker (-384,192) and merge (192,192) two gaps apart; unit tests placed between: `place unit tests (-96,192)`, `wire 7 done -> 9 in`, `wire 9 done -> 8 in`. The ghost (screenshot 02) showed both wires.
+(e) HOLDS. Drag from review `failed` to worker cheap `rework`: `wire 3 failed -> 1 rework`, status "Wired review 3 failed to worker cheap 1 rework." Drag from merge `done` to deploy `in` in the row below: `wire 4 done -> 2 in`. Production placed 96 px right of deploy wired `deploy done -> production in` by itself.
+(f) HOLDS (seed=1). Releases 28, 31, 34 went live after read result and merge on the hand-built board; production showed "features live 15" at Day 3 (screenshot 03).
+(g) HOLDS (ship-fit seed=2, no monitor). Incident opened Day 3 16:48. Card read "Churn finds it in 1 d", then "23 h", "21 h 39 min", "20 h 18 min" ... "17 h 36 min". No "Found through churn". Respond reads "Respond: the incident has not been found yet". I did not run until it was found.
 
 ## Headless
-`bun run play --days 30 --seed 1`: layout empty, bot idle, 0 acts, cost 4000, revenue 0, ended no, incidents waiting for a hand 2, score months of runway 9, digest 0398478f, replay: match.
+`bun run play --days 30 --seed 1`: ran, "replay: match", digest 0398478f, score line "longest run of dark days 0, months of runway 9". Output in play.txt (layout empty, bot idle, 0 acts, 0 revenue, 2 incidents waiting for a hand).
 
-## Checks
-(a) Holds at 1440x900, ship-fit seed 2. header.top top 0 / height 65; canvas top 71 / height 823 on load, after placing cost meter once runway showed, after the news line "Day 3: Cloud costs spiked." showed, and paused after that. Readings on one line (leaf tops 4-10 px, the news row alone at 39 px). Same 65/71/823 on my empty-board run through runway, day 7 and a pause. Other widths not tested.
-(b) Holds (empty-board run, 1440 px). Pointer held on the clock button, five presses gave Paused, Running, Paused, Running, Paused. Left edges before and after every press: Pause/Resume 474, 1x 544, 4x 582, 16x 619 (the clock button label changed, the buttons did not move).
-(c) Holds. After a drag onto another tile, "Not moved: another tile already covers that place." showed; one click on a tile removed it at once.
-(d) Holds visually (shot 03). Review 96 px left of merge (767 -> 863), a failed change waiting. "6 for you" and its diamonds sit below the review-to-merge wire, clear of wire, arrowhead and tiles by eye (about 7 px under the wire; I did not measure it in code).
-(e) Holds. Incident reads "Open 1 d 15 h" (later 2 d 14 h, 2 d 22 h). Detect, Diagnose, Mitigate, Fix, Learn on one line, and with the stage done they stay on one line.
-(f) Wires: with two wires from one part into the same input, they overlap exactly on the final segment and are 24 px apart before it, so I could not test "within 8 px" on the shared stretch. Clicking the upper wire where it stands alone marked it ("Selected wire from worker cheap 7 done to review 8 in."); Delete removed exactly that one and the other stayed. Drag from the middle of a tile body (worker cheap) while the clock ran at 16x moved it (+48 px, grid snap) and the run continued.
+## Rough edges
+1. Moving a placed part with the arrow keys (selected review, two Left presses to close a gap from 144 to 96 px) draws no wire; only placing wires. Matches the plan text, but a player who nudges a part into place gets no wire and no message. Steps: seed=3, place worker cheap, place review 14 Right presses away (+336), select review with N, ArrowLeft x2; save shows only `move` inputs.
+2. Keyboard placement: Enter at the default spot, then arrows 24 px each. 14 presses are needed to cross a tile plus gap; no way to jump a tile.
+3. Port-name labels ("done", "gave up") sit on top of the wire's first segment when hovering a worker whose done is wired (seen when hovering worker 1: "gave up" runs into the wire arrow into review). Readable but tight.
+4. The wire from a merge in row 1 back to a deploy in row 2 runs around the top of the worker and the tiles (long loop); readable, but it crosses the gap between worker and review.
+5. Clicking a placed ghost 45 px short of the 96 px gap places at exactly the gap (snap). Clicking at a point that would leave the tile closer than 96 px (or 72 px between rows) refuses with "Not placed: another tile is too close." Clear message.
+6. Pressing P then typing did not filter the shelf; it focused a shelf button and Enter picked up the first part (feedback collector). I found no key that lands in the filter box.
+7. Starting the clock: placing the first part starts the clock at 1x without a Play press (the top bar read "Running at 1x" right after the first place). Taste says a new run waits at Day 0 until the first move, so this is consistent.
 
-## Bugs and rough edges
-1. Keyboard move refusal text is wrong or unclear. Empty board, row worker/review/merge, canvas focused, N then ArrowRight on a part gave "Not moved: no room at the board's edge." though the part was nowhere near the edge; the neighbour 97 px away probably blocked it. Repro: focus the canvas, press N, press ArrowRight.
-2. Auto-wiring on placement makes wires the player did not ask for (deploy wired from worker cheap, review wired back into worker cheap), which then needs deleting.
-3. Placement near others is refused with "Not placed: another tile is too close." and the ghost says "too close", but the held part stays picked up and the next board click places it; easy to miss. Placing cost meter at 69 px below a tile was refused; the 72 px row rule is invisible until it bites.
-4. Runway reading jitters: 9.91, 9.89, 9.64, 9.8, 9.48, 9.87 months on consecutive days on ship-fit with nothing changing. The reading moves, not the layout.
-5. Rail: typing in the filter and picking a part scrolls the rail and card oddly (list jumps when a card opens); minor.
-6. Header spacing at 1440: "hours left 6.37 h dark days in a row" is tight; the number and next label are about one character apart.
-7. Port names beside a selected worker (rework, tickets, requests, hold, advice, tools) stack with about 12 px pitch, close together but readable.
-8. `text/<label>` selectors hit the canvas aria-label, so a click on "Write ticket" by text is reported covered by the canvas; the browser-level selector is the issue, a player is unaffected.
-9. The ship-fit board shows "fixture" parts with a dashed icon and no state beyond idle; nothing on the page says what they do.
-
-## Copy and looks against docs/product/taste.md
-- Opening screen: matches (one line plus starting cash).
-- "Prompt queued.", "Deploy queued.", "Launch queued." read fine. "Respond queued." fine.
-- "Day 3: Cloud costs spiked." news line fits the voice.
-- "Respond: the incident has not been found yet" and "Not moved: ..." refusals give a reason in one clause: matches.
-- Rail card for review: "A model reads a change for fit and upkeep, and reports it vaguely." is game content, not a rule breach.
-- No exclamation marks or emoji seen.
-- Port labels and queue counts: 11 px minimum looks respected; "1/20" at deploy sits 6 px from the vertical wire on shot 03 (left of the tile).
+## Taste
+- No exclamation marks or emoji seen. Copy checked: "Churn finds it in 17 h 36 min" matches the detector's shape. Top bar stays one line at 1440 px. Nothing broke taste.md that I saw.
 
 ## Corrections after review
-- Headless output in full: play-30d-seed1.txt in this folder (opening lines: layout empty, bot idle, seed 1, opening none, day 30, cost 4000, revenue 0, ended no, acts 0).
-- (f) is only partly tested. I clicked the upper wire on its own stretch (24 px from the other wire) and Delete removed only it; I did not re-check the other wire's selection text afterwards beyond seeing it still drawn in the next screenshot, and I did not click two wires within 8 px of each other (the two overlap exactly on the last stretch). The near-wire case is untested. The body drag while the clock ran did work.
-- Bug 1 is uncertain: the selection text after N read the analytics description, so N may have selected analytics, not the worker, and the refusal may be correct if that part sits at the board's edge. I did not check. The same keystroke run also queued "Read result" because I clicked the Read button; that was my click, not a key.
-- (a): on ship-fit seed 2 my first cost meter placement was refused ("too close"); the reading "cost meter placed" was taken after the second click placed it (runway showed on day 2). Seed 2 was loaded in an earlier tab for a few seconds before; the run I measured started on day 0 08:32 so it may have been resumed. Heights stayed 65/71/823 either way. Runway sequence with balance fixed: 9.91, 9.89, 9.64, 9.8, 9.48, 9.87 months. I did not compare the "hours left" left edge across digit changes.
-- (e): I did not read per-stage tops; one-line claim comes from the screenshot only. Copy: "Found through churn in 543 min" next to "Respond: the incident has not been found yet" can read as contradictory.
-- The "Not placed" note: I did not check its visible lifetime or whether the string was the sr-only copy.
-- Scratch screenshots went to /tmp/pt4303 after the first few, which used bare /tmp names; two of those (g.png, j.png) showed boards I did not make, so I discarded them. Saved screenshots in the folder were taken from my own tab.
-
-PLAYTEST DONE /Users/jamescarr/.local/state/factory/playtests/steady-bar/03-18deb911
+- Keyboard: in the seed=3 try I put focus on shelf buttons with a script (`focus`), then used real key presses for Enter, the arrows, N and ArrowLeft. A key-only route to the shelf is therefore not proven. What I saw by key: P moved focus to a shelf button (typing then did not filter); Enter picked up the focused part; arrows moved it 24 px a step; Enter placed it; N cycled the selection; arrows moved the selected part. Tab and Shift+Tab were not tried.
+- (f) is weaker than stated. Production listed releases 28, 31 and 34 as live, and acts `read result` and `merge` ran on items 15, 20, 25 and 30. I did not follow one change ID through review, merge and production, and I did not check whether the `Merge` act goes through the merge part or is a hand merge. Treat (f) as not proven. The run was also cluttered: a click loop sent about 40 acts, many of them repeated prompts and deploys, and some prompts went to worker cheap 5, which has no wires.
+- (g) was read on ship-fit seed 2 at 16x then 4x; the first card read happened while the incident was unfound, so the check stands.
+- 01-first-part-1440.png is not an opening view (a worker is already placed); no empty-board shot was saved. Screenshots are taken at device scale 1.25 (PNG 1800x1125) of a 1440x900 CSS viewport.

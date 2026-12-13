@@ -1,21 +1,21 @@
 # Latest playtest
 
-Recorded 2026-12-12 after 3 of 3 plan bullets merged, at commit `18deb911` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
+Recorded 2026-12-13 after 3 of 3 plan bullets merged, at commit `4b0a25ef` of main. A separate agent played the game through its UI. Its notes: [report.md](report.md).
 
 ## 1440 px wide
 
-### opening
+### first part
 
-![opening](all/01-opening-1440.png)
+![first part](all/01-first-part-1440.png)
 
-### first release
+### ghost two wires
 
-![first release](all/02-first-release-1440.png)
+![ghost two wires](all/02-ghost-two-wires-1440.png)
 
-### failed change waiting
+### shipped loop
 
-![failed change waiting](all/03-failed-change-waiting-1440.png)
+![shipped loop](all/03-shipped-loop-1440.png)
 
-### incident open days hours
+### incident churn ship fit
 
-![incident open days hours](all/04-incident-open-days-hours-1440.png)
+![incident churn ship fit](all/04-incident-churn-ship-fit-1440.png)
