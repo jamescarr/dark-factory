@@ -49,12 +49,19 @@ describe('the words of an incident', () => {
 
   test('who has the stage is told in words, with the time left where a clock runs', () => {
     const who = (over: Partial<IncidentReading>) => describeIncident(incident(over), name);
-    expect(who({ stage: 'detect', who: 'churn', left: 2880 }).who).toBe('Found through churn in 2,880 min');
     expect(who({ stage: 'detect', who: 'detector', by: 'monitoring', left: 57 }).who).toBe('Monitoring finds it in 57 min');
     expect(who({ who: 'part', part: 8, by: 'responder', left: 90 }).who).toBe('responder 8, 90 min left');
     expect(who({ who: 'hand', left: 30 }).who).toBe('You, 30 min left');
     expect(who({ who: 'queued' }).who).toBe('You, queued');
     expect(who({ who: 'nobody' }).who).toBe('Waiting for you');
+  });
+
+  test('who will find an incident says when, in the units of its age, and a worked stage keeps its minutes', () => {
+    const who = (over: Partial<IncidentReading>) => describeIncident(incident(over), name).who;
+    expect([45, 543, 1560, 2880].map(left => who({ stage: 'detect', who: 'churn', left }))).toEqual(['Churn finds it in 45 min', 'Churn finds it in 9 h 3 min', 'Churn finds it in 1 d 2 h', 'Churn finds it in 2 d']);
+    expect([15, 75, 1500].map(left => who({ stage: 'detect', who: 'detector', by: 'monitoring', left }))).toEqual(['Monitoring finds it in 15 min', 'Monitoring finds it in 1 h 15 min', 'Monitoring finds it in 1 d 1 h']);
+    expect(who({ who: 'part', part: 8, by: 'responder', left: 1500 })).toBe('responder 8, 1,500 min left');
+    expect(who({ who: 'hand', left: 90 })).toBe('You, 90 min left');
   });
 
   test('how long an incident has been open reads in minutes under an hour and in its two largest units from an hour up', () => {

@@ -40,7 +40,7 @@ And the decision of 2026-12-12 in its log: a part wires itself only the way work
 
 ## Checklist
 
-- [ ] **C1 — The churn line says what will happen** [lite]
+- [x] **C1 — The churn line says what will happen** [lite]
   *Change:* `src/app/incidents.ts` (`describeIncident`) and its tests. While nobody has found an incident, its card says who will find it and when. With a detector it reads `Monitoring finds it in 15 min`. With none it reads `Found through churn in 543 min`, which reads as done already beside the refused Respond's "the incident has not been found yet". The churn line becomes `Churn finds it in <time>`, the same shape as the detector's. In both lines the time until it is found reads as an incident's age does (`elapsed`): `45 min`, `9 h 3 min`, `1 d 2 h`. The time left on a stage someone is working, and the time an act takes, stay in minutes.
   *Done when:* on `?layout=ship-fit&seed=2` with no monitor placed, the incident that opens on day 3 reads `Churn finds it in …` with its time in days and hours at first and in hours and minutes once under a day is left; and no line of the app reads `Found through churn in`.
   *Proof:* `rg -n "Found through churn in" src/app` prints nothing; PR body shows the incident's card before it is found at 1440 px and 390 px, and lists the changed strings.

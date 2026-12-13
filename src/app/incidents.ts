@@ -31,7 +31,7 @@ export interface IncidentNote {
   readonly canRespond: boolean;
 }
 
-/** The time left on a stage, and the time an act takes, stay in minutes; how long an incident has lasted is `elapsed`. */
+/** The time left on a stage someone works, and the time an act takes, stay in minutes; how long an incident has lasted, and the time until it is found, are `elapsed`. */
 function minutes(value: number): string {
   return `${text(value)} min`;
 }
@@ -47,13 +47,14 @@ export function describeIncident(incident: IncidentReading, nameOf: (part: numbe
         ? `Release ${incident.release}, ${incident.changes} ${incident.changes === 1 ? 'change' : 'changes'}`
         : 'Cause not known';
   const left = incident.left === null ? '' : minutes(incident.left);
+  const found = incident.left === null ? '' : elapsed(incident.left);
   let who: string;
   switch (incident.who) {
     case 'churn':
-      who = `Found through churn in ${left}`;
+      who = `Churn finds it in ${found}`;
       break;
     case 'detector':
-      who = `${sentence(incident.by)} finds it in ${left}`;
+      who = `${sentence(incident.by)} finds it in ${found}`;
       break;
     case 'part':
       who = `${nameOf(incident.part)}, ${left} left`;
